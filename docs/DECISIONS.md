@@ -59,3 +59,11 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 | @types/node               | 24.19.5 | MIT        | Types for Node.js                          |
 | @types/react              | 19.3.4  | MIT        | Types for React                            |
 | @types/react-dom          | 19.3.0  | MIT        | Types for React                            |
+
+### Decided for Phase 1
+
+- **Tectonic always runs with `--untrusted`.** A document from someone else then cannot start
+  programs on the computer. Packages that need to, such as `minted`, will not work.
+- **shadcn/ui with Tailwind CSS** for the interface components. Chosen "for now", so it can be
+  reconsidered.
+- **The GitHub repository is private for now.** Auto-update (Phase 5) needs a public one.
