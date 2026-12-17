@@ -13,7 +13,7 @@ import type { RedaTools } from './tools.ts';
 
 const INSTRUCTIONS = `Reda is a desktop LaTeX editor. These tools work on the folder that the user has open in Reda, and the user sees every edit there immediately.
 
-Usual order: list_documents, read_document, edit_document, compile, then render_page to check the layout.
+Usual order: list_documents, read_document, edit_document or create_document, compile, then render_page to check the layout.
 
 Documents are compiled with Tectonic (XeTeX). Its packages are from about 2021-2022, missing ones are downloaded automatically, and \\write18 (shell escape) is off.`;
 
@@ -82,6 +82,21 @@ export function createServer(tools: RedaTools): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     ({ file, old_text, new_text }) => answer(() => tools.editDocument(file, old_text, new_text)),
+  );
+
+  server.registerTool(
+    'create_document',
+    {
+      title: 'Create a document',
+      description:
+        'Creates a new LaTeX file (.tex, .bib, .sty or .cls), and its folders if needed. It never replaces an existing file. A new chapter only appears in the PDF after it is included in the main document, for example with \\input.',
+      inputSchema: z.object({
+        file: z.string().describe('Path of the new file, relative to the project folder'),
+        text: z.string().describe('Complete text of the new file'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    ({ file, text }) => answer(() => tools.createDocument(file, text)),
   );
 
   server.registerTool(

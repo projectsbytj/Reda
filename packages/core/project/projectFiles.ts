@@ -17,6 +17,17 @@ const MAX_DEPTH = 8;
 /** A problem whose message can be shown to the user as it is. */
 export class ProjectFileError extends Error {}
 
+/** True when a full path is in a folder or one of its subfolders. */
+export function isInside(folder: string, target: string): boolean {
+  const relative = path.relative(folder, target);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+/** True when the name has an ending that Reda can edit. */
+export function isTextFile(file: string): boolean {
+  return TEXT_EXTENSIONS.has(path.extname(file).toLowerCase());
+}
+
 /**
  * Returns the full path of a project file, after checking that it is inside the project.
  *
@@ -27,11 +38,10 @@ export async function resolveInside(root: string, relativePath: string): Promise
   const realTarget = await fs.realpath(path.resolve(realRoot, relativePath)).catch(() => {
     throw new ProjectFileError(`${relativePath} does not exist anymore.`);
   });
-  const fromRoot = path.relative(realRoot, realTarget);
-  if (fromRoot === '..' || fromRoot.startsWith(`..${path.sep}`) || path.isAbsolute(fromRoot)) {
+  if (!isInside(realRoot, realTarget)) {
     throw new ProjectFileError(`${relativePath} is outside the project folder.`);
   }
-  if (!TEXT_EXTENSIONS.has(path.extname(realTarget).toLowerCase())) {
+  if (!isTextFile(realTarget)) {
     throw new ProjectFileError(`${relativePath} is not a LaTeX file.`);
   }
   return realTarget;
@@ -56,7 +66,7 @@ export async function listProjectFiles(root: string): Promise<string[]> {
         if (depth < MAX_DEPTH) {
           await search(path.join(folder, entry.name), `${prefix}${entry.name}/`, depth + 1);
         }
-      } else if (entry.isFile() && TEXT_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
+      } else if (entry.isFile() && isTextFile(entry.name)) {
         found.push(prefix + entry.name);
       }
     }

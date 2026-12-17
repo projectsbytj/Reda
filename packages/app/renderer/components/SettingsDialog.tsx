@@ -52,7 +52,7 @@ export function SettingsDialog({ onClose, onError }: SettingsDialogProps) {
         </Button>
       </div>
       <p className="mt-1 text-muted-foreground">
-        The assistant can read, change and compile the LaTeX files in the folder that is open in
+        The assistant can read, change, create and compile LaTeX files in the folder that is open in
         Reda. What it reads is sent to the company behind it, unless the AI runs on your own
         computer.
       </p>

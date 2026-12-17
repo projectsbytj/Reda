@@ -99,6 +99,13 @@ describe('MCP server', () => {
     });
   });
 
+  it('creates a file once', async () => {
+    const file = { file: 'chapters/new.tex', text: 'New.' };
+    expect((await call('create_document', file)).text).toBe('Created chapters/new.tex.');
+    expect((await call('list_documents')).text).toContain('chapters/new.tex');
+    expect(await call('create_document', file)).toMatchObject({ isError: true });
+  });
+
   it('refuses files outside the project', async () => {
     fs.writeFileSync(path.join(folder, 'secret.tex'), 'secret');
     const { isError, text } = await call('read_document', { file: '../secret.tex' });

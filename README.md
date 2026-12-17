@@ -20,7 +20,7 @@ Your documents stay ordinary `.tex` files. Build files go in a hidden `.build` f
 
 Reda includes an [MCP](https://modelcontextprotocol.io) server. MCP is an open standard, so any AI
 app that can start a local MCP server can use it, not only Claude. The assistant can list, read,
-edit and compile the LaTeX files in the folder that is open in Reda, and look at the pages of the
+edit, create and compile LaTeX files in the folder that is open in Reda, and look at the pages of the
 PDF. You see its edits in the open window at once.
 
 Click the gear at the top right of Reda and follow the steps for Claude Desktop, or copy the
@@ -41,6 +41,10 @@ npm ci                  # install the exact library versions from package-lock.j
 npm run fetch-electron  # download Electron, the program that shows the window (about 160 MB)
 npm run fetch-tectonic  # download Tectonic, the LaTeX compiler (10 to 21 MB)
 ```
+
+If PowerShell says that running scripts is disabled on this system, type `npm.cmd` instead of `npm`,
+for example `npm.cmd run dev`. Or allow scripts for your own account, once:
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ## Everyday commands
 

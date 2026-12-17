@@ -9,6 +9,7 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import {
   AI_BUILD_FOLDER,
   compileProjectFile,
+  createFile,
   defaultConnectionFile,
   listDocuments,
   ProjectFileError,
@@ -109,6 +110,12 @@ export class RedaTools {
     const { firstLine, lastLine } = await replaceText(root, file, oldText, newText);
     const place = firstLine === lastLine ? `line ${firstLine}` : `lines ${firstLine}-${lastLine}`;
     return text(`Saved. The new text is at ${place} of ${file}.`);
+  }
+
+  /** Creates a new file. */
+  async createDocument(file: string, content: string): Promise<Content> {
+    const name = await createFile(await this.#projectFolder(), file, content);
+    return text(`Created ${name}.`);
   }
 
   /** Compiles a document and reports its problems. */

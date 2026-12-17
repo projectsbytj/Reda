@@ -4,7 +4,7 @@
   "display_name": "Reda",
   "version": "0.0.0",
   "description": "Read, edit and compile the LaTeX documents that are open in Reda.",
-  "long_description": "Connects an AI assistant to Reda, the open-source LaTeX editor. The assistant can list, read and edit the LaTeX files in the folder that is open in Reda, compile them, read the explained errors and look at the pages of the PDF.\n\nReda must be installed, because this extension uses its LaTeX compiler.",
+  "long_description": "Connects an AI assistant to Reda, the open-source LaTeX editor. The assistant can list, read, edit and create LaTeX files in the folder that is open in Reda, compile them, read the explained errors and look at the pages of the PDF.\n\nReda must be installed, because this extension uses its LaTeX compiler.",
   "author": { "name": "projectsbytj", "url": "https://github.com/projectsbytj" },
   "license": "MIT",
   "keywords": ["latex", "pdf", "writing"],
@@ -24,6 +24,7 @@
     { "name": "list_documents", "description": "List the LaTeX files in the open folder" },
     { "name": "read_document", "description": "Read a LaTeX file" },
     { "name": "edit_document", "description": "Replace an exact piece of text in a LaTeX file" },
+    { "name": "create_document", "description": "Create a new LaTeX file" },
     { "name": "compile", "description": "Compile a document and explain its errors" },
     { "name": "render_page", "description": "Look at a page of the PDF" }
   ],

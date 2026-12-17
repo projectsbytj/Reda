@@ -80,6 +80,8 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   22.2 or newer.
 - **Not answered yet: does Claude Desktop on Ubuntu contain Node.js?** The Linux version is in beta.
   Test it there. The settings for other AI apps do not depend on this.
+- **Windows can block `npm` in PowerShell** ("running scripts is disabled"), because npm installs a
+  PowerShell script. `npm.cmd` is not affected. The README explains both solutions.
 - **Sizes:** the server is one file of 8 MB, mostly PDFium; the bundle is 3.4 MB.
 - **An AI app can pass the placeholder `${user_config.folder}`** for a setting that was left empty.
   The server treats it as empty.

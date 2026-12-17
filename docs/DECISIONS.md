@@ -128,6 +128,8 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
   It replaces the old package, which gets fixes only until about January 2027.
 - **The assistant reaches only the folder that is open in Reda.** The app writes that folder and the
   place of Tectonic to `ai-connection.json` in its data folder; the server reads it for every request.
+- **Assistants can also create files** (`create_document`, asked for on 2026-12-16). The plan only
+  had editing. It accepts LaTeX files inside the project and never replaces an existing file.
 - **Assistants compile into `.build/ai`**, because the app often compiles at the same moment.
 - **`render_page` uses PDFium as WebAssembly**, so one file runs on every system. MuPDF is AGPL and
   therefore not allowed; other libraries need a separate build for each system.

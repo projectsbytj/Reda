@@ -178,6 +178,12 @@ describe('AI apps', () => {
       await app.see('Fixed.');
       await app.see('No problems found.');
 
+      // A new file appears in the list, and including it changes the PDF.
+      await call('create_document', { file: 'parts/new.tex', text: 'Added.' });
+      await app.page.getByTitle('parts/new.tex').waitFor();
+      const edit = { file: 'main.tex', old_text: 'Fixed.', new_text: 'Fixed. \\input{parts/new}' };
+      await call('edit_document', edit);
+
       expect(await compile()).toMatchObject({ success: true, pages: 1, diagnostics: [] });
       const [note, image] = await call('render_page');
       expect(note).toMatchObject({ type: 'text', text: 'Page 1 of 1 of main.tex.' });
