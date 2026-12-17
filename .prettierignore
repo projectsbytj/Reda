@@ -1,0 +1,8 @@
+# Files Prettier must not reformat.
+node_modules/
+out/
+dist/
+vendor/
+package-lock.json
+# The plan notes are read-only.
+docs/plan/

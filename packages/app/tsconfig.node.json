@@ -1,0 +1,6 @@
+{
+  // The parts of the app that run with system access: main process, preload and build config.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["main/**/*.ts", "preload/**/*.ts", "shared/**/*.ts", "electron.vite.config.ts"]
+}

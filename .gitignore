@@ -1,0 +1,32 @@
+# Files Git should not track: anything that can be re-created or downloaded.
+
+# Installed libraries (npm install re-creates them)
+node_modules/
+
+# Build output
+out/
+dist/
+*.tsbuildinfo
+
+# Downloaded Tectonic executables (npm run fetch-tectonic re-creates them)
+vendor/tectonic/
+
+# LaTeX build files
+.build/
+*.aux
+*.log
+*.synctex.gz
+*.synctex
+*.fls
+*.fdb_latexmk
+*.xdv
+
+# Real Tectonic logs saved on purpose as test data (Phase 1) must stay tracked
+!packages/core/**/fixtures/*.log
+
+# Operating system and editor clutter
+.DS_Store
+Thumbs.db
+
+# Private planning notes: kept on each computer, not published
+docs/plan/

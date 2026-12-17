@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- The single page that holds the whole interface. React fills in #root. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Content security policy: only run scripts that ship with Reda and never load
+         anything from the internet. Inline styles are allowed because the CodeMirror
+         editor (Phase 1) creates its styles while running. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Reda</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

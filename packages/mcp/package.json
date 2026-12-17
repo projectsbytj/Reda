@@ -1,0 +1,17 @@
+{
+  "name": "@reda/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP server that lets Claude read, edit and compile documents (built in Phase 2)",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@reda/core": "0.0.0"
+  }
+}

@@ -1,0 +1,23 @@
+/* Styles for the Phase 0 screen. Colours come from the system, so light and dark
+   mode both work (see the color-scheme tag in index.html). */
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 32rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1.5rem;
+}
+
+dd {
+  margin: 0;
+}

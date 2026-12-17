@@ -1,0 +1,6 @@
+{
+  // core may use Node.js but not the browser (no "DOM"), Electron or React.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["**/*.ts"]
+}

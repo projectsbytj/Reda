@@ -1,0 +1,11 @@
+{
+  // The interface. It runs in a browser page, so it gets browser types and NO Node.js
+  // types: using a Node.js function here is a type error, which matches the sandbox.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"]
+  },
+  "include": ["renderer/**/*.ts", "renderer/**/*.tsx", "shared/**/*.ts"]
+}

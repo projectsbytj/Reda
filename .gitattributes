@@ -1,0 +1,3 @@
+# Store and check out text files with LF line endings on every computer, so
+# Windows and Ubuntu never disagree about whether a file changed.
+* text=auto eol=lf

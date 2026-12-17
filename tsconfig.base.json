@@ -1,0 +1,26 @@
+{
+  // TypeScript rules shared by every package. "strict" makes the checker catch
+  // missing values and wrong types before the program runs.
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    // Vite builds the code; TypeScript only checks it.
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    // Only syntax Node.js can run directly, so scripts/*.mjs can import core files.
+    "erasableSyntaxOnly": true,
+    // No ambient types unless a package asks for them.
+    "types": []
+  }
+}

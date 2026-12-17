@@ -1,0 +1,30 @@
+# Packaging settings. Phase 0 only builds an unpacked test folder (npm run package:dir);
+# installers, icons and auto-update come in Phase 5.
+
+appId: io.github.projectsbytj.reda
+productName: Reda
+executableName: reda
+directories:
+  output: dist
+
+# The build already contains every library, so only its output is packaged.
+files:
+  - out/**
+  - package.json
+
+# Package the Electron copy that development uses instead of downloading a second one.
+electronDist: ../../node_modules/electron/dist
+
+# The compiler goes next to the app's code as a normal file, because programs inside
+# Electron's archive (app.asar) cannot be started.
+extraResources:
+  - from: ../../vendor/tectonic/${platform}-${arch}
+    to: tectonic/${platform}-${arch}
+
+win:
+  # Writing the icon and version into reda.exe needs an extra download. There is no
+  # icon yet, so this waits until Phase 5.
+  signAndEditExecutable: false
+
+linux:
+  category: Office

@@ -1,0 +1,14 @@
+{
+  "name": "@reda/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reda's logic: compiling, log parsing and error explanations. No Electron or React.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}
