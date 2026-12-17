@@ -1,0 +1,79 @@
+/**
+ * The small elements that the visual view draws in place of code.
+ *
+ * Text from the document is only ever added as text, never as HTML. The one exception is
+ * the output of MathLive, which mathRendering.ts checks first.
+ */
+
+import { WidgetType } from '@codemirror/view';
+
+/** A piece of text with a style: bullets, special characters and chips. */
+export class TextWidget extends WidgetType {
+  readonly #text: string;
+  readonly #className: string;
+  readonly #block: boolean;
+
+  /**
+   * @param className Style from styles.css. Elements with the class "v-open" can be
+   *   clicked; visualView.ts handles that.
+   */
+  constructor(text: string, className: string, block = false) {
+    super();
+    this.#text = text;
+    this.#className = className;
+    this.#block = block;
+  }
+
+  override eq(other: TextWidget): boolean {
+    return (
+      other.#text === this.#text &&
+      other.#className === this.#className &&
+      other.#block === this.#block
+    );
+  }
+
+  override toDOM(): HTMLElement {
+    const element = document.createElement('span');
+    element.className = this.#className;
+    element.textContent = this.#text;
+    if (element.classList.contains('v-open')) element.title = 'Click to see the LaTeX code';
+    if (!this.#block) return element;
+    const frame = document.createElement('div');
+    frame.className = 'v-block';
+    frame.append(element);
+    return frame;
+  }
+
+  /** Lets the editor handle clicks. */
+  override ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+/** A drawn equation. */
+export class FormulaWidget extends WidgetType {
+  readonly #html: string;
+  readonly #block: boolean;
+
+  constructor(html: string, block: boolean) {
+    super();
+    this.#html = html;
+    this.#block = block;
+  }
+
+  override eq(other: FormulaWidget): boolean {
+    return other.#html === this.#html && other.#block === this.#block;
+  }
+
+  override toDOM(): HTMLElement {
+    const element = document.createElement(this.#block ? 'div' : 'span');
+    element.className = this.#block ? 'v-open v-formula v-formula-block' : 'v-open v-formula';
+    element.title = 'Click to edit the equation';
+    element.innerHTML = this.#html;
+    return element;
+  }
+
+  override ignoreEvent(): boolean {
+    return false;
+  }
+}

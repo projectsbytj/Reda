@@ -1,0 +1,220 @@
+/**
+ * Decides how every part of the document looks in the visual view.
+ *
+ * The result is a list of CodeMirror decorations: hide this code, draw that instead. The
+ * text of the document itself stays the same.
+ */
+
+import type { EditorState, Range as DecorationRange } from '@codemirror/state';
+import { Decoration, type DecorationSet } from '@codemirror/view';
+import {
+  describeFormula,
+  type LatexNode,
+  type ListNode,
+  type Macro,
+  type MathNode,
+  type Range,
+} from '@reda/core/browser';
+import { drawFormula } from './mathRendering.ts';
+import { FormulaWidget, TextWidget } from './widgets.ts';
+
+export interface Drawing {
+  decorations: DecorationSet;
+  /** Hidden code, which the cursor skips. */
+  hidden: DecorationSet;
+}
+
+const HIDE = Decoration.replace({});
+const HIDE_LINES = Decoration.replace({ block: true });
+const SKIP = Decoration.mark({});
+
+const CLASS_OF_BLOCK: Record<string, string> = {
+  abstract: 'v-quote',
+  center: 'v-center',
+  flushright: 'v-right',
+  quote: 'v-quote',
+  quotation: 'v-quote',
+};
+
+/**
+ * Draws a document.
+ *
+ * @param open Code that the user opened, which is shown as it is.
+ */
+export function drawDocument(
+  state: EditorState,
+  nodes: readonly LatexNode[],
+  macros: Record<string, Macro>,
+  open: Range | null,
+): Drawing {
+  const { doc } = state;
+  const text = doc.toString();
+  const decorations: DecorationRange<Decoration>[] = [];
+  const hidden: DecorationRange<Decoration>[] = [];
+  /** Lines whose indentation is already hidden or must stay visible. */
+  const doneLines = new Set<number>();
+
+  const finishLines = ({ from, to }: Range) => {
+    const last = doc.lineAt(to).number;
+    // A part that starts in the middle of a line says nothing about the line's start.
+    const first = doc.lineAt(from);
+    const isAtStart = text.slice(first.from, from).trim() === '';
+    for (let number = first.number + (isAtStart ? 0 : 1); number <= last; number++) {
+      doneLines.add(number);
+    }
+  };
+
+  const mark = (className: string, { from, to }: Range) => {
+    if (from < to) decorations.push(Decoration.mark({ class: className }).range(from, to));
+  };
+
+  const styleLines = (className: string, { from, to }: Range, style = '') => {
+    const attributes = { class: className, ...(style && { style }) };
+    const last = doc.lineAt(to).number;
+    for (let number = doc.lineAt(from).number; number <= last; number++) {
+      decorations.push(Decoration.line({ attributes }).range(doc.line(number).from));
+    }
+  };
+
+  /** Returns the complete lines of a range, or null if they contain something else too. */
+  const wholeLines = ({ from, to }: Range): Range | null => {
+    const first = doc.lineAt(from);
+    const last = doc.lineAt(to);
+    const isAlone = !text.slice(first.from, from).trim() && !text.slice(to, last.to).trim();
+    return isAlone ? { from: first.from, to: last.to } : null;
+  };
+
+  /** Draws an element in place of code. An element on its own line becomes a block. */
+  const replace = (range: Range, widget: (block: boolean) => TextWidget | FormulaWidget) => {
+    const lines = wholeLines(range);
+    const { from, to } = lines ?? range;
+    finishLines({ from, to });
+    hidden.push(SKIP.range(from, to));
+    const block = lines !== null;
+    decorations.push(Decoration.replace({ widget: widget(block), block }).range(from, to));
+  };
+
+  /** Draws an element within the text, also when it is alone on its line. */
+  const replaceInline = ({ from, to }: Range, widget: TextWidget) => {
+    if (from === to) return;
+    hidden.push(SKIP.range(from, to));
+    decorations.push(Decoration.replace({ widget }).range(from, to));
+  };
+
+  const hide = ({ from, to }: Range) => {
+    if (from === to) return;
+    hidden.push(SKIP.range(from, to));
+    // Lines that only contain hidden code disappear completely.
+    const lineBreak = text.lastIndexOf('\n', to - 1);
+    const code = { from, to: lineBreak > from ? lineBreak : to };
+    const lines = wholeLines(code);
+    if (lines) {
+      finishLines(lines);
+      decorations.push(HIDE_LINES.range(lines.from, lines.to));
+    } else decorations.push(HIDE.range(from, to));
+  };
+
+  const drawList = (list: ListNode) => {
+    const first = list.items[0]?.marker.from ?? list.begin.to;
+    // Every level moves the text further to the right. Inner lists come later and win.
+    styleLines('v-item', { from: first, to: list.end.from }, `padding-left:${list.depth * 1.7}em`);
+    hide(list.begin);
+    list.items.forEach(({ marker, label }, index) => {
+      doneLines.add(doc.lineAt(marker.from).number);
+      const className = label === null ? 'v-bullet' : 'v-term';
+      replaceInline(marker, new TextWidget(label ?? bullet(list, index), className));
+    });
+    hide(list.end);
+  };
+
+  const drawMath = (node: MathNode) => {
+    const { latex } = describeFormula(text, node);
+    const html = latex && drawFormula(latex, node.display, macros);
+    const code = text.slice(node.from, node.to).replace(/\s+/g, ' ');
+    replace(node, (block) =>
+      html
+        ? new FormulaWidget(html, block)
+        : new TextWidget(latex ? code : 'New equation', 'v-open v-chip v-chip-code', block),
+    );
+  };
+
+  if (open) {
+    mark('v-code', open);
+    finishLines(open);
+  }
+  for (const node of nodes) {
+    // A list around opened code is still drawn as a list.
+    if (open && open.from <= node.from && node.to <= open.to) continue;
+    switch (node.kind) {
+      case 'comment':
+        mark('v-comment', node);
+        break;
+      case 'symbol':
+        replaceInline(node, new TextWidget(node.text, node.text === '↵' ? 'v-break' : ''));
+        break;
+      case 'style':
+      case 'heading': {
+        const className =
+          node.kind === 'style' ? `v-${node.style}` : `v-heading v-heading-${node.level}`;
+        hide({ from: node.from, to: node.inner.from });
+        mark(className, node.inner);
+        hide({ from: node.inner.to, to: node.to });
+        break;
+      }
+      case 'block':
+        if (node.name === 'abstract') {
+          replace(node.begin, (block) => new TextWidget('Abstract', 'v-caption', block));
+        } else hide(node.begin);
+        styleLines(CLASS_OF_BLOCK[node.name] ?? '', { from: node.begin.to, to: node.end.from });
+        hide(node.end);
+        break;
+      case 'list':
+        drawList(node);
+        break;
+      case 'math':
+        drawMath(node);
+        break;
+      case 'chip': {
+        const label = node.label === 'Title' ? `Title: ${documentTitle(text)}` : node.label;
+        const className = `v-open v-chip v-chip-${node.tone}`;
+        if (node.tone === 'code') {
+          replace(node, (block) => new TextWidget(label, className, block));
+        } else replaceInline(node, new TextWidget(label, className));
+        break;
+      }
+      case 'frame': {
+        const label = node.part === 'start' ? 'Document settings' : 'End of document';
+        replace(node, (block) => new TextWidget(label, 'v-open v-chip v-chip-code', block));
+        break;
+      }
+    }
+  }
+
+  // Spaces at the start of a line only make the code readable; LaTeX ignores them too.
+  for (let number = 1; number <= doc.lines; number++) {
+    if (doneLines.has(number)) continue;
+    const line = doc.line(number);
+    const indent = /^[ \t]+(?=\S)/.exec(line.text)?.[0].length;
+    if (!indent) continue;
+    hidden.push(SKIP.range(line.from, line.from + indent));
+    decorations.push(HIDE.range(line.from, line.from + indent));
+  }
+
+  return {
+    decorations: Decoration.set(decorations, true),
+    hidden: Decoration.set(hidden, true),
+  };
+}
+
+/** The bullet or number of a list item. */
+function bullet(list: ListNode, index: number): string {
+  if (list.name !== 'enumerate') return ['•', '–', '∗', '·'][(list.depth - 1) % 4]!;
+  if (list.depth === 2) return `(${String.fromCharCode(97 + (index % 26))})`;
+  return `${index + 1}.`;
+}
+
+/** Finds the text of \title{...}. */
+function documentTitle(text: string): string {
+  const title = /^[^%\n]*?\\title\s*\{((?:[^{}]|\{[^{}]*\})*)\}/m.exec(text)?.[1];
+  return title?.replace(/\\\\|\s+/g, ' ').trim() || 'not set';
+}

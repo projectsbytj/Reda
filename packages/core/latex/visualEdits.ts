@@ -763,3 +763,27 @@ export function toggleList(
   const edit = toggleListEdit(text, nodes, selection, name);
   return edit && tidy(text, edit);
 }
+
+/**
+ * Returns a selection as complete LaTeX, for the clipboard.
+ *
+ * A selection that starts in the middle of bold text, for example, does not contain the
+ * "\textbf{". Pasting only its "}" somewhere else would break that document.
+ */
+export function copyVisible(text: string, nodes: readonly LatexNode[], range: Range): string {
+  let start = '';
+  let end = '';
+  for (const node of nodes) {
+    const pair = wrapping(node);
+    if (!pair || !overlaps(node, range) || contains(range, node)) continue;
+    const { open, close } = pair;
+    const isList = node.kind === 'list';
+    const hasOpen = contains(range, open);
+    const hasClose = contains(range, close);
+    const hasItem = isList && node.items.some(({ marker }) => contains(range, marker));
+    if (!hasOpen && !hasClose && !hasItem) continue;
+    if (!hasOpen) start += text.slice(open.from, open.to) + (isList ? '\\item ' : '');
+    if (!hasClose) end = `${isList ? '\n' : ''}${text.slice(close.from, close.to)}${end}`;
+  }
+  return start + text.slice(range.from, range.to) + end;
+}

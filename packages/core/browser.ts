@@ -19,3 +19,6 @@ export {
   DEFAULT_COMPILE_DELAY_MS,
   type AutoCompileOptions,
 } from './scheduler/autoCompile.ts';
+export * from './latex/scanLatex.ts';
+export * from './latex/visualEdits.ts';
+export * from './latex/formula.ts';

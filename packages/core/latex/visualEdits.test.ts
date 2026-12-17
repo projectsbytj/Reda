@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { scanLatex } from './scanLatex.ts';
 import {
   backspace,
+  copyVisible,
   enter,
   insertFormula,
   pasteText,
@@ -193,6 +194,21 @@ describe('typing and pasting', () => {
     expect(pasteText('R&D: 50%')).toBe('R\\&D: 50\\%');
     expect(pasteText('\\textbf{a} & b')).toBe('\\textbf{a} & b');
     expect(pasteText('C:\\Users\\me')).toContain('textbackslash');
+  });
+});
+
+describe('copying', () => {
+  const copy = (marked: string) => {
+    const { text, nodes, range } = parse(marked);
+    return copyVisible(text, nodes, range);
+  };
+  it('completes code that is only partly selected', () => {
+    expect(copy('a |b \\textbf{c|d}')).toBe('b \\textbf{c}');
+    expect(copy('\\textbf{a|b} c|')).toBe('\\textbf{b} c');
+    expect(copy('\\textbf{a|b|c}')).toBe('b');
+    expect(copy('\\begin{itemize}\n\\item a|b\n\\item c|\n\\end{itemize}')).toBe(
+      '\\begin{itemize}\n\\item b\n\\item c\n\\end{itemize}',
+    );
   });
 });
 
