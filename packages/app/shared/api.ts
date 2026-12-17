@@ -66,6 +66,10 @@ export interface RedaApi {
   compile(file: string): Promise<CompileReport>;
   getSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<void>;
+  /** Returns the MCP settings, as JSON, that connect an AI app to Reda. */
+  getAiAppConfig(): Promise<string>;
+  /** Shows the extension for Claude Desktop in the file manager. */
+  showClaudeBundle(): Promise<void>;
   /** Calls the listener when a running compile changes phase. Returns a stop function. */
   onCompileProgress(listener: (progress: CompileProgress) => void): () => void;
   /** Calls the listener when files in the project change. Returns a stop function. */
@@ -87,6 +91,8 @@ export const IpcChannel = {
   compileProgress: 'compile:progress',
   getSettings: 'settings:get',
   saveSettings: 'settings:save',
+  getAiAppConfig: 'ai:get-app-config',
+  showClaudeBundle: 'ai:show-claude-bundle',
   beforeClose: 'window:before-close',
   readyToClose: 'window:ready-to-close',
 } as const;

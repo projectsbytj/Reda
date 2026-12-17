@@ -2,16 +2,19 @@
   "name": "@reda/mcp",
   "version": "0.0.0",
   "private": true,
-  "description": "MCP server that lets Claude read, edit and compile documents (built in Phase 2)",
+  "description": "MCP server that lets AI assistants read, edit and compile documents",
   "license": "MIT",
   "type": "module",
-  "exports": {
-    ".": "./index.ts"
-  },
   "scripts": {
+    "build": "node build.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@reda/core": "0.0.0"
+    "@anthropic-ai/mcpb": "2.1.2",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@reda/core": "0.0.0",
+    "vite": "8.4.4",
+    "zod": "4.6.7"
   }
 }

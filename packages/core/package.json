@@ -7,12 +7,14 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./browser": "./browser.ts"
+    "./browser": "./browser.ts",
+    "./pdf": "./pdf/renderPage.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@hyzyla/pdfium": "3.0.1",
     "chokidar": "6.0.1"
   }
 }

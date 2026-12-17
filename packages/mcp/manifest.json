@@ -1,0 +1,48 @@
+{
+  "manifest_version": "0.3",
+  "name": "reda",
+  "display_name": "Reda",
+  "version": "0.0.0",
+  "description": "Read, edit and compile the LaTeX documents that are open in Reda.",
+  "long_description": "Connects an AI assistant to Reda, the open-source LaTeX editor. The assistant can list, read and edit the LaTeX files in the folder that is open in Reda, compile them, read the explained errors and look at the pages of the PDF.\n\nReda must be installed, because this extension uses its LaTeX compiler.",
+  "author": { "name": "projectsbytj", "url": "https://github.com/projectsbytj" },
+  "license": "MIT",
+  "keywords": ["latex", "pdf", "writing"],
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.mjs"],
+      "env": {
+        "REDA_FOLDER": "${user_config.folder}",
+        "REDA_TECTONIC": "${user_config.tectonic}"
+      }
+    }
+  },
+  "tools": [
+    { "name": "list_documents", "description": "List the LaTeX files in the open folder" },
+    { "name": "read_document", "description": "Read a LaTeX file" },
+    { "name": "edit_document", "description": "Replace an exact piece of text in a LaTeX file" },
+    { "name": "compile", "description": "Compile a document and explain its errors" },
+    { "name": "render_page", "description": "Look at a page of the PDF" }
+  ],
+  "user_config": {
+    "folder": {
+      "type": "directory",
+      "title": "Documents folder (optional)",
+      "description": "Leave empty to use the folder that is open in Reda.",
+      "required": false
+    },
+    "tectonic": {
+      "type": "file",
+      "title": "Tectonic program (optional)",
+      "description": "Leave empty to use the compiler that comes with Reda.",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["win32", "linux"],
+    "runtimes": { "node": ">=22.2.0" }
+  }
+}

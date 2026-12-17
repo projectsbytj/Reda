@@ -17,6 +17,8 @@ import type {
 
 /** Name of the hidden output folder. */
 export const BUILD_FOLDER = '.build';
+/** Output folder for AI assistants, which may compile at the same moment as the app. */
+export const AI_BUILD_FOLDER = '.build/ai';
 
 /** What one line of Tectonic's output means to us. */
 export type TectonicLine =
@@ -73,7 +75,7 @@ export class TectonicAdapter implements CompilerAdapter {
     const started = performance.now();
     const folder = path.dirname(request.texFile);
     const baseName = path.basename(request.texFile, path.extname(request.texFile));
-    const buildFolder = path.join(folder, BUILD_FOLDER);
+    const buildFolder = path.join(folder, request.outputFolder ?? BUILD_FOLDER);
     const logPath = path.join(buildFolder, `${baseName}.log`);
 
     // Tectonic does not create the output folder itself. Removing the old log makes sure
@@ -179,8 +181,9 @@ async function createHiddenFolder(folder: string): Promise<void> {
   const created = await fs.mkdir(folder, { recursive: true });
   if (!created || process.platform !== 'win32') return;
   const attrib = path.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'attrib.exe');
+  // "created" is the outermost new folder: hiding .build also hides .build/ai inside it.
   // Only cosmetic, so a failure is ignored.
-  await new Promise<void>((resolve) => execFile(attrib, ['+h', folder], () => resolve()));
+  await new Promise<void>((resolve) => execFile(attrib, ['+h', created], () => resolve()));
 }
 
 /** True when Tectonic has never been online and therefore has no packages at all. */

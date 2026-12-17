@@ -55,6 +55,11 @@ export class AppDriver {
     return driver;
   }
 
+  /** The file that tells the MCP server which folder is open. */
+  get connectionFile(): string {
+    return path.join(this.#folder, 'settings', 'ai-connection.json');
+  }
+
   /** Reads a project file from disk. */
   read(name: string): string {
     return fs.readFileSync(path.join(this.#folder, 'project', name), 'utf8');

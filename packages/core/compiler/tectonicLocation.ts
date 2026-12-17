@@ -2,7 +2,7 @@
  * Says which Tectonic version Reda uses and where its executable is stored.
  *
  * This lives in core because several programs need the same answer: the download
- * script, the desktop app and (in Phase 2) the MCP server.
+ * script, the desktop app and the tests.
  */
 
 import path from 'node:path';

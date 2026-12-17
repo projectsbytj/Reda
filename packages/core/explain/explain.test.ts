@@ -1,10 +1,10 @@
 /**
- * Tests for the "Did you mean" search and the text for the "Copy for Claude" button.
+ * Tests for the "Did you mean" search and the text for the "Copy for AI" button.
  */
 
 import { describe, expect, it } from 'vitest';
 import { closestWord, editDistance } from './closestWord.ts';
-import { formatForClaude } from './copyForClaude.ts';
+import { formatForAi } from './copyForAi.ts';
 import { RULES } from './rules.ts';
 import { COMMANDS, ENVIRONMENTS } from './vocabulary.ts';
 
@@ -44,9 +44,9 @@ describe('RULES', () => {
   });
 });
 
-describe('formatForClaude', () => {
+describe('formatForAi', () => {
   it('contains the log, the place and the lines around it', () => {
-    const text = formatForClaude(
+    const text = formatForAi(
       { file: '/home/me/a.tex', line: 2, severity: 'error', raw: '! Odd.', title: 'Odd' },
       'a.tex',
       'one\ntwo\nthree',

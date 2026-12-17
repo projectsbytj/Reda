@@ -2,6 +2,8 @@
  * Tests the complete app: window, editor, compiler and PDF view together.
  */
 
+import { Client } from '@modelcontextprotocol/client';
+import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppDriver } from './appDriver.ts';
 
@@ -135,5 +137,53 @@ describe('changes by another program', () => {
     await app.page.keyboard.press('Control+s');
     await app.click('Save it again');
     await vi.waitFor(() => expect(app.read('main.tex')).toContain('Still here.'), 5000);
+  });
+});
+
+describe('AI apps', () => {
+  it('lets an AI app work on the open folder, with the settings that Reda shows', async () => {
+    const app = await start({ 'main.tex': doc('Hello.\n\\emphh{x}') });
+    await app.click('Settings');
+    const shown = JSON.parse(await app.page.getByLabel('MCP settings').innerText()) as {
+      mcpServers: { reda: { command: string; args: string[]; env: Record<string, string> } };
+    };
+    await app.page.keyboard.press('Escape');
+
+    const { command, args, env } = shown.mcpServers.reda;
+    const client = new Client({ name: 'test', version: '0' });
+    // Only this test needs the extra variable: it keeps the app's data in a temporary folder.
+    const transport = new StdioClientTransport({
+      command,
+      args,
+      env: { ...getDefaultEnvironment(), ...env, REDA_CONNECTION_FILE: app.connectionFile },
+    });
+    await client.connect(transport);
+    const call = async (name: string, args: Record<string, unknown> = {}) =>
+      (await client.callTool({ name, arguments: args })).content;
+    const compile = async () => {
+      const [answer] = await call('compile');
+      return JSON.parse(answer?.type === 'text' ? answer.text : '') as {
+        success: boolean;
+        pages?: number;
+        diagnostics: { line: number; title: string }[];
+      };
+    };
+
+    try {
+      const broken = await compile();
+      expect(broken).toMatchObject({ success: false, diagnostics: [{ line: 4 }] });
+
+      // The edit appears in the open window without any action by the user.
+      await call('edit_document', { file: 'main.tex', old_text: '\\emphh{x}', new_text: 'Fixed.' });
+      await app.see('Fixed.');
+      await app.see('No problems found.');
+
+      expect(await compile()).toMatchObject({ success: true, pages: 1, diagnostics: [] });
+      const [note, image] = await call('render_page');
+      expect(note).toMatchObject({ type: 'text', text: 'Page 1 of 1 of main.tex.' });
+      expect(image).toMatchObject({ type: 'image', mimeType: 'image/png' });
+    } finally {
+      await client.close();
+    }
   });
 });

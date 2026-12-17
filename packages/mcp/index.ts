@@ -1,8 +1,17 @@
 /**
- * Placeholder for the MCP server that lets Claude read, edit and compile documents.
+ * Starting point of Reda's MCP server.
  *
- * Built in Phase 2. It exists now so the workspace layout is complete and the link
- * to @reda/core is checked from the start.
+ * MCP (Model Context Protocol) is an open standard that lets AI apps use tools from other
+ * programs. The AI app starts this program and talks to it through standard input and
+ * output, so nothing here may print to the screen with console.log.
  */
 
-export type { Diagnostic } from '@reda/core';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { createServer } from './server.ts';
+import { RedaTools } from './tools.ts';
+
+const tools = new RedaTools();
+serveStdio(() => createServer(tools), {
+  // Standard error is the place for messages: AI apps write it to their log files.
+  onerror: (error) => console.error('Reda MCP server:', error.message),
+});

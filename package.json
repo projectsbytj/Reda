@@ -13,9 +13,9 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "npm run dev -w @reda/app",
-    "build": "npm run build -w @reda/app",
-    "package:dir": "npm run package:dir -w @reda/app",
+    "dev": "npm run build -w @reda/mcp && npm run dev -w @reda/app",
+    "build": "npm run build -w @reda/mcp && npm run build -w @reda/app",
+    "package:dir": "npm run build -w @reda/mcp && npm run package:dir -w @reda/app",
     "test": "vitest run",
     "test:app": "npm run build && vitest run --config vitest.app.config.ts",
     "typecheck": "npm run typecheck --workspaces",

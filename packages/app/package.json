@@ -23,6 +23,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
     "@lezer/highlight": "1.2.5",
+    "@modelcontextprotocol/client": "2.5.0",
     "@reda/core": "0.0.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.4",

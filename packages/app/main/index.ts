@@ -117,7 +117,11 @@ void app.whenReady().then(() => {
   if (app.isPackaged) Menu.setApplicationMenu(null);
 
   serveInterface(path.join(import.meta.dirname, '../renderer'));
-  registerIpcHandlers(new TectonicAdapter(tectonicPath()), origin);
+  registerIpcHandlers({
+    compiler: new TectonicAdapter(tectonicPath()),
+    tectonicPath: tectonicPath(),
+    trustedOrigin: origin,
+  });
   createWindow();
 });
 

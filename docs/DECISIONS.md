@@ -113,7 +113,7 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 
 ## Phase 2
 
-- **Automated app test** (`npm run test:app`), approved on 2026-12-17. It opens the real app with
+- **Automated app test** (`npm run test:app`), approved on 2026-12-16. It opens the real app with
   temporary folders, so it never touches real documents. It uses playwright-core, which does not
   download a browser.
 - **Reda never overwrites a change made by another program.** Before saving it compares the file on
@@ -121,8 +121,29 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
   otherwise the user chooses.
 - **chokidar watches the project folder.** Node.js can do this itself, but reports one save as
   several changes and behaves differently on Windows and Linux.
+- **The MCP server works with any AI app** (asked for on 2026-12-16). Its tools and texts name no AI
+  company. Reda shows settings that other apps can copy; they start the server with Reda's own
+  program, so Node.js does not have to be installed.
+- **`@modelcontextprotocol/server` instead of `@modelcontextprotocol/sdk`**, which the plan named.
+  It replaces the old package, which gets fixes only until about January 2027.
+- **The assistant reaches only the folder that is open in Reda.** The app writes that folder and the
+  place of Tectonic to `ai-connection.json` in its data folder; the server reads it for every request.
+- **Assistants compile into `.build/ai`**, because the app often compiles at the same moment.
+- **`render_page` uses PDFium as WebAssembly**, so one file runs on every system. MuPDF is AGPL and
+  therefore not allowed; other libraries need a separate build for each system.
+- **`@anthropic-ai/mcpb` is installed in the project**, not globally as planned: everyone gets the
+  same version, and `npm run build` makes the bundle.
+- **"Connect to Claude" shows the bundle in its folder** with the steps to install it. See FINDINGS
+  for why it does not open the file directly.
+- **`AiProvider` is only an interface.** Reda itself has no AI feature.
 
-| Package         | Version | License    | Used for                    |
-| --------------- | ------- | ---------- | --------------------------- |
-| playwright-core | 1.66.0  | Apache-2.0 | App test                    |
-| chokidar        | 6.0.1   | MIT        | Watching the project folder |
+| Package                      | Version | License                                | Used for                    |
+| ---------------------------- | ------- | -------------------------------------- | --------------------------- |
+| playwright-core              | 1.66.0  | Apache-2.0                             | App test                    |
+| chokidar                     | 6.0.1   | MIT                                    | Watching the project folder |
+| @modelcontextprotocol/server | 2.5.0   | Apache-2.0                             | MCP server                  |
+| @modelcontextprotocol/client | 2.5.0   | Apache-2.0                             | Testing the server          |
+| @anthropic-ai/mcpb           | 2.1.2   | MIT                                    | Making the bundle           |
+| @hyzyla/pdfium               | 3.0.1   | MIT; PDFium is BSD-3-Clause/Apache-2.0 | Page images                 |
+| zod                          | 4.6.7   | MIT                                    | Checking tool inputs        |
+| vite                         | 8.4.4   | MIT                                    | Building the server         |

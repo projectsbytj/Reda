@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AutoCompiler,
   DEFAULT_COMPILE_DELAY_MS,
-  formatForClaude,
+  formatForAi,
   type CompileProgress,
   type Diagnostic,
 } from '@reda/core/browser';
@@ -199,7 +199,7 @@ export function useWorkspace() {
     }
   }, [enterProject, save, showError]);
 
-  /** Reacts to changes in the project folder, for example edits made by Claude. */
+  /** Reacts to changes in the project folder, for example edits made by an AI assistant. */
   const handleChange = useCallback(async ({ files, changed }: ProjectChange) => {
     setProject((current) => current && { ...current, files });
     // A save that is under way would look like someone else's change.
@@ -288,13 +288,13 @@ export function useWorkspace() {
     [open],
   );
 
-  /** Copies a question about a problem, ready to paste into Claude. */
-  const copyForClaude = useCallback(async (diagnostic: Diagnostic) => {
+  /** Copies a question about a problem, ready to paste into any AI assistant. */
+  const copyForAi = useCallback(async (diagnostic: Diagnostic) => {
     const isOpen = diagnostic.file === openFileRef.current;
     const source = isOpen
       ? (editor.current?.text ?? null)
       : await window.reda.readFile(diagnostic.file).catch(() => null);
-    await navigator.clipboard.writeText(formatForClaude(diagnostic, diagnostic.file, source));
+    await navigator.clipboard.writeText(formatForAi(diagnostic, diagnostic.file, source));
   }, []);
 
   /** Changes and remembers the countdown before a compile. */
@@ -351,9 +351,10 @@ export function useWorkspace() {
     attachEditor,
     goTo,
     applyFix,
-    copyForClaude,
+    copyForAi,
     changeCompileDelay,
     resolveConflict,
+    showError,
     compileNow: useCallback(() => scheduler.current?.compileNow(), []),
     dismissNotice: useCallback(() => setNotice(null), []),
   };

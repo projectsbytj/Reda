@@ -1,6 +1,6 @@
 {
   // The MCP server is a Node.js program: no browser types.
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "types": ["node"] },
+  "compilerOptions": { "types": ["node"], "resolveJsonModule": true },
   "include": ["**/*.ts"]
 }

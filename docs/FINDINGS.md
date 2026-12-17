@@ -70,3 +70,22 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 
 - Problems inside `.bib` files are not explained; only the citation is reported as unknown.
 - Text in the PDF cannot be selected yet.
+
+## Phase 2 (2026-12-16, Windows 11)
+
+- **Claude Desktop from the Windows Store package does not open `.mcpb` files.** Version 19.28495
+  declares no file type, so a double-click does not install the bundle. Documentation of another
+  project says the same about the Linux version. Installing from its settings is the way on both.
+- **Claude Desktop on Windows contains Node.js 24.23**, read from its program file. The bundle needs
+  22.2 or newer.
+- **Not answered yet: does Claude Desktop on Ubuntu contain Node.js?** The Linux version is in beta.
+  Test it there. The settings for other AI apps do not depend on this.
+- **Sizes:** the server is one file of 8 MB, mostly PDFium; the bundle is 3.4 MB.
+- **An AI app can pass the placeholder `${user_config.folder}`** for a setting that was left empty.
+  The server treats it as empty.
+- **For Phase 5:** an AppImage runs from a temporary folder, so the copied settings for other AI apps
+  would stop working. A .deb package does not have this problem.
+- **`npm audit` lists problems in electron-builder and mcpb only.** Both are used for building and are
+  not part of the app.
+- **Tested:** an MCP client with the settings from the window, with the packaged app and with the
+  unpacked bundle. **Not tested yet:** inside Claude Desktop itself, other AI apps, and Ubuntu.

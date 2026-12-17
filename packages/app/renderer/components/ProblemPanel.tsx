@@ -93,7 +93,7 @@ function Problem({ diagnostic, canOpen, onGoTo, onFix, onCopy }: ProblemProps) {
           )}
           {!explanation && (
             <Button size="sm" variant="outline" onClick={() => void copy()}>
-              {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy for Claude'}
+              {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy for AI'}
             </Button>
           )}
           <Button

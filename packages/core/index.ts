@@ -8,13 +8,33 @@
 
 export * from './browser.ts';
 export { compileDocument, diagnose, type CompiledDocument } from './compileDocument.ts';
-export { BUILD_FOLDER, TectonicAdapter } from './compiler/tectonicAdapter.ts';
+export { AI_BUILD_FOLDER, BUILD_FOLDER, TectonicAdapter } from './compiler/tectonicAdapter.ts';
 export {
   TECTONIC_VERSION,
   tectonicExecutablePath,
   tectonicPlatformKey,
 } from './compiler/tectonicLocation.ts';
-export { listProjectFiles, ProjectFileError, resolveInside } from './project/projectFiles.ts';
-export { chooseStartFile, findRootDocument, isMainDocument } from './project/rootDocument.ts';
+export {
+  listProjectFiles,
+  ProjectFileError,
+  readTextFile,
+  resolveInside,
+} from './project/projectFiles.ts';
+export {
+  compileProjectFile,
+  listDocuments,
+  relativeToProject,
+  type ProjectCompile,
+} from './project/compileProjectFile.ts';
+export { replaceText } from './project/replaceText.ts';
 export { TrackedFiles } from './project/trackedFiles.ts';
 export { watchProject } from './project/watchProject.ts';
+export type { AiProvider } from './ai/aiProvider.ts';
+export {
+  CONNECTION_FILE,
+  defaultConnectionFile,
+  readConnection,
+  writeConnection,
+  type AiConnection,
+} from './ai/connection.ts';
+export { sourceExcerpt } from './explain/copyForAi.ts';

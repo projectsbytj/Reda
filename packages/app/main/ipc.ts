@@ -14,10 +14,21 @@ import {
 } from 'electron';
 import { ProjectFileError, type CompilerAdapter } from '@reda/core';
 import { IpcChannel, type IpcAnswer, type Project } from '../shared/api.ts';
+import { aiAppConfig, shareFolder, showClaudeBundle } from './aiSetup.ts';
 import { ProjectSession } from './projectSession.ts';
 import { readSettings, updateSettings } from './settings.ts';
 
 let session: ProjectSession | null = null;
+
+/** What the handlers need from the starting point of the app. */
+export interface IpcOptions {
+  /** The LaTeX compiler to use. */
+  compiler: CompilerAdapter;
+  /** Full path of the Tectonic program, passed on to the MCP server. */
+  tectonicPath: string;
+  /** Address of Reda's own page; requests from elsewhere are refused. */
+  trustedOrigin: string;
+}
 
 /** Returns the open project, or throws if there is none. */
 function currentSession(): ProjectSession {
@@ -34,7 +45,7 @@ function text(value: unknown): string {
 /** Replaces the open project and remembers it for the next start. */
 async function openFolder(
   folder: string,
-  compiler: CompilerAdapter,
+  { compiler, tectonicPath }: IpcOptions,
   page: WebContents,
 ): Promise<Project> {
   const next = ProjectSession.open(folder, compiler);
@@ -45,23 +56,22 @@ async function openFolder(
     if (!page.isDestroyed()) page.send(IpcChannel.projectChange, change);
   });
   await updateSettings({ lastFolder: folder });
+  // Editing must also work when this fails; then only AI apps do not see the new folder.
+  await shareFolder(next.folder, tectonicPath).catch((error: unknown) => {
+    console.error('Sharing the folder with AI apps', error);
+  });
   return project;
 }
 
-/**
- * Registers every request handler. Call once, before the window opens.
- *
- * @param compiler The LaTeX compiler to use.
- * @param trustedOrigin Address of Reda's own page; requests from elsewhere are refused.
- */
-export function registerIpcHandlers(compiler: CompilerAdapter, trustedOrigin: string): void {
+/** Registers every request handler. Call once, before the window opens. */
+export function registerIpcHandlers(options: IpcOptions): void {
   /** Registers one handler and turns its result or error into an IpcAnswer. */
   function handle<T>(
     channel: string,
     handler: (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<T>,
   ): void {
     ipcMain.handle(channel, async (event, ...args: unknown[]): Promise<IpcAnswer<T>> => {
-      if (!event.senderFrame?.url.startsWith(`${trustedOrigin}/`)) {
+      if (!event.senderFrame?.url.startsWith(`${options.trustedOrigin}/`)) {
         return { ok: false, message: 'Request refused.' };
       }
       try {
@@ -81,14 +91,14 @@ export function registerIpcHandlers(compiler: CompilerAdapter, trustedOrigin: st
       title: 'Open a folder with LaTeX documents',
       properties: ['openDirectory', 'createDirectory'],
     });
-    return choice.filePaths[0] ? openFolder(choice.filePaths[0], compiler, event.sender) : null;
+    return choice.filePaths[0] ? openFolder(choice.filePaths[0], options, event.sender) : null;
   });
 
   handle(IpcChannel.reopenLastFolder, async (event) => {
     const { lastFolder } = await readSettings();
     if (!lastFolder) return null;
     // The folder may have been moved or deleted since; then start without one.
-    return openFolder(lastFolder, compiler, event.sender).catch(() => null);
+    return openFolder(lastFolder, options, event.sender).catch(() => null);
   });
 
   handle(IpcChannel.readFile, async (_event, file) => currentSession().readFile(text(file)));
@@ -119,6 +129,10 @@ export function registerIpcHandlers(compiler: CompilerAdapter, trustedOrigin: st
     if (typeof delay !== 'number') throw new TypeError('Expected a number');
     await updateSettings({ compileDelayMs: delay });
   });
+
+  handle(IpcChannel.getAiAppConfig, async () => aiAppConfig());
+
+  handle(IpcChannel.showClaudeBundle, async () => showClaudeBundle());
 }
 
 /** Stops a running compile when the app quits. */

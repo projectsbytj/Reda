@@ -8,11 +8,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  chooseStartFile,
-  compileDocument,
-  findRootDocument,
+  compileProjectFile,
+  listDocuments,
   listProjectFiles,
   ProjectFileError,
+  relativeToProject,
   resolveInside,
   TrackedFiles,
   watchProject,
@@ -21,15 +21,6 @@ import {
   type SaveResult,
 } from '@reda/core';
 import type { CompileReport, Project, ProjectChange } from '../shared/api.ts';
-
-/** Returns a file's text, or null if it cannot be read. */
-function readOrNull(file: string): string | null {
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return null;
-  }
-}
 
 /** One open project folder. */
 export class ProjectSession {
@@ -52,18 +43,15 @@ export class ProjectSession {
     return new ProjectSession(fs.realpathSync.native(folder), compiler);
   }
 
+  /** Full path of the project folder. */
+  get folder(): string {
+    return this.#root;
+  }
+
   /** Describes the project for the interface. */
   async describe(): Promise<Project> {
-    const files = await listProjectFiles(this.#root);
-    const start = chooseStartFile(
-      files.map((file) => path.join(this.#root, file)),
-      readOrNull,
-    );
-    return {
-      name: path.basename(this.#root),
-      files,
-      startFile: start && this.#relative(start),
-    };
+    const { files, startFile } = await listDocuments(this.#root);
+    return { name: path.basename(this.#root), files, startFile };
   }
 
   /** Reads a file for the editor. */
@@ -93,7 +81,8 @@ export class ProjectSession {
   watch(onChange: (change: ProjectChange) => void): void {
     this.#stopWatching = watchProject(this.#root, (changed) => {
       listProjectFiles(this.#root).then(
-        (files) => onChange({ files, changed: changed.map((file) => this.#relative(file)) }),
+        (files) =>
+          onChange({ files, changed: changed.map((file) => relativeToProject(this.#root, file)) }),
         (error: unknown) => console.error('Listing the project files', error),
       );
     });
@@ -104,31 +93,14 @@ export class ProjectSession {
     file: string,
     onProgress: (progress: CompileProgress) => void,
   ): Promise<CompileReport> {
-    const fullPath = await resolveInside(this.#root, file);
-    const files = await listProjectFiles(this.#root);
-    const rootFile = findRootDocument(
-      fullPath,
-      files.map((name) => path.join(this.#root, name)),
-      readOrNull,
-    );
-    if (!rootFile) {
-      throw new ProjectFileError(
-        `${file} is only part of a document, and Reda cannot tell which one. Add this as its first line, with the right name: % !TEX root = main.tex`,
-      );
-    }
-
-    const result = await compileDocument(this.#compiler, {
-      texFile: rootFile,
+    const result = await compileProjectFile(this.#compiler, this.#root, file, {
       onProgress,
       signal: this.#stop.signal,
     });
     return {
-      rootFile: this.#relative(rootFile),
+      rootFile: result.rootFile,
       success: result.success,
-      diagnostics: result.diagnostics.map((diagnostic) => ({
-        ...diagnostic,
-        file: path.isAbsolute(diagnostic.file) ? this.#relative(diagnostic.file) : diagnostic.file,
-      })),
+      diagnostics: result.diagnostics,
       // A failed compile leaves the previous PDF in place, so this is the last good one.
       pdf: await fs.promises.readFile(result.pdfPath).catch(() => null),
       durationMs: result.durationMs,
@@ -147,10 +119,5 @@ export class ProjectSession {
     const fullPath = this.#opened.get(file);
     if (!fullPath) throw new ProjectFileError(`${file} is not open.`);
     return fullPath;
-  }
-
-  /** Turns a full path into the form the interface uses. */
-  #relative(file: string): string {
-    return path.relative(this.#root, file).split(path.sep).join('/');
   }
 }

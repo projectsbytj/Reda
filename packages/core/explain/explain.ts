@@ -73,7 +73,7 @@ function explainEntry(entry: LogEntry, context: ExplainContext): Diagnostic {
   }
 
   // No rule fits: show LaTeX's own words. The missing explanation tells the interface to
-  // offer "Copy for Claude".
+  // offer "Copy for AI".
   return { file, line: reported, severity: entry.severity, raw: entry.raw, title: entry.message };
 }
 

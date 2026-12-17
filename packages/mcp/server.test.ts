@@ -1,0 +1,148 @@
+/**
+ * Tests the tools the way an AI app uses them: through an MCP client. A stand-in replaces
+ * the compiler; e2e/ has the test with the real one.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Client } from '@modelcontextprotocol/client';
+import { InMemoryTransport } from '@modelcontextprotocol/server';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { CompilerAdapter, CompileRequest, CompileResult } from '@reda/core';
+import manifest from './manifest.json' with { type: 'json' };
+import { createServer } from './server.ts';
+import { RedaTools } from './tools.ts';
+
+let folder: string;
+let project: string;
+let client: Client;
+let requests: CompileRequest[];
+let nextResult: Partial<CompileResult>;
+
+/** Stands in for Tectonic: returns what the test prepared. */
+const compiler: CompilerAdapter = {
+  name: 'Stand-in',
+  compile: async (request) => {
+    requests.push(request);
+    return {
+      success: false,
+      pdfPath: path.join(project, 'missing.pdf'),
+      log: '',
+      output: '',
+      exitCode: 1,
+      durationMs: 1,
+      offline: false,
+      notDownloaded: [],
+      ...nextResult,
+    };
+  },
+};
+
+/** Connects a client to a new server with these settings. */
+async function connect(env: NodeJS.ProcessEnv): Promise<void> {
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await createServer(new RedaTools(env, () => compiler)).connect(serverSide);
+  client = new Client({ name: 'test', version: '0' });
+  await client.connect(clientSide);
+}
+
+/** Calls a tool and joins the text it returns. */
+async function call(name: string, args: Record<string, unknown> = {}) {
+  const result = await client.callTool({ name, arguments: args });
+  const texts = result.content.map((part) => (part.type === 'text' ? part.text : `(${part.type})`));
+  return { text: texts.join('\n'), isError: result.isError === true };
+}
+
+beforeEach(async () => {
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'reda-mcp-'));
+  project = path.join(folder, 'report');
+  fs.mkdirSync(project);
+  fs.writeFileSync(path.join(project, 'main.tex'), '\\documentclass{article}\n\\input{part}\n');
+  fs.writeFileSync(path.join(project, 'part.tex'), 'one\ntwo\nthree\n');
+  const tectonic = path.join(folder, 'tectonic');
+  fs.writeFileSync(tectonic, '');
+  requests = [];
+  nextResult = {};
+  await connect({ REDA_FOLDER: project, REDA_TECTONIC: tectonic });
+});
+
+afterEach(async () => {
+  await client.close();
+  fs.rmSync(folder, { recursive: true, force: true });
+});
+
+describe('MCP server', () => {
+  it('offers exactly the tools that the bundle announces', async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map(({ name }) => name)).toEqual(manifest.tools.map(({ name }) => name));
+  });
+
+  it('lists documents without revealing where they are', async () => {
+    const { text } = await call('list_documents');
+    expect(text).toBe('Project: report\nmain.tex (main document)\npart.tex');
+  });
+
+  it('reads a whole file or some lines', async () => {
+    expect((await call('read_document', { file: 'part.tex' })).text).toBe('one\ntwo\nthree\n');
+    const part = await call('read_document', { file: 'part.tex', first_line: 2, last_line: 3 });
+    expect(part.text).toBe('Lines 2-3 of 4:\ntwo\nthree');
+  });
+
+  it('edits a file, and reports text that is missing', async () => {
+    const edit = { file: 'part.tex', old_text: 'two', new_text: '2' };
+    expect((await call('edit_document', edit)).text).toContain('line 2 of part.tex');
+    expect(fs.readFileSync(path.join(project, 'part.tex'), 'utf8')).toBe('one\n2\nthree\n');
+    expect(await call('edit_document', edit)).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('not found') as string,
+    });
+  });
+
+  it('refuses files outside the project', async () => {
+    fs.writeFileSync(path.join(folder, 'secret.tex'), 'secret');
+    const { isError, text } = await call('read_document', { file: '../secret.tex' });
+    expect(isError).toBe(true);
+    expect(text).toContain('outside the project');
+  });
+
+  it('compiles in its own folder and returns errors with the lines around them', async () => {
+    nextResult = {
+      log: '(main.tex (part.tex\n! Undefined control sequence.\nl.2 \\twoo\n           \n))',
+    };
+    const report = JSON.parse((await call('compile', { file: 'part.tex' })).text) as {
+      document: string;
+      diagnostics: { file: string; line: number; excerpt: string }[];
+    };
+    expect(requests[0]).toMatchObject({ outputFolder: '.build/ai' });
+    expect(report).toMatchObject({ document: 'main.tex', success: false });
+    expect(report.diagnostics[0]).toMatchObject({ file: 'part.tex', line: 2 });
+    expect(report.diagnostics[0]?.excerpt).toContain('> 2: two');
+  });
+
+  it('explains what to do when there is no PDF', async () => {
+    expect((await call('render_page')).text).toContain('Run compile first');
+    await call('compile');
+    expect((await call('render_page')).text).toContain('Run compile first');
+  });
+
+  it('uses the folder that is open in Reda, also after it changes', async () => {
+    const other = path.join(folder, 'thesis');
+    fs.mkdirSync(other);
+    const file = path.join(folder, 'connection.json');
+    const open = (projectFolder: string) =>
+      fs.writeFileSync(file, JSON.stringify({ projectFolder }));
+    open(project);
+    // The placeholder is what some AI apps pass on for a setting that was left empty.
+    await connect({ REDA_CONNECTION_FILE: file, REDA_FOLDER: '${user_config.folder}' });
+    expect((await call('list_documents')).text).toContain('Project: report');
+    open(other);
+    expect((await call('list_documents')).text).toContain('Project: thesis');
+    expect((await call('compile')).text).toContain('compiler was not found');
+    fs.rmSync(file);
+    expect(await call('list_documents')).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('open a folder in Reda') as string,
+    });
+  });
+});

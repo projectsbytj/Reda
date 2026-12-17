@@ -2,11 +2,13 @@
  * The layout of the window: toolbar, file list, editor, PDF, error panel and status bar.
  */
 
-import { FolderOpen, Play, X } from 'lucide-react';
+import { FolderOpen, Play, Settings, X } from 'lucide-react';
+import { useCallback, useState } from 'react';
 import { EditorPane } from './components/EditorPane.tsx';
 import { FileList } from './components/FileList.tsx';
 import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
+import { SettingsDialog } from './components/SettingsDialog.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { Button } from './components/ui/button.tsx';
 import {
@@ -21,6 +23,8 @@ export function App() {
   const workspace = useWorkspace();
   const { project, openFile, report, activity, notice } = workspace;
   const diagnostics = report?.diagnostics ?? [];
+  const [showSettings, setShowSettings] = useState(false);
+  const closeSettings = useCallback(() => setShowSettings(false), []);
   const errors = diagnostics.filter(({ severity }) => severity === 'error');
 
   return (
@@ -42,7 +46,17 @@ export function App() {
         >
           <Play /> Compile
         </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          title="Settings"
+          aria-label="Settings"
+          onClick={() => setShowSettings(true)}
+        >
+          <Settings />
+        </Button>
       </header>
+      {showSettings && <SettingsDialog onClose={closeSettings} onError={workspace.showError} />}
 
       {notice && (
         <div role="alert" className="flex items-center gap-2 border-b bg-banner px-3 py-1.5">
@@ -109,7 +123,7 @@ export function App() {
                   files={project?.files ?? []}
                   onGoTo={(diagnostic) => void workspace.goTo(diagnostic)}
                   onFix={(diagnostic) => void workspace.applyFix(diagnostic)}
-                  onCopy={workspace.copyForClaude}
+                  onCopy={workspace.copyForAi}
                 />
               </ResizablePanel>
             </ResizablePanelGroup>

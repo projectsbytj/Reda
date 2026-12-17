@@ -4,8 +4,8 @@ An open-source desktop LaTeX editor with the compiler built in, for Windows and 
 The name is Swedish for "order, clarity".
 
 **Status:** early development (v0.1). You can open a folder, edit LaTeX with a PDF preview beside
-it, and get errors explained in plain English. The connection to Claude and the visual editor come
-next.
+it, get errors explained in plain English, and let an AI assistant work on your documents. The
+visual editor comes next.
 
 ## What it does
 
@@ -15,6 +15,17 @@ next.
 - Downloads LaTeX packages the first time a document uses them. After that it works offline.
 
 Your documents stay ordinary `.tex` files. Build files go in a hidden `.build` folder next to them.
+
+## AI assistants
+
+Reda includes an [MCP](https://modelcontextprotocol.io) server. MCP is an open standard, so any AI
+app that can start a local MCP server can use it, not only Claude. The assistant can list, read,
+edit and compile the LaTeX files in the folder that is open in Reda, and look at the pages of the
+PDF. You see its edits in the open window at once.
+
+Click the gear at the top right of Reda and follow the steps for Claude Desktop, or copy the
+settings into another AI app. What an assistant reads is sent to the company behind it, unless the
+AI runs on your own computer.
 
 ## What you need
 
@@ -51,7 +62,7 @@ npm run fetch-tectonic  # download Tectonic, the LaTeX compiler (10 to 21 MB)
 | --------------- | ------------------------------------------------------------------------------------------- |
 | `packages/core` | All logic: compiling, log parsing, error explanations. No Electron or React                 |
 | `packages/app`  | The desktop app: `main` (system access), `preload` (the bridge), `renderer` (the interface) |
-| `packages/mcp`  | The server that will let Claude work on documents (Phase 2)                                 |
+| `packages/mcp`  | The MCP server that lets AI assistants work on documents                                    |
 | `scripts`       | Helper programs for development                                                             |
 | `samples`       | Sample documents                                                                            |
 | `docs`          | [Decisions](docs/DECISIONS.md) and [findings](docs/FINDINGS.md)                             |
