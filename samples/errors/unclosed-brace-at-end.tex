@@ -1,0 +1,8 @@
+% Deliberate error on line 5: the { after \footnote is never closed, and a footnote may
+% contain several paragraphs, so LaTeX only notices at the end of the file.
+\documentclass{article}
+\begin{document}
+The beam bends.\footnote{See the appendix.
+
+Another paragraph.
+\end{document}

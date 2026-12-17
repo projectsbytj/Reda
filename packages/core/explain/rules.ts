@@ -1,0 +1,307 @@
+/**
+ * The plain-English error rules: a data table, so a rule can be added without changing
+ * any other code.
+ *
+ * Rules are tried from top to bottom and the first match wins, so specific rules come
+ * before general ones. In the texts, <<name>> is replaced by the named group (?<name>...)
+ * of a pattern, or by one of these: <<line>>, <<suggestion>>, <<package>>.
+ * Text between `backticks` is shown as code.
+ */
+
+import type { LocatorName } from './locators.ts';
+
+/** One explanation rule. */
+export interface ExplanationRule {
+  /** Short unique name, used by the tests. */
+  id: string;
+  /** Must match the LaTeX message. */
+  message: RegExp;
+  /** If given, must also match the text LaTeX had read when it stopped. */
+  before?: RegExp;
+  /** If given, must also match the text right after that point. */
+  after?: RegExp;
+  /** Looks up <<command>> or <<environment>> in the vocabulary. */
+  lookup?: 'command' | 'environment';
+  /**
+   * The rule only applies when the lookup found a package or a suggestion, or when the
+   * file named <<file>> could not be downloaded.
+   */
+  requires?: 'package' | 'suggestion' | 'not-downloaded';
+  /** How to find the line with the mistake when LaTeX reports another one. */
+  locate?: LocatorName;
+  title: string;
+  explanation: string;
+  /** One-click fix; only offered when `find` really is on that line. */
+  fix?: { label: string; find: string; replace: string };
+}
+
+const UNDEFINED_COMMAND = /^Undefined control sequence/;
+const AT_COMMAND = /\\(?<command>[A-Za-z@]+)\s*$/;
+const UNKNOWN_ENVIRONMENT = /^Environment (?<environment>\S+) undefined/;
+
+/** All rules, in the order they are tried. */
+export const RULES: readonly ExplanationRule[] = [
+  // --- Unknown commands ---
+  {
+    id: 'command-needs-package',
+    message: UNDEFINED_COMMAND,
+    before: AT_COMMAND,
+    lookup: 'command',
+    requires: 'package',
+    locate: 'command',
+    title: '`\\<<command>>` needs the `<<package>>` package',
+    explanation:
+      'Add `\\usepackage{<<package>>}` near the top of the document, before `\\begin{document}`.',
+  },
+  {
+    id: 'undefined-command-suggestion',
+    message: UNDEFINED_COMMAND,
+    before: AT_COMMAND,
+    lookup: 'command',
+    requires: 'suggestion',
+    locate: 'command',
+    title: '`\\<<command>>` is not a command LaTeX knows. Did you mean `\\<<suggestion>>`?',
+    explanation:
+      'The command is probably misspelled. If it comes from a package, that package must be loaded with `\\usepackage`.',
+    fix: {
+      label: 'Replace with \\<<suggestion>>',
+      find: '\\<<command>>',
+      replace: '\\<<suggestion>>',
+    },
+  },
+  {
+    id: 'undefined-command',
+    message: UNDEFINED_COMMAND,
+    before: AT_COMMAND,
+    locate: 'command',
+    title: '`\\<<command>>` is not a command LaTeX knows',
+    explanation:
+      'Check the spelling. If the command comes from a package, load that package with `\\usepackage` near the top of the document.',
+  },
+
+  // --- Math symbols outside math ---
+  {
+    id: 'script-outside-math',
+    message: /^Missing \$ inserted/,
+    before: /(?:^|[^\\\w])(?<symbol>[A-Za-z]{1,2})(?<operator>[_^])$/,
+    after: /^(?<script>\{[^{}]*\}|\w(?!\w))/,
+    title: '`_` and `^` only work inside math',
+    explanation:
+      'Put the expression between dollar signs: `$<<symbol>><<operator>><<script>>$`. For a plain underscore in text, type `\\_`.',
+    fix: {
+      label: 'Replace with $<<symbol>><<operator>><<script>>$',
+      find: '<<symbol>><<operator>><<script>>',
+      replace: '$<<symbol>><<operator>><<script>>$',
+    },
+  },
+  {
+    id: 'underscore-in-text',
+    message: /^Missing \$ inserted/,
+    before: /(?<word>[^\s\\_{}$]*)_$/,
+    title: '`_` only works inside math',
+    explanation:
+      'For a plain underscore in text, type `\\_`. For a subscript, put the expression between dollar signs: `$x_1$`.',
+    fix: { label: 'Replace _ with \\_', find: '<<word>>_', replace: '<<word>>\\_' },
+  },
+  {
+    id: 'unclosed-math',
+    message: /^Missing \$ inserted/,
+    before: /^\s*$/,
+    locate: 'unclosed-math',
+    title: 'Math is never closed',
+    explanation:
+      'LaTeX reached an empty line while still inside math. Add the missing `$` after the formula on line <<line>>. A displayed equation must not contain an empty line.',
+  },
+  {
+    id: 'math-command-in-text',
+    message: /^Missing \$ inserted/,
+    before: AT_COMMAND,
+    title: '`\\<<command>>` only works inside math',
+    explanation: 'Put the expression between dollar signs, for example `$\\<<command>>$`.',
+  },
+  {
+    id: 'missing-dollar',
+    message: /^Missing \$ inserted/,
+    title: 'Something here only works inside math',
+    explanation:
+      '`_`, `^` and math commands must be between dollar signs: `$...$`. For a plain underscore in text, type `\\_`. If the line already has math, check that every `$` has a partner.',
+  },
+
+  // --- Braces ---
+  {
+    id: 'unclosed-brace',
+    message: /^(?:File ended while scanning|Paragraph ended before|Missing \} inserted)/,
+    locate: 'unclosed-brace',
+    title: 'A `{` is never closed',
+    explanation:
+      'The `{` opened on line <<line>> has no matching `}`. Add the `}` where the text in the braces should end.',
+  },
+  {
+    id: 'extra-brace',
+    message: /^(?:Too many \}'s|Extra \}, or forgotten)/,
+    title: 'There is one `}` too many',
+    explanation:
+      'This `}` has no matching `{`. Remove it, or add the missing `{` before it. For a visible brace, type `\\}`.',
+  },
+
+  // --- \begin and \end ---
+  {
+    id: 'end-without-begin',
+    message: /^\\begin\{document\} ended by \\end\{(?<end>[^}]+)\}/,
+    title: '`\\end{<<end>>}` has no matching `\\begin{<<end>>}`',
+    explanation:
+      'Add `\\begin{<<end>>}` where it should start, or remove this line. The `\\begin` may be there but misspelled.',
+  },
+  {
+    id: 'unclosed-environment',
+    message:
+      /^\\begin\{(?<environment>[^}]+)\} on input line (?<begin>\d+) ended by \\end\{document\}/,
+    locate: 'begin',
+    title: '`\\begin{<<environment>>}` is missing its `\\end{<<environment>>}`',
+    explanation:
+      'The `<<environment>>` that starts on line <<line>> never ends. Add `\\end{<<environment>>}` after its last line.',
+  },
+  {
+    id: 'wrong-end',
+    message:
+      /^\\begin\{(?<environment>[^}]+)\} on input line (?<begin>\d+) ended by \\end\{(?<end>[^}]+)\}/,
+    title: '`<<environment>>` is ended with `<<end>>`',
+    explanation:
+      'Line <<begin>> starts with `\\begin{<<environment>>}`, so LaTeX expects `\\end{<<environment>>}` here.',
+    fix: {
+      label: 'Replace with \\end{<<environment>>}',
+      find: '\\end{<<end>>}',
+      replace: '\\end{<<environment>>}',
+    },
+  },
+  {
+    id: 'environment-needs-package',
+    message: UNKNOWN_ENVIRONMENT,
+    lookup: 'environment',
+    requires: 'package',
+    title: '`<<environment>>` needs the `<<package>>` package',
+    explanation:
+      'Add `\\usepackage{<<package>>}` near the top of the document, before `\\begin{document}`.',
+  },
+  {
+    id: 'unknown-environment-suggestion',
+    message: UNKNOWN_ENVIRONMENT,
+    lookup: 'environment',
+    requires: 'suggestion',
+    title: 'There is no environment called `<<environment>>`. Did you mean `<<suggestion>>`?',
+    explanation: 'The name is probably misspelled. Change it in the matching `\\end` as well.',
+    fix: {
+      label: 'Replace with \\begin{<<suggestion>>}',
+      find: '\\begin{<<environment>>}',
+      replace: '\\begin{<<suggestion>>}',
+    },
+  },
+  {
+    id: 'unknown-environment',
+    message: UNKNOWN_ENVIRONMENT,
+    title: 'There is no environment called `<<environment>>`',
+    explanation:
+      'Check the spelling. If it comes from a package, load that package with `\\usepackage` near the top of the document.',
+  },
+  {
+    id: 'missing-item',
+    message: /^Something's wrong--perhaps a missing \\item/,
+    locate: 'list-text',
+    title: 'This list has text before its first `\\item`',
+    explanation: 'Every entry in a list must start with `\\item`. Add it before this text.',
+  },
+
+  // --- Tables ---
+  {
+    id: 'too-many-cells',
+    message: /^Extra alignment tab has been changed to \\cr/,
+    title: 'This table row has more cells than the table has columns',
+    explanation:
+      'Remove a `&`, add a column letter to the table definition such as `{ll}`, or check that the row above ends with `\\\\`.',
+  },
+  {
+    id: 'stray-ampersand',
+    message: /^Misplaced alignment tab character &/,
+    before: /(?<word>[^\s&\\]*\s?)&$/,
+    title: '`&` only works inside tables',
+    explanation: 'It separates table columns. For a plain & in text, type `\\&`.',
+    fix: { label: 'Replace & with \\&', find: '<<word>>&', replace: '<<word>>\\&' },
+  },
+
+  // --- Missing files ---
+  {
+    id: 'package-not-downloaded',
+    message: /^File `(?<file>(?<name>[^']+)\.(?:sty|cls))' not found/,
+    requires: 'not-downloaded',
+    locate: 'package',
+    title: 'The package `<<name>>` is not downloaded yet, and you are offline',
+    explanation:
+      'Reda downloads a package the first time a document uses it. Connect to the internet and compile again; after that it also works offline.',
+  },
+  {
+    id: 'missing-package',
+    message: /^File `(?<name>[^']+)\.(?:sty|cls)' not found/,
+    locate: 'package',
+    title: 'The package `<<name>>` was not found',
+    explanation:
+      'Check the spelling in `\\usepackage` or `\\documentclass`. If it is your own file, it must be in the same folder as the document.',
+  },
+  {
+    id: 'missing-image',
+    message: /^Unable to load picture or PDF file '(?<name>[^']+)'/,
+    title: 'The image `<<name>>` could not be loaded',
+    explanation:
+      'Check the file name, including capital letters, and the folder. The path starts at the folder of the main document. PNG, JPG and PDF images work.',
+  },
+  {
+    id: 'missing-file',
+    message: /^File `(?<name>[^']+)' not found/,
+    title: 'The file `<<name>>` was not found',
+    explanation:
+      'Check the file name, including capital letters, and the folder. The path starts at the folder of the main document.',
+  },
+
+  // --- Structure ---
+  {
+    id: 'double-script',
+    message: /^Double (?<kind>superscript|subscript)/,
+    title: 'Two <<kind>>s in a row',
+    explanation:
+      'LaTeX cannot tell what belongs together. Group it with braces: `x^{2^3}` or `{x^2}^3`.',
+  },
+  {
+    id: 'text-before-document',
+    message: /^Missing \\begin\{document\}/,
+    title: 'There is text before `\\begin{document}`',
+    explanation:
+      'Only settings belong above `\\begin{document}`. Move this text below it, or add `\\begin{document}` if it is missing.',
+  },
+
+  // --- Warnings: the PDF is made, but something is not right ---
+  {
+    id: 'unknown-reference',
+    message: /^Reference `(?<name>[^']*)'.* undefined/,
+    title: 'There is no label called `<<name>>`',
+    explanation: 'The PDF shows ?? here. Check the spelling, or add `\\label{<<name>>}`.',
+  },
+  {
+    id: 'unknown-citation',
+    message: /^Citation [`'](?<name>[^']*)'.* undefined/,
+    title: 'There is no source called `<<name>>`',
+    explanation: 'The PDF shows ? here. Check the spelling, or add the source to the bibliography.',
+  },
+  {
+    id: 'too-wide',
+    message: /^Overfull \\hbox \((?<points>\d+(?:\.\d)?)\d*pt too wide\)/,
+    title: 'Something here is <<points>> pt too wide and sticks out into the margin',
+    explanation:
+      'Usually a long word, formula, table or image. 1 pt is about 0.35 mm, so a small number is hardly visible.',
+  },
+  {
+    id: 'missing-character',
+    message: /^Missing character: There is no (?<character>\S+)/,
+    title: 'The character `<<character>>` is missing in the PDF',
+    explanation:
+      'The font does not contain it, so LaTeX left it out. Use a LaTeX command for it, such as `$\\sigma$`, or a font that has it.',
+  },
+];

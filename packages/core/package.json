@@ -6,7 +6,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./browser": "./browser.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

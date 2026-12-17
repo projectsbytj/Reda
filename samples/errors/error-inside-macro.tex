@@ -1,0 +1,7 @@
+% Deliberate error on line 4: \textbff is misspelled inside a macro. LaTeX only
+% notices where the macro is used (line 6), but line 4 is the one to fix.
+\documentclass{article}
+\newcommand{\force}{\textbff{F}}
+\begin{document}
+The \force{} acts here.
+\end{document}
