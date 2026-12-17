@@ -10,9 +10,12 @@ import {
   formatForAi,
   type CompileProgress,
   type Diagnostic,
+  type PdfArea,
+  type TextContext,
 } from '@reda/core/browser';
 import type { CompileReport, Project, ProjectChange } from '../../shared/api.ts';
-import { LatexEditor } from '../editor/latexEditor.ts';
+import { LatexEditor, type EditorMode, type FormatCommand } from '../editor/latexEditor.ts';
+import type { PdfClick } from '../pdf/pdfDisplay.ts';
 
 /** What is happening right now, for the status bar. */
 export type Activity = { phase: 'idle' } | CompileProgress;
@@ -32,6 +35,9 @@ export interface Conflict {
 
 /** Saving stopped because of a conflict. The banner explains it, so no extra message. */
 class ConflictError extends Error {}
+
+/** Only .tex files contain text; the others are lists of references or definitions. */
+const canBeVisual = (file: string | null) => file?.toLowerCase().endsWith('.tex') ?? false;
 
 /** Turns an unknown error into text for the user. */
 function messageOf(error: unknown): string {
@@ -53,10 +59,16 @@ export function useWorkspace() {
   const [pdf, setPdf] = useState<ShownPdf | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [mode, setMode] = useState<EditorMode>('code');
+  const [context, setContext] = useState<TextContext | null>(null);
+  const [pdfTarget, setPdfTarget] = useState<PdfArea | null>(null);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
   const editor = useRef<LatexEditor | null>(null);
   const openFileRef = useRef<string | null>(null);
+  const modeRef = useRef<EditorMode>('code');
+  const pdfRootRef = useRef<string | null>(null);
+  const filesRef = useRef<string[]>([]);
   const unsavedRef = useRef(false);
   const savingRef = useRef<Promise<void>>(Promise.resolve());
   const diagnosticsRef = useRef<Diagnostic[]>([]);
@@ -153,6 +165,8 @@ export function useWorkspace() {
         const text = await window.reda.readFile(file);
         openFileRef.current = file;
         setOpenFile(file);
+        // A list of references opens as code, and the next document is visual again.
+        editor.current?.setMode(canBeVisual(file) ? modeRef.current : 'code');
         editor.current?.load(text);
         markUnsaved(false);
         setNotice(null);
@@ -247,6 +261,47 @@ export function useWorkspace() {
     [markUnsaved, showError, write],
   );
 
+  /** Switches between the code and the visual view. */
+  const changeMode = useCallback((next: EditorMode) => {
+    if (!canBeVisual(openFileRef.current)) return;
+    modeRef.current = next;
+    setMode(next);
+    editor.current?.setMode(next);
+  }, []);
+
+  /** Shows the cursor's place in the PDF. */
+  const showInPdf = useCallback(async () => {
+    const file = openFileRef.current;
+    const rootFile = pdfRootRef.current;
+    if (!file || !rootFile || !editor.current) return;
+    try {
+      const area = await window.reda.pdfAreaOf(rootFile, file, editor.current.line);
+      if (area) setPdfTarget(area);
+      else setNotice('This file has no place in the PDF yet. Compile first.');
+    } catch (error) {
+      showError(error);
+    }
+  }, [showError]);
+
+  /** Opens the source of a place in the PDF. */
+  const showSource = useCallback(
+    async ({ page, x, y, word }: PdfClick) => {
+      const rootFile = pdfRootRef.current;
+      if (!rootFile) return;
+      try {
+        const source = await window.reda.sourceAt(rootFile, page, x, y);
+        if (!source || !filesRef.current.includes(source.file)) return;
+        if (await open(source.file)) editor.current?.goToLine(source.line, word);
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [open, showError],
+  );
+
+  /** Runs a formatting button. */
+  const format = useCallback((command: FormatCommand) => editor.current?.format(command), []);
+
   /** Creates the editor in an element of the page. Returns a function that removes it. */
   const attachEditor = useCallback(
     (parent: HTMLElement) => {
@@ -257,6 +312,9 @@ export function useWorkspace() {
           scheduler.current?.onEdit();
         },
         onSave: () => scheduler.current?.compileNow(),
+        onShowInPdf: () => void showInPdf(),
+        onSwitchMode: () => changeMode(modeRef.current === 'code' ? 'visual' : 'code'),
+        onContext: setContext,
       });
       editor.current = created;
       return () => {
@@ -264,7 +322,7 @@ export function useWorkspace() {
         editor.current = null;
       };
     },
-    [markUnsaved],
+    [changeMode, markUnsaved, showInPdf],
   );
 
   /** Opens the file of a problem and puts the cursor on its line. */
@@ -306,6 +364,12 @@ export function useWorkspace() {
       .catch((error: unknown) => setNotice(messageOf(error)));
   }, []);
 
+  // The actions above need these, but must not be created again for every change.
+  useEffect(() => {
+    pdfRootRef.current = pdf?.rootFile ?? null;
+    filesRef.current = project?.files ?? [];
+  }, [pdf, project]);
+
   // Connect to the main process while the window is open.
   useEffect(() => {
     const stopProgress = window.reda.onCompileProgress((progress) => setActivity(progress));
@@ -313,10 +377,19 @@ export function useWorkspace() {
       handleChange(change).catch(showError);
     });
     const stopClose = window.reda.onBeforeClose(save);
+    // The editor handles Ctrl+S itself; this is for when the PDF or an equation has the focus.
+    const onKeyDown = (event: KeyboardEvent) => {
+      const isSave = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's';
+      if (!isSave || event.defaultPrevented) return;
+      event.preventDefault();
+      scheduler.current?.compileNow();
+    };
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       stopProgress();
       stopChange();
       stopClose();
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [handleChange, save, showError]);
 
@@ -345,6 +418,14 @@ export function useWorkspace() {
     pdf,
     notice,
     conflict,
+    mode: canBeVisual(openFile) ? mode : ('code' as const),
+    canBeVisual: canBeVisual(openFile),
+    context,
+    pdfTarget,
+    changeMode,
+    format,
+    showInPdf,
+    showSource,
     compileDelayMs,
     open,
     chooseFolder,

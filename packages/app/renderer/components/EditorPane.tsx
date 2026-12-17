@@ -13,5 +13,5 @@ interface EditorPaneProps {
 export function EditorPane({ attach }: EditorPaneProps) {
   const element = useRef<HTMLDivElement>(null);
   useEffect(() => (element.current ? attach(element.current) : undefined), [attach]);
-  return <div ref={element} className="h-full overflow-hidden" />;
+  return <div ref={element} className="min-h-0 flex-1 overflow-hidden" />;
 }

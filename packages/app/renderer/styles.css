@@ -122,6 +122,7 @@
 }
 
 .pdf-page {
+  position: relative;
   flex: none;
   background: white;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
@@ -131,4 +132,229 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* Marks the place that "Show in PDF" jumped to. */
+.pdf-highlight {
+  position: absolute;
+  border-radius: 3px;
+  background: oklch(0.85 0.16 90 / 0.45);
+  pointer-events: none;
+  animation: pdf-highlight 2.5s ease-in forwards;
+}
+
+@keyframes pdf-highlight {
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/*
+ * The visual view; editor/visual/ creates these elements.
+ *
+ * Vertical space is always padding and never margin, because CodeMirror measures the
+ * height of lines without margins.
+ */
+.cm-visual .cm-scroller {
+  font-family: 'Cambria', 'Georgia', 'Liberation Serif', 'DejaVu Serif', serif;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.cm-visual .cm-content {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 40vh;
+}
+
+.cm-visual .cm-line {
+  padding: 0;
+}
+
+.v-bold {
+  font-weight: 700;
+}
+
+.v-italic {
+  font-style: italic;
+}
+
+.v-underline {
+  text-decoration: underline;
+}
+
+.v-mono,
+.v-code {
+  font-family: 'Cascadia Code', 'JetBrains Mono', 'Ubuntu Mono', Consolas, monospace;
+  font-size: 0.85em;
+}
+
+.v-code {
+  background: var(--muted);
+  box-shadow: 0 0 0 2px var(--muted);
+}
+
+.v-smallcaps {
+  font-variant: small-caps;
+}
+
+.v-comment {
+  color: var(--code-comment);
+  font-family: system-ui, sans-serif;
+  font-size: 0.85em;
+}
+
+.v-heading {
+  font-weight: 700;
+  line-height: 1.9;
+}
+
+.v-heading--1,
+.v-heading-0 {
+  font-size: 1.8em;
+}
+
+.v-heading-1 {
+  font-size: 1.5em;
+}
+
+.v-heading-2 {
+  font-size: 1.25em;
+}
+
+.v-heading-3 {
+  font-size: 1.1em;
+}
+
+.cm-visual .v-quote {
+  padding: 0 2.5em;
+}
+
+.v-center {
+  text-align: center;
+}
+
+.v-right {
+  text-align: right;
+}
+
+.v-caption {
+  display: block;
+  font-weight: 700;
+  text-align: center;
+}
+
+.v-bullet {
+  display: inline-block;
+  min-width: 1.2em;
+  margin-left: -1.5em;
+  padding-right: 0.3em;
+  text-align: right;
+}
+
+.v-term {
+  padding-right: 0.5em;
+  font-weight: 700;
+}
+
+.v-break {
+  color: var(--muted-foreground);
+  font-size: 0.8em;
+}
+
+.v-open {
+  cursor: pointer;
+}
+
+.v-block {
+  padding: 0.2em 0;
+}
+
+.v-chip {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  padding: 0 0.45em;
+  font-family: system-ui, sans-serif;
+  font-size: 0.8em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: -0.42em;
+}
+
+.v-chip-code {
+  border: 1px solid var(--border);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.v-chip-reference {
+  background: color-mix(in oklab, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+
+.v-chip:hover,
+.v-formula:hover {
+  outline: 1px solid var(--ring);
+}
+
+.v-formula {
+  border-radius: 4px;
+}
+
+.v-formula-block {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5em 0;
+  text-align: center;
+}
+
+/* MathLive makes systems of equations as wide as the page, which puts them at the left. */
+.v-formula-block > .ML__latex.ML__latex {
+  width: min-content;
+}
+
+.formula-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 20rem;
+  max-width: 44rem;
+  padding: 8px;
+}
+
+.formula-editor math-field {
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 1.4rem;
+}
+
+/* Its commands write code that only MathLive understands. */
+.formula-editor math-field::part(menu-toggle) {
+  display: none;
+}
+
+.formula-editor-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.formula-editor-buttons button {
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  padding: 2px 10px;
+  background: var(--background);
+  font-size: 12px;
+}
+
+.formula-editor-buttons button:hover {
+  background: var(--accent);
 }

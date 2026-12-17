@@ -1,5 +1,5 @@
 /**
- * The text editor: CodeMirror 6 with LaTeX colours, set up for Reda.
+ * The text editor: CodeMirror 6, set up for Reda as a code view and a visual view.
  *
  * It only knows about text and marks. Saving and compiling are decided elsewhere.
  */
@@ -7,11 +7,42 @@
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
 import { lintGutter, setDiagnostics, type Diagnostic as EditorMark } from '@codemirror/lint';
-import { EditorState, type Extension } from '@codemirror/state';
+import { searchKeymap } from '@codemirror/search';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import { basicSetup, EditorView } from 'codemirror';
-import type { Diagnostic, QuickFix } from '@reda/core/browser';
+import { basicSetup, EditorView, minimalSetup } from 'codemirror';
+import {
+  contextAt,
+  findWord,
+  insertFormula,
+  setHeading,
+  toggleList,
+  toggleStyle,
+  type Diagnostic,
+  type ListName,
+  type QuickFix,
+  type TextContext,
+  type TextStyle,
+  type WordInPdf,
+} from '@reda/core/browser';
+import {
+  openFormulaAt,
+  revealCodeAt,
+  toTransaction,
+  visualNodes,
+  visualView,
+} from './visual/visualView.ts';
+
+/** The two ways to look at the same text. */
+export type EditorMode = 'code' | 'visual';
+
+/** What the formatting buttons do. */
+export type FormatCommand =
+  | { kind: 'heading'; level: number | null }
+  | { kind: 'style'; style: TextStyle }
+  | { kind: 'list'; name: ListName }
+  | { kind: 'formula'; display: boolean };
 
 /** What the editor reports to the app. */
 export interface EditorEvents {
@@ -19,6 +50,12 @@ export interface EditorEvents {
   onEdit: () => void;
   /** The user pressed Ctrl+S. */
   onSave: () => void;
+  /** The user wants to see the cursor's place in the PDF. */
+  onShowInPdf: () => void;
+  /** The user pressed the keys for the other view. */
+  onSwitchMode: () => void;
+  /** The formatting at the cursor changed; null in the code view. */
+  onContext: (context: TextContext | null) => void;
 }
 
 /** Colours come from styles.css, so light and dark mode need no separate themes. */
@@ -71,6 +108,20 @@ const colours = HighlightStyle.define([
   { tag: tags.bracket, color: 'var(--code-bracket)' },
 ]);
 
+/** Everything that only the code view has. */
+const codeView: Extension = [
+  basicSetup,
+  StreamLanguage.define(stex),
+  syntaxHighlighting(colours),
+  lintGutter(),
+  EditorView.contentAttributes.of({ 'aria-label': 'LaTeX code' }),
+];
+
+const extensionsOf: Record<EditorMode, Extension> = {
+  code: codeView,
+  visual: [visualView(), minimalSetup, keymap.of(searchKeymap)],
+};
+
 /** Removes the `backticks` from a title, for places that cannot show code. */
 const plain = (text: string) => text.replaceAll('`', '');
 
@@ -78,10 +129,15 @@ const plain = (text: string) => text.replaceAll('`', '');
 export class LatexEditor {
   readonly #view: EditorView;
   readonly #extensions: Extension;
+  readonly #events: EditorEvents;
+  readonly #modeSlot = new Compartment();
+  #mode: EditorMode = 'code';
+  #context = '';
   /** True while text is loaded by the app, which is not an edit by the user. */
   #loading = false;
 
   constructor(parent: HTMLElement, events: EditorEvents) {
+    this.#events = events;
     this.#extensions = [
       keymap.of([
         {
@@ -91,16 +147,26 @@ export class LatexEditor {
             return true;
           },
         },
+        {
+          key: 'Mod-Alt-j',
+          run: () => {
+            events.onShowInPdf();
+            return true;
+          },
+        },
+        {
+          key: 'Mod-Alt-v',
+          run: () => {
+            events.onSwitchMode();
+            return true;
+          },
+        },
       ]),
-      basicSetup,
-      StreamLanguage.define(stex),
-      syntaxHighlighting(colours),
       theme,
-      lintGutter(),
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ 'aria-label': 'LaTeX code' }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.#loading) events.onEdit();
+        this.#reportContext(update.state);
       }),
     ];
     this.#view = new EditorView({ parent, state: this.#createState('') });
@@ -109,6 +175,48 @@ export class LatexEditor {
   /** The complete text. */
   get text(): string {
     return this.#view.state.doc.toString();
+  }
+
+  /** The line of the cursor, counted from 1. */
+  get line(): number {
+    const { doc, selection } = this.#view.state;
+    return doc.lineAt(selection.main.head).number;
+  }
+
+  /** Switches between the views. The text, the cursor and the undo history stay. */
+  setMode(mode: EditorMode): void {
+    if (mode === this.#mode) return;
+    this.#mode = mode;
+    const { scrollDOM } = this.#view;
+    const top = this.#view.lineBlockAtHeight(scrollDOM.scrollTop).from;
+    this.#view.dispatch({
+      effects: [
+        this.#modeSlot.reconfigure(extensionsOf[mode]),
+        EditorView.scrollIntoView(top, { y: 'start', yMargin: 0 }),
+      ],
+    });
+    this.#view.focus();
+  }
+
+  /** Runs a formatting button of the visual view. */
+  format(command: FormatCommand): void {
+    if (this.#mode !== 'visual') return;
+    const view = this.#view;
+    const nodes = visualNodes(view.state);
+    const { from, to } = view.state.selection.main;
+    const { text } = this;
+    const edit =
+      command.kind === 'heading'
+        ? setHeading(text, nodes, from, command.level)
+        : command.kind === 'style'
+          ? toggleStyle(text, nodes, { from, to }, command.style)
+          : command.kind === 'list'
+            ? toggleList(text, nodes, { from, to }, command.name)
+            : insertFormula(text, nodes, { from, to }, command.display);
+    view.focus();
+    if (!edit) return;
+    view.dispatch(toTransaction(edit, 'input'));
+    if (command.kind === 'formula') openFormulaAt(view, view.state.selection.main.head);
   }
 
   /** Shows another document. A new state also clears the undo history of the old one. */
@@ -141,17 +249,27 @@ export class LatexEditor {
     this.#loading = false;
   }
 
-  /** Puts the cursor on a line and scrolls it to the middle. */
-  goToLine(line: number): void {
+  /**
+   * Puts the cursor on a line and scrolls it to the middle. Code that the visual view hides
+   * there is opened.
+   *
+   * @param word The word that was clicked in the PDF; null if the click was not on a word.
+   *   Leave it out when the code itself matters, for example for an error.
+   */
+  goToLine(line: number, word?: WordInPdf | null): void {
     const { doc } = this.#view.state;
     const target = doc.line(Math.min(Math.max(line, 1), doc.lines));
     const indent = /^\s*/.exec(target.text)?.[0].length ?? 0;
-    const position = target.from + indent;
+    const position = (word && findWord(this.text, line, word)) ?? target.from + indent;
     this.#view.dispatch({
       selection: { anchor: position },
       effects: EditorView.scrollIntoView(position, { y: 'center' }),
     });
     this.#view.focus();
+    if (this.#mode !== 'visual') return;
+    if (word === undefined || !openFormulaAt(this.#view, position)) {
+      revealCodeAt(this.#view, position);
+    }
   }
 
   /** Underlines the lines with problems and marks them in the margin. */
@@ -214,6 +332,19 @@ export class LatexEditor {
   }
 
   #createState(doc: string): EditorState {
-    return EditorState.create({ doc, extensions: this.#extensions });
+    return EditorState.create({
+      doc,
+      extensions: [this.#extensions, this.#modeSlot.of(extensionsOf[this.#mode])],
+    });
+  }
+
+  /** Reports the formatting at the cursor, but only when it is different. */
+  #reportContext(state: EditorState): void {
+    const context =
+      this.#mode === 'visual' ? contextAt(visualNodes(state), state.selection.main.head) : null;
+    const key = JSON.stringify(context);
+    if (key === this.#context) return;
+    this.#context = key;
+    this.#events.onContext(context);
   }
 }

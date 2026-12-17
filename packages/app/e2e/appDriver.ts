@@ -107,6 +107,22 @@ export class AppDriver {
     await this.page.keyboard.type(typed);
   }
 
+  /** Switches to the visual or the code view. */
+  async view(name: 'Visual' | 'Code'): Promise<void> {
+    await this.page.getByRole('button', { name, exact: true }).click();
+    await this.page
+      .locator(name === 'Visual' ? '.cm-visual' : '.cm-editor:not(.cm-visual)')
+      .waitFor();
+  }
+
+  /** Saves with the keyboard and returns the file once the compile has finished. */
+  async saved(name = 'main.tex'): Promise<string> {
+    await this.page.keyboard.press('Control+s');
+    await this.status(/Compiling/);
+    await this.compiled();
+    return this.read(name);
+  }
+
   /** The text in the editor. */
   async editorText(): Promise<string> {
     return (await this.page.locator('.cm-line').allInnerTexts()).join('\n');

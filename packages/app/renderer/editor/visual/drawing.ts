@@ -122,7 +122,7 @@ export function drawDocument(
     list.items.forEach(({ marker, label }, index) => {
       doneLines.add(doc.lineAt(marker.from).number);
       const className = label === null ? 'v-bullet' : 'v-term';
-      replaceInline(marker, new TextWidget(label ?? bullet(list, index), className));
+      replaceInline(marker, new TextWidget(label ?? bullet(nodes, list, index), className));
     });
     hide(list.end);
   };
@@ -207,9 +207,17 @@ export function drawDocument(
 }
 
 /** The bullet or number of a list item. */
-function bullet(list: ListNode, index: number): string {
-  if (list.name !== 'enumerate') return ['•', '–', '∗', '·'][(list.depth - 1) % 4]!;
-  if (list.depth === 2) return `(${String.fromCharCode(97 + (index % 26))})`;
+function bullet(nodes: readonly LatexNode[], list: ListNode, index: number): string {
+  // LaTeX counts the levels of both kinds of lists separately.
+  const level = nodes.filter(
+    (node) =>
+      node.kind === 'list' &&
+      node.name === list.name &&
+      node.from <= list.from &&
+      list.to <= node.to,
+  ).length;
+  if (list.name !== 'enumerate') return ['•', '–', '∗', '·'][(level - 1) % 4]!;
+  if (level === 2) return `(${String.fromCharCode(97 + (index % 26))})`;
   return `${index + 1}.`;
 }
 

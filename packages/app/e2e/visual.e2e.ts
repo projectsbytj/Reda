@@ -1,0 +1,238 @@
+/**
+ * Tests the visual view in the complete app: what the user does there, and which LaTeX
+ * that writes into the file.
+ */
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppDriver } from './appDriver.ts';
+
+/** Wraps text in a small document with the packages that the tests need. */
+const doc = (body: string) =>
+  `\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n${body}\n\\end{document}\n`;
+
+let driver: AppDriver;
+
+/** Starts the app and switches to the visual view. */
+async function start(files: Record<string, string>): Promise<AppDriver> {
+  driver = await AppDriver.start(files);
+  await driver.view('Visual');
+  return driver;
+}
+
+afterEach(async () => {
+  const errors = driver.pageErrors;
+  await driver.dispose();
+  expect(errors).toEqual([]);
+});
+
+describe('switching between the views', () => {
+  it('leaves the file byte for byte the same', async () => {
+    // Odd spacing, tabs, Windows line endings and no line break at the end, on purpose.
+    const text = [
+      '\\documentclass{article}  ',
+      '\\usepackage{amsmath}',
+      '\\newcommand{\\vect}[1]{\\mathbf{#1}}',
+      '\\title{A  title}',
+      '\\begin{document}',
+      '\\maketitle',
+      '\\section { Spaces }\\label{sec:a}',
+      "Text\twith \\textbf {bold},  \\emph{it \\textit{and} more}\\ and 50\\,\\% --- ``quoted''. % note ",
+      '',
+      '',
+      '   Inline $ a^2+ b $ and \\( \\vect{F} \\), see~\\ref{sec:a}.',
+      '\\begin{itemize}',
+      '\t\\item One',
+      '  \\item[x] Two \\begin{enumerate} \\item Inner \\end{enumerate}',
+      '\\end{itemize}',
+      '\\begin{align*}',
+      '  a &= b \\\\',
+      '  c&=d',
+      '\\end{align*}',
+      '\\begin{tabular}{ll} 1 & 2 \\end{tabular}',
+      '\\[ x \\]  ',
+      '\\end{document}',
+      'After the end.',
+    ].join('\r\n');
+    const app = await start({ 'main.tex': text });
+    const { page } = app;
+
+    for (let round = 0; round < 2; round++) {
+      // Looking at things must not count as an edit: an equation, a chip, moving around.
+      await page.locator('.v-formula').nth(round).click();
+      await page.locator('math-field').waitFor();
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('Escape');
+      await page.locator('math-field').waitFor({ state: 'detached' });
+      await page.locator('.v-chip', { hasText: 'Title' }).click();
+      await page.locator('.v-code').first().waitFor();
+      await page.keyboard.press('Escape');
+      for (const key of ['Control+Home', 'ArrowDown', 'ArrowRight', 'Control+End', 'ArrowUp']) {
+        await page.keyboard.press(key);
+      }
+      await app.view('Code');
+      await app.view('Visual');
+    }
+    expect(await page.getByText('Unsaved changes').count()).toBe(0);
+
+    // Also when the file is written again because of an edit that is taken back.
+    await app.typeAfter('One', 'x');
+    await page.keyboard.press('Backspace');
+    expect(await app.saved()).toBe(text);
+  });
+});
+
+describe('writing', () => {
+  it('writes correct LaTeX for text, formatting, headings and lists', async () => {
+    const app = await start({ 'main.tex': doc('Intro.') });
+    const { page } = app;
+    await app.typeAfter('Intro', ' Costs 50% & $5, "quoted".');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Results');
+    await page.getByLabel('Paragraph style').selectOption('Section');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Some ');
+    await page.keyboard.press('Control+b');
+    await page.keyboard.type('bold');
+    await page.keyboard.press('Control+b');
+    await page.keyboard.type(' text.');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('one');
+    await app.click('Bullet list');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('two');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Done.');
+    expect(await app.saved()).toBe(
+      doc(
+        [
+          "Intro. Costs 50\\% \\& \\$5, ``quoted''.",
+          '',
+          '\\section{Results}',
+          '',
+          'Some \\textbf{bold} text.',
+          '',
+          '\\begin{itemize}',
+          '  \\item one',
+          '  \\item two',
+          '\\end{itemize}',
+          '',
+          'Done.',
+        ].join('\n'),
+      ),
+    );
+    await app.see('No problems found.');
+  });
+
+  it('keeps the code complete when deleting, cutting and pasting across it', async () => {
+    const app = await start({
+      'main.tex': doc('Start \\textbf{bold words} middle.\n\n\\section{Title}\nEnd.'),
+    });
+    const { page } = app;
+    // Select from the middle of the bold text to the end of its line.
+    await page.locator('.cm-line', { hasText: 'Start' }).click();
+    await page.keyboard.press('Home');
+    // One more step than letters, because the edge of the bold text is a step too.
+    for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Shift+End');
+    await page.keyboard.press('Control+x');
+    await app.typeAfter('End', ' ');
+    await page.keyboard.press('Control+v');
+    expect(await app.saved()).toBe(
+      doc('Start \\textbf{bold }\n\n\\section{Title}\nEnd. \\textbf{words} middle.'),
+    );
+    await app.see('No problems found.');
+  });
+
+  it('opens the code of unknown parts in place', async () => {
+    const app = await start({
+      'main.tex': doc('Before.\n\\begin{tabular}{ll}\nA & B\n\\end{tabular}\nAfter.'),
+    });
+    const { page } = app;
+    await page.locator('.v-chip', { hasText: /tabular|Table/i }).click();
+    await page.locator('.cm-line', { hasText: 'A & B' }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' \\\\ C & D');
+    expect(await app.saved()).toContain('A & B \\\\ C & D\n\\end{tabular}');
+    // The code closes again when the cursor leaves it.
+    await page.locator('.cm-line', { hasText: 'After' }).click();
+    await page.locator('.cm-line', { hasText: 'A & B' }).waitFor({ state: 'detached' });
+  });
+});
+
+describe('equations', () => {
+  it('changes only the edited equation', async () => {
+    const body = (formula: string) =>
+      `Inline $a+ b$.\n\\begin{equation}\n  ${formula}\n  \\label{eq:a}\n\\end{equation}\nEnd.`;
+    const app = await start({ 'main.tex': doc(body('x =  \\frac{1}{2}')) });
+    const { page } = app;
+    await page.locator('.v-formula-block').click();
+    await page.locator('math-field:focus').waitFor();
+    await page.keyboard.type('+y^2');
+    await page.keyboard.press('Enter');
+    const text = await app.saved();
+    expect(text.replace(/\s+/g, '')).toBe(doc(body('x=\\frac{1}{2}+y^2')).replace(/\s+/g, ''));
+    expect(text).toContain('Inline $a+ b$.\n\\begin{equation}\n  x');
+    await app.see('No problems found.');
+  });
+
+  it('inserts an equation, and leaves nothing behind when it stays empty', async () => {
+    const app = await start({ 'main.tex': doc('Energy') });
+    const { page } = app;
+    await app.typeAfter('Energy', ' ');
+    await app.click('Equation in the text');
+    // Without waiting for the box: no letter may be lost or land in the text.
+    await page.keyboard.type('E=mc^2');
+    await page.keyboard.press('Enter');
+    await page.locator('.v-formula').waitFor();
+    await page.locator('math-field').waitFor({ state: 'detached' });
+    await page.keyboard.type(' is known.');
+    await app.click('Equation on its own line');
+    await page.keyboard.press('Escape');
+    await page.getByText('New equation').waitFor({ state: 'detached' });
+    expect(await app.saved()).toMatch(/\nEnergy \\\(E=mc\^2\\\) is known\.\s*\n\\end\{document\}/);
+    await app.see('No problems found.');
+  });
+});
+
+describe('jumping between PDF and source', () => {
+  it('opens the clicked word of a paragraph, in both views', async () => {
+    // All words are different, so the one before the typed mark shows what was found.
+    const words = Array.from({ length: 80 }, (_, i) => `w${'abcdefgh'[i % 8]}${i}`);
+    const app = await start({ 'main.tex': doc(words.join(' ')) });
+    const { page } = app;
+    for (const view of ['Visual', 'Code'] as const) {
+      await app.view(view);
+      // A new PDF can replace the page at any moment, so ask again until it is there.
+      const box = await vi.waitFor(async () => {
+        const found = await page.locator('.pdf-page canvas').first().boundingBox();
+        if (!found) throw new Error('No page yet');
+        return found;
+      }, 5000);
+      // In the second line of the paragraph, at its left edge.
+      await page.mouse.dblclick(box.x + box.width * (142 / 612), box.y + box.height * (145 / 792));
+      await page.locator('.cm-content:focus').waitFor();
+      await page.keyboard.type('X');
+      const text = await app.saved();
+      const index = words.findIndex((word) => text.includes(`X${word}`));
+      expect(index).toBeGreaterThan(8);
+      expect(index).toBeLessThan(20);
+      await page.keyboard.press('Control+z');
+      await app.saved();
+    }
+  });
+
+  const lines = Array.from({ length: 60 }, (_, i) => `Paragraph number ${i}.`);
+  const text = doc(`${lines.join('\n\n')}\n\nThe last beam.`);
+
+  it('shows the place of the cursor in the PDF', async () => {
+    const app = await start({ 'main.tex': text });
+    const { page } = app;
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.locator('.cm-line', { hasText: 'last beam' }).click();
+    await page.keyboard.press('Control+Alt+j');
+    await page.locator('.pdf-page').nth(1).locator('.pdf-highlight').waitFor();
+    await app.see('Page 2 of 2');
+  });
+});

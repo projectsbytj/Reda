@@ -5,6 +5,7 @@
 import { FolderOpen, Play, Settings, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { EditorPane } from './components/EditorPane.tsx';
+import { EditorToolbar } from './components/EditorToolbar.tsx';
 import { FileList } from './components/FileList.tsx';
 import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
@@ -114,7 +115,17 @@ export function App() {
           <ResizablePanel defaultSize="42" minSize={240}>
             <ResizablePanelGroup orientation="vertical">
               <ResizablePanel defaultSize="70" minSize={120}>
-                <EditorPane attach={workspace.attachEditor} />
+                <div className="flex h-full flex-col">
+                  <EditorToolbar
+                    mode={workspace.mode}
+                    canBeVisual={workspace.canBeVisual}
+                    context={workspace.context}
+                    onMode={workspace.changeMode}
+                    onFormat={workspace.format}
+                    onShowInPdf={workspace.pdf ? () => void workspace.showInPdf() : null}
+                  />
+                  <EditorPane attach={workspace.attachEditor} />
+                </div>
               </ResizablePanel>
               <ResizableHandle />
               <ResizablePanel defaultSize="30" minSize={60}>
@@ -132,6 +143,8 @@ export function App() {
           <ResizablePanel defaultSize="42" minSize={240}>
             <PdfPane
               pdf={workspace.pdf}
+              target={workspace.pdfTarget}
+              onDoubleClick={workspace.showSource}
               outdated={report !== null && !report.success}
               placeholder={
                 activity.phase !== 'idle'

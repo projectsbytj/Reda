@@ -27,6 +27,8 @@ export interface FormulaEditorOptions {
   /** The part of the document that is replaced. */
   source: string;
   macros: Record<string, Macro>;
+  /** Keys pressed before the box was ready; they belong to the equation. */
+  typedEarly: string[];
   /** Writes a new version into the document. */
   onChange: (source: string) => void;
   onClose: () => void;
@@ -36,7 +38,7 @@ export interface FormulaEditorOptions {
 /** Creates the box. CodeMirror calls this when it shows it. */
 export function createFormulaEditor(
   view: EditorView,
-  { latex, source, macros, onChange, onClose, onEditCode }: FormulaEditorOptions,
+  { latex, source, macros, typedEarly, onChange, onClose, onEditCode }: FormulaEditorOptions,
 ): TooltipView {
   const dom = document.createElement('div');
   dom.className = 'formula-editor';
@@ -54,26 +56,65 @@ export function createFormulaEditor(
   };
   const buttons = document.createElement('div');
   buttons.className = 'formula-editor-buttons';
-  buttons.append(button('Edit as code', onEditCode), button('Done', onClose));
+  buttons.append(
+    button('Edit as code', () => {
+      write();
+      onEditCode();
+    }),
+    button('Done', () => close()),
+  );
   dom.append(buttons);
 
   const read = () => toStandardLatex(unwrapFormula(field.getValue('latex')));
   let before = '';
+  // In a matrix or a system of equations, Enter adds a row.
+  const isMultiLine = latex.includes('\\begin{');
+  const closes = (key: string) => key === 'Escape' || (key === 'Enter' && !isMultiLine);
 
-  field.addEventListener('input', () => {
-    const merged = mergeFormula(source === EMPTY_FORMULA ? '' : source, before, read());
+  const write = () => {
+    const after = read();
+    if (after === before) {
+      onChange(source); // nothing changed, or every change was taken back
+      return;
+    }
+    const merged = mergeFormula(source === EMPTY_FORMULA ? '' : source, before, after);
     // LaTeX does not allow an empty line inside an equation.
     onChange(merged.replace(/\n[ \t]*(?=\n)/g, '').trim() || EMPTY_FORMULA);
-  });
+  };
+  field.addEventListener('input', write);
+  // MathLive reports a change a moment later, so the last one may still be missing.
+  const close = () => {
+    write();
+    onClose();
+  };
+  // MathLive takes the focus a moment after it is asked to. Keys pressed until then wait.
+  let isReady = false;
+  const start = () => {
+    if (isReady || !field.isConnected) return;
+    isReady = true;
+    for (const key of typedEarly.splice(0)) {
+      if (key.length === 1) {
+        field.executeCommand(['typedText', key, { simulateKeystroke: true }]);
+      } else if (key === 'Backspace') field.executeCommand('deleteBackward');
+      else if (closes(key)) {
+        close();
+        return;
+      }
+    }
+  };
+  // Not at once, because MathLive itself still handles this event.
+  field.addEventListener('focus', () => setTimeout(start));
   field.addEventListener(
     'keydown',
     (event) => {
-      // In a matrix or a system of equations, Enter adds a row.
-      const isMultiLine = latex.includes('\\begin{');
-      if (event.key === 'Escape' || (event.key === 'Enter' && !isMultiLine)) {
+      if (!isReady && event.ctrlKey === event.altKey && !event.metaKey) {
+        typedEarly.push(event.key);
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+      } else if (closes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
       }
     },
     { capture: true },

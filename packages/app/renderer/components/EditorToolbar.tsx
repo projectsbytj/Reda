@@ -1,0 +1,164 @@
+/**
+ * The bar above the editor: the choice between the views, and the formatting buttons of
+ * the visual view.
+ */
+
+import {
+  Bold,
+  Italic,
+  List,
+  ListOrdered,
+  SquareArrowOutUpRight,
+  SquareSigma,
+  Sigma,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { TextContext } from '@reda/core/browser';
+import type { EditorMode, FormatCommand } from '../editor/latexEditor.ts';
+import { Button } from './ui/button.tsx';
+
+interface EditorToolbarProps {
+  mode: EditorMode;
+  /** False for files that only exist as code, such as a list of references. */
+  canBeVisual: boolean;
+  /** Formatting at the cursor; null in the code view. */
+  context: TextContext | null;
+  onMode: (mode: EditorMode) => void;
+  onFormat: (command: FormatCommand) => void;
+  /** Shows the cursor's place in the PDF; null while there is no PDF. */
+  onShowInPdf: (() => void) | null;
+}
+
+const PARAGRAPH_STYLES = ['Section', 'Subsection', 'Subsubsection'];
+
+/** Draws the bar. */
+export function EditorToolbar({
+  mode,
+  canBeVisual,
+  context,
+  onMode,
+  onFormat,
+  onShowInPdf,
+}: EditorToolbarProps) {
+  const formatButton = (
+    label: string,
+    title: string,
+    icon: ReactNode,
+    command: FormatCommand,
+    pressed?: boolean,
+  ) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      title={title}
+      aria-label={label}
+      aria-pressed={pressed}
+      className={pressed ? 'bg-accent' : ''}
+      // Keeps the selection and the cursor in the editor.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onFormat(command)}
+    >
+      {icon}
+    </Button>
+  );
+
+  return (
+    <div
+      role="toolbar"
+      aria-label="Editor"
+      className="flex min-h-9 shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1"
+    >
+      <div role="group" aria-label="View" className="mr-1 flex rounded-md border border-input">
+        {(['visual', 'code'] as const).map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            aria-pressed={mode === choice}
+            disabled={choice === 'visual' && !canBeVisual}
+            title={
+              choice === 'visual' && !canBeVisual
+                ? 'Only .tex files have a visual view'
+                : 'Switch between the views (Ctrl+Alt+V)'
+            }
+            onClick={() => onMode(choice)}
+            className="h-6 px-2.5 text-xs font-medium outline-none first:rounded-l-md last:rounded-r-md focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          >
+            {choice === 'visual' ? 'Visual' : 'Code'}
+          </button>
+        ))}
+      </div>
+      {context && (
+        <>
+          <select
+            aria-label="Paragraph style"
+            value={context.heading ?? 'text'}
+            onChange={({ target }) =>
+              onFormat({
+                kind: 'heading',
+                level: target.value === 'text' ? null : Number(target.value),
+              })
+            }
+            className="h-6 rounded-md border border-input bg-background px-1 text-xs"
+          >
+            <option value="text">Text</option>
+            {PARAGRAPH_STYLES.map((name, index) => (
+              <option key={name} value={index + 1}>
+                {name}
+              </option>
+            ))}
+            {context.heading !== null &&
+              (context.heading < 1 || context.heading > PARAGRAPH_STYLES.length) && (
+                <option value={context.heading}>Other heading</option>
+              )}
+          </select>
+          {formatButton(
+            'Bold',
+            'Bold (Ctrl+B)',
+            <Bold />,
+            { kind: 'style', style: 'bold' },
+            context.styles.includes('bold'),
+          )}
+          {formatButton(
+            'Italic',
+            'Italic (Ctrl+I)',
+            <Italic />,
+            { kind: 'style', style: 'italic' },
+            context.styles.includes('italic'),
+          )}
+          {formatButton(
+            'Bullet list',
+            'Bullet list',
+            <List />,
+            { kind: 'list', name: 'itemize' },
+            context.list === 'itemize',
+          )}
+          {formatButton(
+            'Numbered list',
+            'Numbered list',
+            <ListOrdered />,
+            { kind: 'list', name: 'enumerate' },
+            context.list === 'enumerate',
+          )}
+          {formatButton('Equation in the text', 'Equation in the text', <Sigma />, {
+            kind: 'formula',
+            display: false,
+          })}
+          {formatButton('Equation on its own line', 'Equation on its own line', <SquareSigma />, {
+            kind: 'formula',
+            display: true,
+          })}
+        </>
+      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="ml-auto h-6"
+        title="Show the cursor's place in the PDF (Ctrl+Alt+J)"
+        disabled={!onShowInPdf}
+        onClick={() => onShowInPdf?.()}
+      >
+        <SquareArrowOutUpRight /> Show in PDF
+      </Button>
+    </div>
+  );
+}

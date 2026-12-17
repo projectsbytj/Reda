@@ -22,3 +22,4 @@ export {
 export * from './latex/scanLatex.ts';
 export * from './latex/visualEdits.ts';
 export * from './latex/formula.ts';
+export * from './synctex/pdfPlace.ts';

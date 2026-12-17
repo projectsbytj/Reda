@@ -8,7 +8,13 @@
  * never sees or sends full paths, so it cannot ask for files outside the project.
  */
 
-import type { CompileProgress, Diagnostic, SaveResult } from '@reda/core/browser';
+import type {
+  CompileProgress,
+  Diagnostic,
+  PdfArea,
+  SaveResult,
+  SourceLine,
+} from '@reda/core/browser';
 
 /** The open project folder. */
 export interface Project {
@@ -64,6 +70,13 @@ export interface RedaApi {
   acceptChange(file: string, text: string): Promise<void>;
   /** Compiles the document that the file belongs to. */
   compile(file: string): Promise<CompileReport>;
+  /**
+   * Finds the source line of a place in the PDF of a main document. The place is in PDF
+   * points from the top left corner of the page. Returns null if nothing is there.
+   */
+  sourceAt(rootFile: string, page: number, x: number, y: number): Promise<SourceLine | null>;
+  /** Finds where a source line is in the PDF of a main document. */
+  pdfAreaOf(rootFile: string, file: string, line: number): Promise<PdfArea | null>;
   getSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<void>;
   /** Returns the MCP settings, as JSON, that connect an AI app to Reda. */
@@ -89,6 +102,8 @@ export const IpcChannel = {
   projectChange: 'project:change',
   compile: 'compile:run',
   compileProgress: 'compile:progress',
+  sourceAt: 'pdf:source-at',
+  pdfAreaOf: 'pdf:area-of',
   getSettings: 'settings:get',
   saveSettings: 'settings:save',
   getAiAppConfig: 'ai:get-app-config',

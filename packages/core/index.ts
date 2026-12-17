@@ -39,4 +39,4 @@ export {
   type AiConnection,
 } from './ai/connection.ts';
 export { sourceExcerpt } from './explain/copyForAi.ts';
-export { readSyncTex, type PdfArea, type SourceLine, type SyncTex } from './synctex/synctex.ts';
+export { readSyncTex, type SyncTex } from './synctex/synctex.ts';

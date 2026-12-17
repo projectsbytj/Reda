@@ -42,6 +42,13 @@ function text(value: unknown): string {
   return value;
 }
 
+/** Checks that an argument from the interface is a number. */
+function number(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value))
+    throw new TypeError('Expected a number');
+  return value;
+}
+
 /** Replaces the open project and remembers it for the next start. */
 async function openFolder(
   folder: string,
@@ -119,14 +126,21 @@ export function registerIpcHandlers(options: IpcOptions): void {
     }),
   );
 
+  handle(IpcChannel.sourceAt, async (_event, rootFile, page, x, y) =>
+    currentSession().sourceAt(text(rootFile), number(page), number(x), number(y)),
+  );
+
+  handle(IpcChannel.pdfAreaOf, async (_event, rootFile, file, line) =>
+    currentSession().pdfAreaOf(text(rootFile), text(file), number(line)),
+  );
+
   handle(IpcChannel.getSettings, async () => {
     const { compileDelayMs } = await readSettings();
     return { compileDelayMs };
   });
 
   handle(IpcChannel.saveSettings, async (_event, settings) => {
-    const delay = (settings as { compileDelayMs?: unknown } | null)?.compileDelayMs;
-    if (typeof delay !== 'number') throw new TypeError('Expected a number');
+    const delay = number((settings as { compileDelayMs?: unknown } | null)?.compileDelayMs);
     await updateSettings({ compileDelayMs: delay });
   });
 

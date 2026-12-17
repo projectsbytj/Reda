@@ -4,7 +4,8 @@
 
 import { Minus, MoveHorizontal, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { PdfDisplay, type PdfState } from '../pdf/pdfDisplay.ts';
+import type { PdfArea } from '@reda/core/browser';
+import { PdfDisplay, type PdfClick, type PdfState } from '../pdf/pdfDisplay.ts';
 import type { ShownPdf } from '../state/useWorkspace.ts';
 import { Button } from './ui/button.tsx';
 
@@ -17,10 +18,14 @@ interface PdfPaneProps {
   outdated: boolean;
   /** Shown while there is no PDF. */
   placeholder: string;
+  /** A place to scroll to; every new object scrolls again. */
+  target: PdfArea | null;
+  /** Must stay the same function, because the display is created only once. */
+  onDoubleClick: (click: PdfClick) => Promise<void>;
 }
 
 /** Shows the newest PDF. */
-export function PdfPane({ pdf, outdated, placeholder }: PdfPaneProps) {
+export function PdfPane({ pdf, outdated, placeholder, target, onDoubleClick }: PdfPaneProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const display = useRef<PdfDisplay | null>(null);
   const shownRoot = useRef<string | null>(null);
@@ -29,14 +34,22 @@ export function PdfPane({ pdf, outdated, placeholder }: PdfPaneProps) {
 
   useEffect(() => {
     if (!scroller.current) return;
-    const created = new PdfDisplay(scroller.current, setState);
+    const created = new PdfDisplay(
+      scroller.current,
+      setState,
+      (click) => void onDoubleClick(click),
+    );
     display.current = created;
     return () => {
       created.destroy();
       display.current = null;
       shownRoot.current = null;
     };
-  }, []);
+  }, [onDoubleClick]);
+
+  useEffect(() => {
+    if (target) display.current?.highlight(target);
+  }, [target]);
 
   useEffect(() => {
     if (!pdf) {

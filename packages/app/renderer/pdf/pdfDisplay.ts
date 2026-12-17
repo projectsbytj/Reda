@@ -13,6 +13,7 @@ import {
   type PDFPageProxy,
   type RenderTask,
 } from 'pdfjs-dist';
+import { wordAt, type PdfArea, type WordInPdf } from '@reda/core/browser';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 // Reading PDFs is slow work, so pdf.js does it in a background worker.
@@ -39,6 +40,14 @@ export interface PdfState {
   scale: number;
 }
 
+/** A double-click on a page, in PDF points from its top left corner. */
+export interface PdfClick {
+  page: number;
+  x: number;
+  y: number;
+  word: WordInPdf | null;
+}
+
 interface Page {
   proxy: PDFPageProxy;
   element: HTMLDivElement;
@@ -56,6 +65,7 @@ interface Layout {
 export class PdfDisplay {
   readonly #scroller: HTMLElement;
   readonly #onState: (state: PdfState) => void;
+  readonly #onClick: (click: PdfClick) => void;
   readonly #resizeObserver: ResizeObserver;
   #document: PDFDocumentProxy | null = null;
   #layout: Layout | null = null;
@@ -66,9 +76,15 @@ export class PdfDisplay {
   #latestLoad = 0;
   #latestLayout = 0;
 
-  constructor(scroller: HTMLElement, onState: (state: PdfState) => void) {
+  constructor(
+    scroller: HTMLElement,
+    onState: (state: PdfState) => void,
+    onDoubleClick: (click: PdfClick) => void,
+  ) {
     this.#scroller = scroller;
     this.#onState = onState;
+    this.#onClick = onDoubleClick;
+    scroller.addEventListener('dblclick', this.#onDoubleClick);
     scroller.addEventListener('scroll', this.#onScroll, { passive: true });
     this.#resizeObserver = new ResizeObserver(() => {
       if (this.#zoom !== 'fit-width' || !this.#document) return;
@@ -112,6 +128,23 @@ export class PdfDisplay {
     await this.#rebuild();
   }
 
+  /** Scrolls to a place and marks it for a moment. */
+  highlight({ page, x, y, width, height }: PdfArea): void {
+    const target = this.#layout?.pages[page - 1];
+    if (!this.#layout || !target) return;
+    const factor = this.#layout.scale * PIXELS_PER_POINT;
+    const marker = document.createElement('div');
+    marker.className = 'pdf-highlight';
+    marker.style.left = `${(x - 3) * factor}px`;
+    marker.style.top = `${(y - 2) * factor}px`;
+    marker.style.width = `${(width + 6) * factor}px`;
+    marker.style.height = `${(height + 4) * factor}px`;
+    for (const old of this.#scroller.querySelectorAll('.pdf-highlight')) old.remove();
+    target.element.append(marker);
+    marker.addEventListener('animationend', () => marker.remove());
+    marker.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
+
   /** Removes the PDF, also one that is still loading. */
   clear(): void {
     this.#latestLoad++;
@@ -128,11 +161,26 @@ export class PdfDisplay {
     this.clear();
     this.#resizeObserver.disconnect();
     this.#scroller.removeEventListener('scroll', this.#onScroll);
+    this.#scroller.removeEventListener('dblclick', this.#onDoubleClick);
   }
 
   readonly #onScroll = () => {
     this.#drawVisible();
     this.#reportState();
+  };
+
+  readonly #onDoubleClick = (event: MouseEvent) => {
+    if (!this.#layout) return;
+    const { pages, scale } = this.#layout;
+    const index = pages.findIndex(({ element }) => element.contains(event.target as Node));
+    const page = pages[index];
+    if (!page) return;
+    const box = page.element.getBoundingClientRect();
+    const x = (event.clientX - box.left) / (scale * PIXELS_PER_POINT);
+    const y = (event.clientY - box.top) / (scale * PIXELS_PER_POINT);
+    void clickedWord(page.proxy, x, y)
+      .catch(() => null) // the line alone is also useful
+      .then((word) => this.#onClick({ page: index + 1, x, y, word }));
   };
 
   /** Creates all pages in the right size, draws the visible ones and shows them. */
@@ -220,6 +268,49 @@ export class PdfDisplay {
   }
 }
 
+/** Finds the word at a place on a page. */
+async function clickedWord(page: PDFPageProxy, x: number, y: number): Promise<WordInPdf | null> {
+  const { items } = await page.getTextContent();
+  const viewport = page.getViewport({ scale: 1 });
+  for (const item of items) {
+    if (!('str' in item) || item.width <= 0) continue;
+    const [left, baseline] = viewport.convertToViewportPoint(
+      Number(item.transform[4]),
+      Number(item.transform[5]),
+    ) as [number, number];
+    const isInside =
+      x >= left &&
+      x <= left + item.width &&
+      y >= baseline - item.height &&
+      y <= baseline + item.height * 0.35;
+    if (!isInside) continue;
+    // Letters have different widths, so measure the text instead of counting letters.
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) return null;
+    context.font = '20px serif';
+    const widthOf = (length: number) => context.measureText(item.str.slice(0, length)).width;
+    const wanted = ((x - left) / item.width) * widthOf(item.str.length);
+    let position = 0;
+    while (position < item.str.length && widthOf(position + 1) < wanted) position++;
+    // Some PDFs store every word separately; then the neighbours are the items around it.
+    const index = items.indexOf(item);
+    const textOf = (from: number, to: number) =>
+      items
+        .slice(Math.max(from, 0), to)
+        .map((part) => ('str' in part ? part.str : ''))
+        .join(' ');
+    const word = wordAt(item.str, position);
+    return (
+      word && {
+        before: `${textOf(index - 8, index)} ${word.before}`,
+        word: word.word,
+        after: `${word.after} ${textOf(index + 1, index + 9)}`,
+      }
+    );
+  }
+  return null;
+}
+
 /** Draws one page, unless that already happened. */
 async function draw(page: Page, scale: number): Promise<void> {
   if (page.drawn || page.task) return;
@@ -235,7 +326,9 @@ async function draw(page: Page, scale: number): Promise<void> {
   try {
     await task.promise;
     page.drawn = true;
-    page.element.replaceChildren(canvas);
+    // Everything else on the page, such as a marker, stays on top.
+    page.element.querySelector('canvas')?.remove();
+    page.element.prepend(canvas);
   } catch (error) {
     // Cancelling is normal, for example when a newer version arrives.
     if (!(error instanceof Error && error.name === 'RenderingCancelledException')) {

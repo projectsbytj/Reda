@@ -10,24 +10,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
-
-/** A rectangle on a page, in PDF points from the top left corner. */
-export interface PdfArea {
-  /** Counted from 1. */
-  page: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** A line in a source file. */
-export interface SourceLine {
-  /** Full path. */
-  file: string;
-  /** Counted from 1. */
-  line: number;
-}
+import type { PdfArea, SourceLine } from './pdfPlace.ts';
 
 interface SyncRecord {
   input: number;
@@ -125,7 +108,7 @@ export class SyncTex {
   }
 
   /**
-   * Finds the source of a place in the PDF.
+   * Finds the source of a place in the PDF. The file is a full path.
    *
    * @param isWanted Says which files count, because page numbers and similar parts come
    *   from LaTeX's own files.

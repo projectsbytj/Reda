@@ -8,17 +8,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  BUILD_FOLDER,
   compileProjectFile,
   listDocuments,
   listProjectFiles,
   ProjectFileError,
+  readSyncTex,
   relativeToProject,
   resolveInside,
   TrackedFiles,
   watchProject,
   type CompilerAdapter,
   type CompileProgress,
+  type PdfArea,
   type SaveResult,
+  type SourceLine,
+  type SyncTex,
 } from '@reda/core';
 import type { CompileReport, Project, ProjectChange } from '../shared/api.ts';
 
@@ -29,6 +34,8 @@ export class ProjectSession {
   /** Full paths of the opened files. They were checked then, and may be deleted since. */
   readonly #opened = new Map<string, string>();
   readonly #tracked = new TrackedFiles();
+  /** The link between PDF and source for each main document that has a PDF on screen. */
+  readonly #syncTex = new Map<string, SyncTex | null>();
   #stopWatching: (() => void) | undefined;
   readonly #stop = new AbortController();
 
@@ -97,6 +104,12 @@ export class ProjectSession {
       onProgress,
       signal: this.#stop.signal,
     });
+    // Read now, because the files change with the next compile. After a failed one, the
+    // data of the last good PDF stays.
+    if (result.success || !this.#syncTex.has(result.rootFile)) {
+      const folder = path.dirname(path.join(this.#root, result.rootFile));
+      this.#syncTex.set(result.rootFile, await readSyncTex(result.pdfPath, folder));
+    }
     return {
       rootFile: result.rootFile,
       success: result.success,
@@ -108,10 +121,30 @@ export class ProjectSession {
     };
   }
 
+  /** Finds the source line of a place in a PDF; null if it does not come from the project. */
+  async sourceAt(rootFile: string, page: number, x: number, y: number): Promise<SourceLine | null> {
+    const found = this.#syncTex
+      .get(rootFile)
+      ?.sourceAt(page, x, y, (file) => this.#isProjectFile(file));
+    return found ? { file: relativeToProject(this.#root, found.file), line: found.line } : null;
+  }
+
+  /** Finds where a source line is in a PDF. */
+  async pdfAreaOf(rootFile: string, file: string, line: number): Promise<PdfArea | null> {
+    return this.#syncTex.get(rootFile)?.areaOf(path.join(this.#root, file), line) ?? null;
+  }
+
   /** Stops a running compile, because the project or the app is being closed. */
   close(): void {
     this.#stopWatching?.();
     this.#stop.abort();
+  }
+
+  /** Tells the user's files from those of LaTeX and those that a compile creates. */
+  #isProjectFile(file: string): boolean {
+    const relative = path.relative(this.#root, file);
+    const [first] = relative.split(path.sep);
+    return !path.isAbsolute(relative) && first !== '..' && first !== BUILD_FOLDER;
   }
 
   /** Returns the full path of a file that was opened before. */

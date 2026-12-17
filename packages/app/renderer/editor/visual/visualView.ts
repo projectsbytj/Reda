@@ -46,6 +46,8 @@ interface FormulaSession {
   /** Part of the document that the equation editor writes to. */
   range: Range;
   create: Tooltip['create'];
+  /** Keys pressed before the equation editor was ready. */
+  typedEarly: string[];
 }
 
 interface VisualState {
@@ -102,9 +104,17 @@ const visualState = StateField.define<VisualState>({
   provide: (field) => [
     EditorView.decorations.from(field, ({ drawing }) => drawing.decorations),
     EditorView.atomicRanges.of((view) => view.state.field(field).drawing.hidden),
-    showTooltip.from(field, ({ formula }) =>
-      formula ? { pos: formula.range.from, create: formula.create } : null,
-    ),
+    // The start of the drawn equation, so that the box appears at its left side.
+    showTooltip.compute([field], (state) => {
+      const { formula, nodes } = state.field(field);
+      if (!formula) return null;
+      const { from } = formula.range;
+      const node = nodes.find((part) => part.kind === 'math' && touches(part, from));
+      const start = node?.from ?? from;
+      const line = state.doc.lineAt(start);
+      const isAlone = state.doc.sliceString(line.from, start).trim() === '';
+      return { pos: isAlone ? line.from : start, create: formula.create };
+    }),
   ],
 });
 
@@ -196,7 +206,11 @@ function deleteForward(view: EditorView): boolean {
   const { main } = view.state.selection;
   if (!main.empty || isCodeAt(view.state, main.head)) return false;
   // The editor knows where the next visible character ends.
-  const next = view.moveByChar(EditorSelection.cursor(main.head), true).head;
+  let next = view.moveByChar(EditorSelection.cursor(main.head), true).head;
+  // The edge of bold text, for example, is a step of its own, but nothing to delete.
+  if (/^(?:\\[a-z]+\s*\{|\})$/.test(view.state.sliceDoc(main.head, next))) {
+    next = view.moveByChar(EditorSelection.cursor(next), true).head;
+  }
   if (next <= main.head) return true;
   const range = { from: main.head, to: next };
   const { changes } = replaceVisible(view.state.doc.toString(), visualNodes(view.state), range);
@@ -249,8 +263,16 @@ const keys = keymap.of([
 const canOpen = (node: LatexNode) =>
   node.kind === 'math' || node.kind === 'chip' || node.kind === 'frame';
 
-/** Opens what was clicked: an equation in its editor, anything else as code. */
-const clicks = EditorView.domEventHandlers({
+/** Clicks open an equation in its editor, and anything else as code. */
+const domEvents = EditorView.domEventHandlers({
+  keydown(event, view) {
+    // The equation editor needs a moment to appear. Keys pressed until then are for it.
+    const { formula } = view.state.field(visualState);
+    if (!formula || event.ctrlKey !== event.altKey || event.metaKey) return false;
+    formula.typedEarly.push(event.key);
+    event.preventDefault();
+    return true;
+  },
   mousedown(event, view) {
     const element = event.target instanceof Element ? event.target.closest('.v-open') : null;
     if (!element || event.button !== 0) return false;
@@ -309,8 +331,10 @@ function startFormulaEditor(view: EditorView, node: MathNode, range: Range, late
     return found && { from, to, node: found, code: view.state.doc.sliceString(from, to) };
   };
 
+  const typedEarly: string[] = [];
   const create = () =>
     createFormulaEditor(view, {
+      typedEarly,
       latex,
       source,
       macros: view.state.field(visualState).macros,
@@ -344,16 +368,17 @@ function startFormulaEditor(view: EditorView, node: MathNode, range: Range, late
     });
   view.dispatch({
     selection: { anchor: node.to },
-    effects: openFormula.of({ range, create }),
+    effects: openFormula.of({ range, create, typedEarly }),
   });
 }
 
-/** Opens the equation at a position, for one that was just inserted. */
-export function openFormulaAt(view: EditorView, position: number): void {
+/** Opens the equation at a position. Returns false if there is none. */
+export function openFormulaAt(view: EditorView, position: number): boolean {
   const node = visualNodes(view.state).find(
     (part) => part.kind === 'math' && touches(part, position),
   );
   if (node) openNode(view, node);
+  return node !== undefined;
 }
 
 /** Shows the code at a position if it is hidden, for example because of an error in it. */
@@ -370,7 +395,7 @@ export function visualView(): Extension {
     visualState,
     protectCode,
     Prec.highest([typeAsText, keys]),
-    clicks,
+    Prec.highest(domEvents),
     EditorView.clipboardInputFilter.of((text, state) =>
       isCodeAt(state, state.selection.main.head) ? text : pasteText(text.replaceAll('\r\n', '\n')),
     ),
