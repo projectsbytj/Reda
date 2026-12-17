@@ -1,6 +1,13 @@
 {
   // The parts of the app that run with system access: main process, preload and build config.
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "types": ["node"] },
-  "include": ["main/**/*.ts", "preload/**/*.ts", "shared/**/*.ts", "electron.vite.config.ts"]
+  // DOM types only for the app test, which also runs small pieces of code in the page.
+  "compilerOptions": { "types": ["node"], "lib": ["ES2024", "DOM"] },
+  "include": [
+    "main/**/*.ts",
+    "preload/**/*.ts",
+    "shared/**/*.ts",
+    "e2e/**/*.ts",
+    "electron.vite.config.ts"
+  ]
 }

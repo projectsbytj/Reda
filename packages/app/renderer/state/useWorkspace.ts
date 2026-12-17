@@ -11,7 +11,7 @@ import {
   type CompileProgress,
   type Diagnostic,
 } from '@reda/core/browser';
-import type { CompileReport, Project } from '../../shared/api.ts';
+import type { CompileReport, Project, ProjectChange } from '../../shared/api.ts';
 import { LatexEditor } from '../editor/latexEditor.ts';
 
 /** What is happening right now, for the status bar. */
@@ -23,6 +23,15 @@ export interface ShownPdf {
   rootFile: string;
   data: Uint8Array;
 }
+
+/** The open file has unsaved edits, but another program changed it. */
+export interface Conflict {
+  /** True when the file was deleted. */
+  deleted: boolean;
+}
+
+/** Saving stopped because of a conflict. The banner explains it, so no extra message. */
+class ConflictError extends Error {}
 
 /** Turns an unknown error into text for the user. */
 function messageOf(error: unknown): string {
@@ -43,11 +52,13 @@ export function useWorkspace() {
   const [report, setReport] = useState<CompileReport | null>(null);
   const [pdf, setPdf] = useState<ShownPdf | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
   const editor = useRef<LatexEditor | null>(null);
   const openFileRef = useRef<string | null>(null);
   const unsavedRef = useRef(false);
+  const savingRef = useRef<Promise<void>>(Promise.resolve());
   const diagnosticsRef = useRef<Diagnostic[]>([]);
 
   const markUnsaved = useCallback((value: boolean) => {
@@ -55,19 +66,40 @@ export function useWorkspace() {
     setUnsaved(value);
   }, []);
 
+  /** Shows an unexpected problem to the user. */
+  const showError = useCallback((error: unknown) => {
+    if (!(error instanceof ConflictError)) setNotice(messageOf(error));
+  }, []);
+
+  /** Writes the editor's text to the open file. */
+  const write = useCallback(
+    async (file: string, text: string, overwrite: boolean) => {
+      // Before waiting, so that a keystroke during the saving counts as a new edit.
+      markUnsaved(false);
+      try {
+        const result = await window.reda.saveFile(file, text, overwrite);
+        if (!result.saved) {
+          setConflict({ deleted: result.diskText === null });
+          throw new ConflictError('The file was changed by another program.');
+        }
+        setConflict(null);
+      } catch (error) {
+        markUnsaved(true);
+        throw error;
+      }
+    },
+    [markUnsaved],
+  );
+
   /** Saves the open file if it has unsaved edits. */
   const save = useCallback(async () => {
+    // One after the other, so an older text can never replace a newer one.
+    await savingRef.current.catch(() => {});
     const file = openFileRef.current;
     if (!file || !editor.current || !unsavedRef.current) return;
-    // Before waiting, so that a keystroke during the saving counts as a new edit.
-    markUnsaved(false);
-    try {
-      await window.reda.saveFile(file, editor.current.text);
-    } catch (error) {
-      markUnsaved(true);
-      throw error;
-    }
-  }, [markUnsaved]);
+    savingRef.current = write(file, editor.current.text, false);
+    await savingRef.current;
+  }, [write]);
 
   /** Marks the problems of the open file in the editor. */
   const showMarks = useCallback(() => {
@@ -110,11 +142,7 @@ export function useWorkspace() {
   }, [showMarks]);
 
   const scheduler = useRef<AutoCompiler | null>(null);
-  scheduler.current ??= new AutoCompiler({
-    save,
-    compile,
-    onError: (error) => setNotice(messageOf(error)),
-  });
+  scheduler.current ??= new AutoCompiler({ save, compile, onError: showError });
 
   /** Opens a file in the editor and compiles its document. */
   const open = useCallback(
@@ -128,15 +156,16 @@ export function useWorkspace() {
         editor.current?.load(text);
         markUnsaved(false);
         setNotice(null);
+        setConflict(null);
         showMarks();
         scheduler.current?.compileNow();
         return true;
       } catch (error) {
-        setNotice(messageOf(error));
+        showError(error);
         return false;
       }
     },
-    [markUnsaved, save, showMarks],
+    [markUnsaved, save, showError, showMarks],
   );
 
   /** Shows a newly opened project. */
@@ -150,6 +179,7 @@ export function useWorkspace() {
       setReport(null);
       setPdf(null);
       setNotice(null);
+      setConflict(null);
       editor.current?.load('');
       markUnsaved(false);
       setProject(next);
@@ -165,9 +195,57 @@ export function useWorkspace() {
       await save();
       await enterProject(await window.reda.chooseFolder());
     } catch (error) {
-      setNotice(messageOf(error));
+      showError(error);
     }
-  }, [enterProject, save]);
+  }, [enterProject, save, showError]);
+
+  /** Reacts to changes in the project folder, for example edits made by Claude. */
+  const handleChange = useCallback(async ({ files, changed }: ProjectChange) => {
+    setProject((current) => current && { ...current, files });
+    // A save that is under way would look like someone else's change.
+    await savingRef.current.catch(() => {});
+    const file = openFileRef.current;
+    const text =
+      file !== null && changed.includes(file) ? await window.reda.changedText(file) : null;
+    if (file !== openFileRef.current) return;
+
+    if (file !== null && text !== null) {
+      if (unsavedRef.current) {
+        setConflict({ deleted: false });
+        return;
+      }
+      editor.current?.update(text);
+      await window.reda.acceptChange(file, text);
+    }
+    // Reda's own save of the open file needs no extra compile; anything else does.
+    if (text !== null || changed.some((name) => name !== file)) scheduler.current?.compileNow();
+  }, []);
+
+  /** Ends a conflict with the version the user chose. */
+  const resolveConflict = useCallback(
+    async (keep: 'mine' | 'theirs') => {
+      const file = openFileRef.current;
+      if (!file || !editor.current) return;
+      try {
+        if (keep === 'mine') {
+          savingRef.current = write(file, editor.current.text, true);
+          await savingRef.current;
+        } else {
+          const text = await window.reda.changedText(file);
+          if (text !== null) {
+            editor.current.update(text);
+            await window.reda.acceptChange(file, text);
+            markUnsaved(false);
+          }
+          setConflict(null);
+        }
+        scheduler.current?.compileNow();
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [markUnsaved, showError, write],
+  );
 
   /** Creates the editor in an element of the page. Returns a function that removes it. */
   const attachEditor = useCallback(
@@ -231,12 +309,16 @@ export function useWorkspace() {
   // Connect to the main process while the window is open.
   useEffect(() => {
     const stopProgress = window.reda.onCompileProgress((progress) => setActivity(progress));
+    const stopChange = window.reda.onProjectChange((change) => {
+      handleChange(change).catch(showError);
+    });
     const stopClose = window.reda.onBeforeClose(save);
     return () => {
       stopProgress();
+      stopChange();
       stopClose();
     };
-  }, [save]);
+  }, [handleChange, save, showError]);
 
   // At the start: load the settings and continue where the user stopped.
   useEffect(() => {
@@ -262,6 +344,7 @@ export function useWorkspace() {
     report,
     pdf,
     notice,
+    conflict,
     compileDelayMs,
     open,
     chooseFolder,
@@ -270,6 +353,7 @@ export function useWorkspace() {
     applyFix,
     copyForClaude,
     changeCompileDelay,
+    resolveConflict,
     compileNow: useCallback(() => scheduler.current?.compileNow(), []),
     dismissNotice: useCallback(() => setNotice(null), []),
   };

@@ -5,7 +5,13 @@
  * here, because the interface shows content from documents and is not fully trusted.
  */
 
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import {
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  type IpcMainInvokeEvent,
+  type WebContents,
+} from 'electron';
 import { ProjectFileError, type CompilerAdapter } from '@reda/core';
 import { IpcChannel, type IpcAnswer, type Project } from '../shared/api.ts';
 import { ProjectSession } from './projectSession.ts';
@@ -26,11 +32,18 @@ function text(value: unknown): string {
 }
 
 /** Replaces the open project and remembers it for the next start. */
-async function openFolder(folder: string, compiler: CompilerAdapter): Promise<Project> {
+async function openFolder(
+  folder: string,
+  compiler: CompilerAdapter,
+  page: WebContents,
+): Promise<Project> {
   const next = ProjectSession.open(folder, compiler);
   const project = await next.describe();
   session?.close();
   session = next;
+  next.watch((change) => {
+    if (!page.isDestroyed()) page.send(IpcChannel.projectChange, change);
+  });
   await updateSettings({ lastFolder: folder });
   return project;
 }
@@ -68,20 +81,26 @@ export function registerIpcHandlers(compiler: CompilerAdapter, trustedOrigin: st
       title: 'Open a folder with LaTeX documents',
       properties: ['openDirectory', 'createDirectory'],
     });
-    return choice.filePaths[0] ? openFolder(choice.filePaths[0], compiler) : null;
+    return choice.filePaths[0] ? openFolder(choice.filePaths[0], compiler, event.sender) : null;
   });
 
-  handle(IpcChannel.reopenLastFolder, async () => {
+  handle(IpcChannel.reopenLastFolder, async (event) => {
     const { lastFolder } = await readSettings();
     if (!lastFolder) return null;
     // The folder may have been moved or deleted since; then start without one.
-    return openFolder(lastFolder, compiler).catch(() => null);
+    return openFolder(lastFolder, compiler, event.sender).catch(() => null);
   });
 
   handle(IpcChannel.readFile, async (_event, file) => currentSession().readFile(text(file)));
 
-  handle(IpcChannel.saveFile, async (_event, file, content) =>
-    currentSession().saveFile(text(file), text(content)),
+  handle(IpcChannel.saveFile, async (_event, file, content, overwrite) =>
+    currentSession().saveFile(text(file), text(content), overwrite === true),
+  );
+
+  handle(IpcChannel.changedText, async (_event, file) => currentSession().changedText(text(file)));
+
+  handle(IpcChannel.acceptChange, async (_event, file, content) =>
+    currentSession().acceptChange(text(file), text(content)),
   );
 
   handle(IpcChannel.compile, async (event, file) =>

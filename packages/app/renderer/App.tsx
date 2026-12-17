@@ -53,6 +53,28 @@ export function App() {
         </div>
       )}
 
+      {workspace.conflict && (
+        <div role="alert" className="flex items-center gap-2 border-b bg-banner px-3 py-1.5">
+          <span className="flex-1 text-banner-foreground">
+            {workspace.conflict.deleted
+              ? `${openFile} was deleted by another program, but it is still open here.`
+              : `Another program changed ${openFile}, and you have edits that are not saved. Which version do you want to keep?`}
+          </span>
+          <Button size="sm" onClick={() => void workspace.resolveConflict('mine')}>
+            {workspace.conflict.deleted ? 'Save it again' : 'Keep my version'}
+          </Button>
+          {!workspace.conflict.deleted && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void workspace.resolveConflict('theirs')}
+            >
+              Use the other version
+            </Button>
+          )}
+        </div>
+      )}
+
       <div className="relative min-h-0 flex-1">
         {/* The panels exist from the start, hidden under this page, so the editor is ready
             when a folder opens. */}

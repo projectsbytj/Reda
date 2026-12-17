@@ -37,6 +37,7 @@ npm run fetch-tectonic  # download Tectonic, the LaTeX compiler (10 to 21 MB)
 | --------------------------------------- | ------------------------------------------------------------------------- |
 | `npm run dev`                           | Opens the app; changes to the interface appear while it runs              |
 | `npm test`                              | Runs the automated tests                                                  |
+| `npm run test:app`                      | Opens the real app and tests it like a user would (about a minute)        |
 | `npm run check`                         | Runs every check: formatting, lint, types and tests                       |
 | `npm run format`                        | Fixes the formatting of all files                                         |
 | `npm run tectonic -- samples/hello.tex` | Compiles a document without the app; the PDF goes in `.build/`            |

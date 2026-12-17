@@ -1,0 +1,137 @@
+/**
+ * Starts the real app for a test and offers short names for what a user sees and does.
+ *
+ * Every test gets its own project folder and its own settings folder, so the tests never
+ * touch the user's documents or settings.
+ */
+
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { _electron, type ElectronApplication, type Page } from 'playwright-core';
+
+const appFolder = path.join(import.meta.dirname, '..');
+// Outside Electron, this package only contains the path of its program.
+const electronPath = createRequire(import.meta.url)('electron') as string;
+
+/** One running app with a temporary project. */
+export class AppDriver {
+  readonly app: ElectronApplication;
+  readonly page: Page;
+  /** Errors the page reported; a test should end with none. */
+  readonly pageErrors: string[] = [];
+  readonly #folder: string;
+
+  private constructor(app: ElectronApplication, page: Page, folder: string) {
+    this.app = app;
+    this.page = page;
+    this.#folder = folder;
+    page.on('pageerror', (error) => this.pageErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') this.pageErrors.push(message.text());
+    });
+  }
+
+  /** Starts the app with these files open; the keys are file names. */
+  static async start(files: Record<string, string>): Promise<AppDriver> {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'reda app test '));
+    const settings = path.join(folder, 'settings');
+    const project = path.join(folder, 'project');
+    fs.mkdirSync(settings);
+    fs.mkdirSync(project);
+    for (const [name, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true });
+      fs.writeFileSync(path.join(project, name), text);
+    }
+    // The app reopens the last folder, so no test has to use the system's folder dialog.
+    fs.writeFileSync(path.join(settings, 'settings.json'), JSON.stringify({ lastFolder: project }));
+    const app = await _electron.launch({
+      executablePath: electronPath,
+      args: [appFolder, `--user-data-dir=${settings}`],
+    });
+    const driver = new AppDriver(app, await app.firstWindow(), folder);
+    await driver.compiled();
+    return driver;
+  }
+
+  /** Reads a project file from disk. */
+  read(name: string): string {
+    return fs.readFileSync(path.join(this.#folder, 'project', name), 'utf8');
+  }
+
+  /** Changes a project file like another program would. */
+  write(name: string, text: string): void {
+    fs.writeFileSync(path.join(this.#folder, 'project', name), text);
+  }
+
+  /** Deletes a project file. */
+  delete(name: string): void {
+    fs.rmSync(path.join(this.#folder, 'project', name));
+  }
+
+  /** Waits until the status bar shows this text. */
+  async status(pattern: RegExp): Promise<void> {
+    await this.page.locator('footer [role=status]', { hasText: pattern }).waitFor();
+  }
+
+  /** Waits until no compile is running. */
+  async compiled(): Promise<void> {
+    await this.status(/Compiled|Failed/);
+  }
+
+  /** Waits until a message or button text is visible. */
+  async see(text: string | RegExp): Promise<void> {
+    await this.page.getByText(text).first().waitFor();
+  }
+
+  /** Clicks a button by its text. */
+  async click(name: string | RegExp): Promise<void> {
+    await this.page.getByRole('button', { name }).click();
+  }
+
+  /** Opens a file from the file list. */
+  async open(name: string): Promise<void> {
+    await this.page.getByRole('navigation').getByTitle(name, { exact: true }).click();
+  }
+
+  /** Types at the end of the line that contains a text. */
+  async typeAfter(text: string, typed: string): Promise<void> {
+    await this.page.locator('.cm-line', { hasText: text }).click();
+    await this.page.keyboard.press('End');
+    await this.page.keyboard.type(typed);
+  }
+
+  /** The text in the editor. */
+  async editorText(): Promise<string> {
+    return (await this.page.locator('.cm-line').allInnerTexts()).join('\n');
+  }
+
+  /** Counts the dark dots on the first PDF page: a fingerprint of what it shows. */
+  async pdfInk(): Promise<number> {
+    const canvas = this.page.locator('.pdf-page canvas').first();
+    await canvas.waitFor();
+    return canvas.evaluate((element) => {
+      const { width, height } = element as HTMLCanvasElement;
+      const context = (element as HTMLCanvasElement).getContext('2d');
+      const dots = context?.getImageData(0, 0, width, height).data ?? [];
+      let dark = 0;
+      for (let i = 0; i < dots.length; i += 4) if (dots[i]! < 128) dark++;
+      return dark;
+    });
+  }
+
+  /** Closes the window like a user, which also saves. */
+  async close(): Promise<void> {
+    const closed = this.app.waitForEvent('close');
+    await this.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+    await closed;
+  }
+
+  /** Stops the app if it still runs, and removes the temporary folder. */
+  async dispose(): Promise<void> {
+    await this.app.close().catch(() => {});
+    // Windows can keep files locked for a moment after a program ends.
+    fs.rmSync(this.#folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+}

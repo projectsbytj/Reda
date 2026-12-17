@@ -110,3 +110,19 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 | class-variance-authority       | 0.7.1   | Apache-2.0 | Button variants      |
 | lucide-react                   | 1.93.0  | ISC        | Icons                |
 | react-resizable-panels         | 4.27.5  | MIT        | Movable borders      |
+
+## Phase 2
+
+- **Automated app test** (`npm run test:app`), approved on 2026-12-17. It opens the real app with
+  temporary folders, so it never touches real documents. It uses playwright-core, which does not
+  download a browser.
+- **Reda never overwrites a change made by another program.** Before saving it compares the file on
+  disk with what it last read or wrote. Without unsaved edits the new version simply appears;
+  otherwise the user chooses.
+- **chokidar watches the project folder.** Node.js can do this itself, but reports one save as
+  several changes and behaves differently on Windows and Linux.
+
+| Package         | Version | License    | Used for                    |
+| --------------- | ------- | ---------- | --------------------------- |
+| playwright-core | 1.66.0  | Apache-2.0 | App test                    |
+| chokidar        | 6.0.1   | MIT        | Watching the project folder |

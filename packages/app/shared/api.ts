@@ -8,7 +8,7 @@
  * never sees or sends full paths, so it cannot ask for files outside the project.
  */
 
-import type { CompileProgress, Diagnostic } from '@reda/core/browser';
+import type { CompileProgress, Diagnostic, SaveResult } from '@reda/core/browser';
 
 /** The open project folder. */
 export interface Project {
@@ -18,6 +18,14 @@ export interface Project {
   files: string[];
   /** The file to show first, or null if there are no LaTeX files. */
   startFile: string | null;
+}
+
+/** Something in the project folder changed; by Reda itself or by another program. */
+export interface ProjectChange {
+  /** All LaTeX files that exist now. */
+  files: string[];
+  /** The files that were added, changed or deleted, including images and data. */
+  changed: string[];
 }
 
 /** What the interface needs to know about a finished compile. */
@@ -45,13 +53,23 @@ export interface RedaApi {
   /** Opens the folder of the previous session; returns null if there is none. */
   reopenLastFolder(): Promise<Project | null>;
   readFile(file: string): Promise<string>;
-  saveFile(file: string, text: string): Promise<void>;
+  /**
+   * Saves an opened file. It is not saved if another program changed it in the meantime,
+   * unless `overwrite` is true.
+   */
+  saveFile(file: string, text: string, overwrite: boolean): Promise<SaveResult>;
+  /** Returns the new text if another program changed an opened file, otherwise null. */
+  changedText(file: string): Promise<string | null>;
+  /** Tells the system that the editor now shows the other program's version. */
+  acceptChange(file: string, text: string): Promise<void>;
   /** Compiles the document that the file belongs to. */
   compile(file: string): Promise<CompileReport>;
   getSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<void>;
   /** Calls the listener when a running compile changes phase. Returns a stop function. */
   onCompileProgress(listener: (progress: CompileProgress) => void): () => void;
+  /** Calls the listener when files in the project change. Returns a stop function. */
+  onProjectChange(listener: (change: ProjectChange) => void): () => void;
   /** Sets what must finish before the window may close, such as saving. */
   onBeforeClose(finish: () => Promise<void>): () => void;
 }
@@ -62,6 +80,9 @@ export const IpcChannel = {
   reopenLastFolder: 'project:reopen-last',
   readFile: 'file:read',
   saveFile: 'file:save',
+  changedText: 'file:changed-text',
+  acceptChange: 'file:accept-change',
+  projectChange: 'project:change',
   compile: 'compile:run',
   compileProgress: 'compile:progress',
   getSettings: 'settings:get',

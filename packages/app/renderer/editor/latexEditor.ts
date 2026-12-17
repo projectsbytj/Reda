@@ -119,6 +119,28 @@ export class LatexEditor {
     this.#view.scrollDOM.scrollTop = 0;
   }
 
+  /**
+   * Shows a newer version of the open document. Only the part that differs is replaced, so
+   * the cursor and the scroll position stay, and Ctrl+Z brings the old version back.
+   */
+  update(text: string): void {
+    const old = this.text;
+    if (text === old) return;
+    let start = 0;
+    while (start < old.length && start < text.length && old[start] === text[start]) start++;
+    let oldEnd = old.length;
+    let newEnd = text.length;
+    while (oldEnd > start && newEnd > start && old[oldEnd - 1] === text[newEnd - 1]) {
+      oldEnd--;
+      newEnd--;
+    }
+    this.#loading = true;
+    this.#view.dispatch({
+      changes: { from: start, to: oldEnd, insert: text.slice(start, newEnd) },
+    });
+    this.#loading = false;
+  }
+
   /** Puts the cursor on a line and scrolls it to the middle. */
   goToLine(line: number): void {
     const { doc } = this.#view.state;

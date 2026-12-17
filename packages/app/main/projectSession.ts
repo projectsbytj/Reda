@@ -10,17 +10,17 @@ import path from 'node:path';
 import {
   chooseStartFile,
   compileDocument,
-  encodeText,
   findRootDocument,
   listProjectFiles,
   ProjectFileError,
-  readTextFile,
   resolveInside,
+  TrackedFiles,
+  watchProject,
   type CompilerAdapter,
   type CompileProgress,
-  type TextFormat,
+  type SaveResult,
 } from '@reda/core';
-import type { CompileReport, Project } from '../shared/api.ts';
+import type { CompileReport, Project, ProjectChange } from '../shared/api.ts';
 
 /** Returns a file's text, or null if it cannot be read. */
 function readOrNull(file: string): string | null {
@@ -35,8 +35,10 @@ function readOrNull(file: string): string | null {
 export class ProjectSession {
   readonly #root: string;
   readonly #compiler: CompilerAdapter;
-  /** How each opened file is stored, so that saving keeps its line endings. */
-  readonly #formats = new Map<string, TextFormat>();
+  /** Full paths of the opened files. They were checked then, and may be deleted since. */
+  readonly #opened = new Map<string, string>();
+  readonly #tracked = new TrackedFiles();
+  #stopWatching: (() => void) | undefined;
   readonly #stop = new AbortController();
 
   private constructor(root: string, compiler: CompilerAdapter) {
@@ -67,17 +69,34 @@ export class ProjectSession {
   /** Reads a file for the editor. */
   async readFile(file: string): Promise<string> {
     const fullPath = await resolveInside(this.#root, file);
-    const { text, format } = await readTextFile(fullPath);
-    this.#formats.set(fullPath, format);
+    const text = await this.#tracked.read(fullPath);
+    this.#opened.set(file, fullPath);
     return text;
   }
 
-  /** Saves the text of a file that was opened before. */
-  async saveFile(file: string, text: string): Promise<void> {
-    const fullPath = await resolveInside(this.#root, file);
-    const format = this.#formats.get(fullPath);
-    if (!format) throw new ProjectFileError(`${file} was not opened, so it cannot be saved.`);
-    await fs.promises.writeFile(fullPath, encodeText(text, format), 'utf8');
+  /** Saves a file that was opened before; see TrackedFiles.save. */
+  async saveFile(file: string, text: string, overwrite: boolean): Promise<SaveResult> {
+    return this.#tracked.save(this.#openedPath(file), text, overwrite);
+  }
+
+  /** Returns the new text if another program changed an opened file. */
+  async changedText(file: string): Promise<string | null> {
+    return this.#tracked.changedText(this.#openedPath(file));
+  }
+
+  /** Records that the editor now shows the other program's version. */
+  async acceptChange(file: string, text: string): Promise<void> {
+    this.#tracked.accept(this.#openedPath(file), text);
+  }
+
+  /** Reports changes in the folder until the project is closed. */
+  watch(onChange: (change: ProjectChange) => void): void {
+    this.#stopWatching = watchProject(this.#root, (changed) => {
+      listProjectFiles(this.#root).then(
+        (files) => onChange({ files, changed: changed.map((file) => this.#relative(file)) }),
+        (error: unknown) => console.error('Listing the project files', error),
+      );
+    });
   }
 
   /** Compiles the main document that a file belongs to. */
@@ -119,7 +138,15 @@ export class ProjectSession {
 
   /** Stops a running compile, because the project or the app is being closed. */
   close(): void {
+    this.#stopWatching?.();
     this.#stop.abort();
+  }
+
+  /** Returns the full path of a file that was opened before. */
+  #openedPath(file: string): string {
+    const fullPath = this.#opened.get(file);
+    if (!fullPath) throw new ProjectFileError(`${file} is not open.`);
+    return fullPath;
   }
 
   /** Turns a full path into the form the interface uses. */

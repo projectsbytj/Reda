@@ -14,12 +14,7 @@ export {
   tectonicExecutablePath,
   tectonicPlatformKey,
 } from './compiler/tectonicLocation.ts';
-export {
-  encodeText,
-  listProjectFiles,
-  ProjectFileError,
-  readTextFile,
-  resolveInside,
-  type TextFormat,
-} from './project/projectFiles.ts';
+export { listProjectFiles, ProjectFileError, resolveInside } from './project/projectFiles.ts';
 export { chooseStartFile, findRootDocument, isMainDocument } from './project/rootDocument.ts';
+export { TrackedFiles } from './project/trackedFiles.ts';
+export { watchProject } from './project/watchProject.ts';

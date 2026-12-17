@@ -68,7 +68,5 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 
 ### Known limits
 
-- A file changed by another program while it is open in Reda is overwritten by the next save.
-  Watching for such changes is part of Phase 2.
 - Problems inside `.bib` files are not explained; only the citation is reported as unknown.
 - Text in the PDF cannot be selected yet.

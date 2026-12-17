@@ -28,11 +28,14 @@ const api: RedaApi = {
   chooseFolder: () => request(IpcChannel.chooseFolder),
   reopenLastFolder: () => request(IpcChannel.reopenLastFolder),
   readFile: (file) => request(IpcChannel.readFile, file),
-  saveFile: (file, text) => request(IpcChannel.saveFile, file, text),
+  saveFile: (file, text, overwrite) => request(IpcChannel.saveFile, file, text, overwrite),
+  changedText: (file) => request(IpcChannel.changedText, file),
+  acceptChange: (file, text) => request(IpcChannel.acceptChange, file, text),
   compile: (file) => request(IpcChannel.compile, file),
   getSettings: () => request(IpcChannel.getSettings),
   saveSettings: (settings) => request(IpcChannel.saveSettings, settings),
   onCompileProgress: (listener) => listen(IpcChannel.compileProgress, listener),
+  onProjectChange: (listener) => listen(IpcChannel.projectChange, listener),
   onBeforeClose: (finish) =>
     listen(IpcChannel.beforeClose, () => {
       finish().then(

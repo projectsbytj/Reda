@@ -13,6 +13,7 @@ export type {
 } from './compiler/compilerAdapter.ts';
 export type { Diagnostic, QuickFix, Severity } from './diagnostics/diagnostic.ts';
 export { formatForClaude } from './explain/copyForClaude.ts';
+export type { SaveResult } from './project/saveResult.ts';
 export {
   AutoCompiler,
   DEFAULT_COMPILE_DELAY_MS,

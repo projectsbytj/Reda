@@ -17,6 +17,7 @@
     "build": "npm run build -w @reda/app",
     "package:dir": "npm run package:dir -w @reda/app",
     "test": "vitest run",
+    "test:app": "npm run build && vitest run --config vitest.app.config.ts",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint .",
     "format": "prettier --write .",
