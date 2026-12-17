@@ -3,18 +3,33 @@
 An open-source desktop LaTeX editor with the compiler built in, for Windows and Ubuntu.
 The name is Swedish for "order, clarity".
 
-**Status:** early development (v0.1). You can open a folder, edit LaTeX with a PDF preview beside
-it, get errors explained in plain English, and let an AI assistant work on your documents. The
-visual editor comes next.
+**Status:** early development (v0.1). You can open a folder, write in a visual view or in LaTeX with
+a PDF preview beside it, get errors explained in plain English, and let an AI assistant work on your
+documents.
 
 ## What it does
 
+- Shows a document as formatted text or as LaTeX code, and switches at any time. Both views work on
+  the same file, and code that you do not edit stays exactly as it is.
 - Compiles 3 seconds after you stop typing, or at once with Ctrl+S. Both also save the file.
 - Explains common LaTeX errors, jumps to the right line and fixes some of them with one click.
 - Keeps the last good PDF on screen while there are errors.
 - Downloads LaTeX packages the first time a document uses them. After that it works offline.
 
 Your documents stay ordinary `.tex` files. Build files go in a hidden `.build` folder next to them.
+
+## The visual view
+
+Click **Visual** above the editor, or press Ctrl+Alt+V.
+
+- Headings, bold and italic text and lists look formatted. The buttons above the text change them.
+- Click an equation to edit it. Type `/` for a fraction, `^` for a superscript, `_` for a subscript
+  and names such as `alpha` or `sqrt`. The keyboard symbol opens a panel with more symbols.
+- Everything else, such as figures, tables and your own commands, is a small box. Click it to edit
+  its LaTeX code, and press Escape to close it. "Document settings" is the part before the text.
+
+Double-click in the PDF to go to that word in the editor. "Show in PDF" (Ctrl+Alt+J) goes the other
+way.
 
 ## AI assistants
 
@@ -64,7 +79,7 @@ for example `npm.cmd run dev`. Or allow scripts for your own account, once:
 
 | Folder          | Contents                                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------- |
-| `packages/core` | All logic: compiling, log parsing, error explanations. No Electron or React                 |
+| `packages/core` | All logic: compiling, error explanations, reading and editing LaTeX. No Electron or React   |
 | `packages/app`  | The desktop app: `main` (system access), `preload` (the bridge), `renderer` (the interface) |
 | `packages/mcp`  | The MCP server that lets AI assistants work on documents                                    |
 | `scripts`       | Helper programs for development                                                             |

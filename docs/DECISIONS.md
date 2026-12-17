@@ -149,3 +149,30 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 | @hyzyla/pdfium               | 3.0.1   | MIT; PDFium is BSD-3-Clause/Apache-2.0 | Page images                 |
 | zod                          | 4.6.7   | MIT                                    | Checking tool inputs        |
 | vite                         | 8.4.4   | MIT                                    | Building the server         |
+
+## Phase 3
+
+- **The visual view never converts the document.** It is the same CodeMirror text with decorations
+  that hide code or draw something in its place. Each edit changes only the characters it needs.
+- **The editing rules are plain functions in `packages/core/latex`**, without any window: what
+  typing, Enter, Backspace and the buttons change. A test makes thousands of random edits and checks
+  that the LaTeX stays complete.
+- **Own LaTeX scanner.** The existing parsers for CodeMirror, `lezer-latex` and
+  `codemirror-lang-latex`, are AGPL and therefore not allowed. Reda's scanner only knows what the
+  visual view shows; everything else becomes a box with code.
+- **Own SyncTeX reader.** `synctex-js` has had no updates since 2022, and Reda needs only a small
+  part of the format.
+- **A double-click in the PDF finds the word, not just the line**, because a paragraph often is one
+  long line. The words around it tell equal words apart.
+- **MathLive 0.111.4.** All four published security advisories are fixed in it; the newest two needed
+  0.111.1. As a second protection, formulas with commands for HTML, links or styles are never given
+  to MathLive. They are shown as code.
+- **MathLive's result is merged into the original formula**, because it writes a formula in its own
+  style. Its private commands, such as `\differentialD`, are replaced by standard LaTeX.
+- **An equation that MathLive does not understand completely stays a box with code**, so that it
+  cannot lose anything.
+- **New files open in the code view first.** The choice then stays until Reda is closed.
+
+| Package  | Version | License | Used for                      |
+| -------- | ------- | ------- | ----------------------------- |
+| mathlive | 0.111.4 | MIT     | Drawing and editing equations |

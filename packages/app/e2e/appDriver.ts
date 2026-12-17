@@ -77,7 +77,13 @@ export class AppDriver {
 
   /** Waits until the status bar shows this text. */
   async status(pattern: RegExp): Promise<void> {
-    await this.page.locator('footer [role=status]', { hasText: pattern }).waitFor();
+    // Looks at every frame. A locator only looks twice per second and would miss a short
+    // compile.
+    await this.page.waitForFunction(
+      (source) =>
+        new RegExp(source).test(document.querySelector('footer [role=status]')?.textContent ?? ''),
+      pattern.source,
+    );
   }
 
   /** Waits until no compile is running. */

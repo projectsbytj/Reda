@@ -268,7 +268,7 @@ const domEvents = EditorView.domEventHandlers({
   keydown(event, view) {
     // The equation editor needs a moment to appear. Keys pressed until then are for it.
     const { formula } = view.state.field(visualState);
-    if (!formula || event.ctrlKey !== event.altKey || event.metaKey) return false;
+    if (!formula || event.ctrlKey || event.altKey || event.metaKey) return false;
     formula.typedEarly.push(event.key);
     event.preventDefault();
     return true;

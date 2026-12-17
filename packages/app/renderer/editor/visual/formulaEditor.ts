@@ -107,7 +107,7 @@ export function createFormulaEditor(
   field.addEventListener(
     'keydown',
     (event) => {
-      if (!isReady && event.ctrlKey === event.altKey && !event.metaKey) {
+      if (!isReady && !event.ctrlKey && !event.altKey && !event.metaKey) {
         typedEarly.push(event.key);
         event.preventDefault();
         event.stopPropagation();

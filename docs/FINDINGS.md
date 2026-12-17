@@ -91,3 +91,25 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   not part of the app.
 - **Tested:** an MCP client with the settings from the window, with the packaged app and with the
   unpacked bundle. **Not tested yet:** inside Claude Desktop itself, other AI apps, and Ubuntu.
+
+## Phase 3 (2026-12-17, Windows 11)
+
+- **MathLive needs about 0.1 s until it accepts keys**, and it reports changes a moment later. Letters
+  typed at once landed in the text, and a quick Enter lost the last one. Reda keeps early keys for the
+  equation and reads it once more when it closes.
+- **MathLive rewrites formulas even when nothing changed**, for example the spaces in `align*`. Reda
+  compares with MathLive's own first version and leaves the file alone if they are equal.
+- **In SyncTeX data, the line of a paragraph is the line where it ends.** The spaces between its words
+  have the right lines, so Reda uses those.
+- **The PDF is often a few seconds older than the text**, so a clicked word may not exist anymore. The
+  words around it then decide where the cursor goes.
+- **Only one test window may be open at a time**, because two windows take the keyboard from each other.
+- **Speed:** a document of 146 KB needs about 20 ms per key in the visual view.
+
+### Known limits
+
+- The edge of bold or italic text is one extra step for the arrow keys, without a visible movement.
+- The numbers of sections, figures and equations are only shown in the PDF.
+- While a paragraph has a warning, the visual view underlines the complete paragraph.
+- Editing a system of equations (`align`) can change its spacing.
+- **Not tested yet:** Ubuntu, and typing with an input method for Asian languages.

@@ -26,6 +26,8 @@ const DATA = new URL('pdfjs/', document.baseURI).href;
 const PIXELS_PER_POINT = 96 / 72;
 /** Space around the pages; must match .pdf-pages in styles.css. */
 const MARGIN = 12;
+/** How far from a piece of text a double-click still counts, in PDF points. */
+const CLICK_MARGIN = 8;
 const MIN_SCALE = 0.25;
 const MAX_SCALE = 5;
 
@@ -69,6 +71,8 @@ export class PdfDisplay {
   readonly #resizeObserver: ResizeObserver;
   #document: PDFDocumentProxy | null = null;
   #layout: Layout | null = null;
+  /** A place to show as soon as the first pages are there. */
+  #waitingHighlight: PdfArea | null = null;
   #zoom: Zoom = 'fit-width';
   #resizeTimer: ReturnType<typeof setTimeout> | undefined;
   // Count requests, so that a slow old one cannot replace a newer one. Loading and layout
@@ -129,9 +133,14 @@ export class PdfDisplay {
   }
 
   /** Scrolls to a place and marks it for a moment. */
-  highlight({ page, x, y, width, height }: PdfArea): void {
-    const target = this.#layout?.pages[page - 1];
-    if (!this.#layout || !target) return;
+  highlight(area: PdfArea): void {
+    if (!this.#layout) {
+      this.#waitingHighlight = area;
+      return;
+    }
+    const { page, x, y, width, height } = area;
+    const target = this.#layout.pages[page - 1];
+    if (!target) return;
     const factor = this.#layout.scale * PIXELS_PER_POINT;
     const marker = document.createElement('div');
     marker.className = 'pdf-highlight';
@@ -154,6 +163,7 @@ export class PdfDisplay {
     void this.#document?.loadingTask.destroy();
     this.#document = null;
     this.#layout = null;
+    this.#waitingHighlight = null;
   }
 
   /** Removes the PDF and stops listening. */
@@ -233,6 +243,8 @@ export class PdfDisplay {
     this.#layout = { element, pages, scale };
     this.#scroller.replaceChildren(element);
     this.#scroller.scrollTop = top;
+    if (this.#waitingHighlight) this.highlight(this.#waitingHighlight);
+    this.#waitingHighlight = null;
     this.#drawVisible();
     this.#reportState();
   }
@@ -272,43 +284,47 @@ export class PdfDisplay {
 async function clickedWord(page: PDFPageProxy, x: number, y: number): Promise<WordInPdf | null> {
   const { items } = await page.getTextContent();
   const viewport = page.getViewport({ scale: 1 });
-  for (const item of items) {
-    if (!('str' in item) || item.width <= 0) continue;
+  // The nearest piece of text, because a click between two lines is also meant for one.
+  let nearest: { index: number; text: string; left: number; width: number } | null = null;
+  let shortest = CLICK_MARGIN;
+  for (const [index, item] of items.entries()) {
+    if (!('str' in item) || !item.str.trim() || item.width <= 0) continue;
     const [left, baseline] = viewport.convertToViewportPoint(
       Number(item.transform[4]),
       Number(item.transform[5]),
     ) as [number, number];
-    const isInside =
-      x >= left &&
-      x <= left + item.width &&
-      y >= baseline - item.height &&
-      y <= baseline + item.height * 0.35;
-    if (!isInside) continue;
-    // Letters have different widths, so measure the text instead of counting letters.
-    const context = document.createElement('canvas').getContext('2d');
-    if (!context) return null;
-    context.font = '20px serif';
-    const widthOf = (length: number) => context.measureText(item.str.slice(0, length)).width;
-    const wanted = ((x - left) / item.width) * widthOf(item.str.length);
-    let position = 0;
-    while (position < item.str.length && widthOf(position + 1) < wanted) position++;
-    // Some PDFs store every word separately; then the neighbours are the items around it.
-    const index = items.indexOf(item);
-    const textOf = (from: number, to: number) =>
-      items
-        .slice(Math.max(from, 0), to)
-        .map((part) => ('str' in part ? part.str : ''))
-        .join(' ');
-    const word = wordAt(item.str, position);
-    return (
-      word && {
-        before: `${textOf(index - 8, index)} ${word.before}`,
-        word: word.word,
-        after: `${word.after} ${textOf(index + 1, index + 9)}`,
-      }
+    const distance = Math.hypot(
+      Math.max(left - x, x - left - item.width, 0),
+      Math.max(baseline - item.height * 0.8 - y, y - baseline - item.height * 0.2, 0),
     );
+    if (distance >= shortest) continue;
+    shortest = distance;
+    nearest = { index, text: item.str, left, width: item.width };
   }
-  return null;
+  if (!nearest) return null;
+
+  // Letters have different widths, so measure the text instead of counting letters.
+  const context = document.createElement('canvas').getContext('2d');
+  if (!context) return null;
+  context.font = '20px serif';
+  const { index, text, left, width } = nearest;
+  const widthOf = (length: number) => context.measureText(text.slice(0, length)).width;
+  const wanted = ((x - left) / width) * widthOf(text.length);
+  let position = 0;
+  while (position < text.length && widthOf(position + 1) < wanted) position++;
+  const word = wordAt(text, position);
+  if (!word) return null;
+  // Some PDFs store every word separately; then the neighbours are the items around it.
+  const textOf = (from: number, to: number) =>
+    items
+      .slice(Math.max(from, 0), to)
+      .map((part) => ('str' in part ? part.str : ''))
+      .join(' ');
+  return {
+    before: `${textOf(index - 8, index)} ${word.before}`,
+    word: word.word,
+    after: `${word.after} ${textOf(index + 1, index + 9)}`,
+  };
 }
 
 /** Draws one page, unless that already happened. */

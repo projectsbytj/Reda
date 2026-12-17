@@ -38,6 +38,11 @@ describe('findWord', () => {
     expect(findWord(`Word\n\n\n\nx`, 5, { before: '', word: 'Word', after: '' })).toBeNull();
   });
 
+  it('finds the place of a word that has changed since', () => {
+    expect(find('beam is long. The zweite beam is short, and', 20)).toBe('second} beam i');
+    expect(find('the thi- beam is blue.', 5)).toBe('third beam is ');
+  });
+
   it('finds words with joined letters', () => {
     expect(findWord('The final one', 1, { before: '', word: 'ﬁnal', after: '' })).toBe(4);
   });

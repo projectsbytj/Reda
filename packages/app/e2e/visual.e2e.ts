@@ -203,6 +203,8 @@ describe('jumping between PDF and source', () => {
     const { page } = app;
     for (const view of ['Visual', 'Code'] as const) {
       await app.view(view);
+      // The bar above the PDF appears with it and moves the page down.
+      await app.see('Page 1 of 1');
       // A new PDF can replace the page at any moment, so ask again until it is there.
       const box = await vi.waitFor(async () => {
         const found = await page.locator('.pdf-page canvas').first().boundingBox();
