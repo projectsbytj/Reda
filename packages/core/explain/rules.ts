@@ -244,7 +244,7 @@ export const RULES: readonly ExplanationRule[] = [
     locate: 'package',
     title: 'The package `<<name>>` was not found',
     explanation:
-      'Check the spelling in `\\usepackage` or `\\documentclass`. If it is your own file, it must be in the same folder as the document.',
+      'Check the spelling in `\\usepackage` or `\\documentclass`. If it is your own file, it must be in the same folder as the document. A few rare packages are not available in Tectonic.',
   },
   {
     id: 'missing-image',

@@ -67,3 +67,46 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 - **shadcn/ui with Tailwind CSS** for the interface components. Chosen "for now", so it can be
   reconsidered.
 - **The GitHub repository is private for now.** Auto-update (Phase 5) needs a public one.
+
+## Phase 1 (2026-12-16)
+
+- **Tectonic stops at the first error.** It can continue with `-Z continue-on-errors`, but one
+  missing package then produced 50 false errors in our test. One real error at a time is clearer.
+- **Offline is detected from Tectonic's third failed download**, then Reda compiles again with
+  `--only-cached`. A single lost connection does not count as offline.
+- **Ten more error rules**, approved on 2026-12-16: wrong `\end`, misspelled environment, missing
+  `\item`, too many table cells, stray `&`, missing package, missing image or file, extra `}`,
+  double superscript, text before `\begin{document}`.
+- **Small additions to the approved rules:** "needs the package ..." for commands such as
+  `\includegraphics`, `\end` without `\begin`, and texts for four common warnings. Without the
+  first one, "Did you mean" would have nothing sensible to say about a correct command.
+- **Rules can name a search for the real line**, because LaTeX often notices a mistake later.
+- **The main document is found automatically** when an included file is open: `% !TEX root`, then
+  `\input` and `\include`, then the only document in the folder.
+- **Files that are not UTF-8 are not opened**, because saving them would destroy letters. Line
+  endings (Windows or Linux) are kept as they were.
+- **The packaged interface is served from `app://reda/`** instead of loose files. It then has
+  fewer rights, and the background worker of pdf.js works.
+- **The window saves before it closes.** Otherwise the last 3 seconds of typing would be lost.
+- **shadcn/ui components are copied in by hand**, only the two that are needed. They use `cn`, a
+  small package by the author of shadcn/ui.
+
+### Pinned versions
+
+| Package                        | Version | License    | Used for             |
+| ------------------------------ | ------- | ---------- | -------------------- |
+| codemirror                     | 6.0.2   | MIT        | Editor               |
+| @codemirror/view               | 6.44.3  | MIT        | Editor               |
+| @codemirror/state              | 6.7.6   | MIT        | Editor               |
+| @codemirror/commands           | 6.11.2  | MIT        | Editor               |
+| @codemirror/language           | 6.13.1  | MIT        | Editor               |
+| @codemirror/legacy-modes       | 6.5.5   | MIT        | LaTeX colours (stex) |
+| @codemirror/lint               | 6.9.8   | MIT        | Error marks          |
+| @codemirror/search             | 6.7.3   | MIT        | Find and replace     |
+| @lezer/highlight               | 1.2.5   | MIT        | Colours              |
+| pdfjs-dist                     | 6.5.438 | Apache-2.0 | PDF view             |
+| tailwindcss, @tailwindcss/vite | 4.3.5   | MIT        | Styles               |
+| cn                             | 0.5.2   | MIT        | Combines style names |
+| class-variance-authority       | 0.7.1   | Apache-2.0 | Button variants      |
+| lucide-react                   | 1.93.0  | ISC        | Icons                |
+| react-resizable-panels         | 4.27.5  | MIT        | Movable borders      |

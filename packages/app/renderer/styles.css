@@ -1,23 +1,134 @@
-/* Styles for the Phase 0 screen. Colours come from the system, so light and dark
-   mode both work (see the color-scheme tag in index.html). */
+/*
+ * Colours and base styles.
+ *
+ * All colours are variables with a light and a dark value, following the system setting.
+ * The names are those of shadcn/ui, so its components work without changes.
+ */
 
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
+@import 'tailwindcss';
+
+:root {
+  --radius: 0.5rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.2 0 0);
+  --primary: oklch(0.45 0.12 255);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.96 0 0);
+  --secondary-foreground: oklch(0.25 0 0);
+  --muted: oklch(0.96 0.002 255);
+  --muted-foreground: oklch(0.48 0.01 255);
+  --accent: oklch(0.94 0.01 255);
+  --accent-foreground: oklch(0.2 0 0);
+  --destructive: oklch(0.53 0.2 27);
+  --border: oklch(0.9 0.003 255);
+  --input: oklch(0.9 0.003 255);
+  --ring: oklch(0.6 0.1 255);
+  --warning: oklch(0.55 0.12 75);
+  --banner: oklch(0.95 0.05 80);
+  --banner-foreground: oklch(0.38 0.08 70);
+  --pdf-desk: oklch(0.92 0.003 255);
+  --selection: oklch(0.87 0.05 255);
+
+  --code-command: oklch(0.45 0.15 260);
+  --code-argument: oklch(0.42 0.1 160);
+  --code-comment: oklch(0.55 0.01 255);
+  --code-math: oklch(0.48 0.14 320);
+  --code-bracket: oklch(0.5 0.02 255);
 }
 
-main {
-  max-width: 32rem;
-  margin: 4rem auto;
-  padding: 0 1rem;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.2 0.004 255);
+    --foreground: oklch(0.92 0 0);
+    --primary: oklch(0.72 0.11 255);
+    --primary-foreground: oklch(0.18 0.02 255);
+    --secondary: oklch(0.28 0.005 255);
+    --secondary-foreground: oklch(0.95 0 0);
+    --muted: oklch(0.24 0.004 255);
+    --muted-foreground: oklch(0.7 0.01 255);
+    --accent: oklch(0.31 0.01 255);
+    --accent-foreground: oklch(0.96 0 0);
+    --destructive: oklch(0.7 0.17 25);
+    --border: oklch(0.33 0.005 255);
+    --input: oklch(0.38 0.005 255);
+    --ring: oklch(0.6 0.09 255);
+    --warning: oklch(0.79 0.13 80);
+    --banner: oklch(0.34 0.05 75);
+    --banner-foreground: oklch(0.91 0.06 85);
+    --pdf-desk: oklch(0.15 0.003 255);
+    --selection: oklch(0.38 0.06 255);
+
+    --code-command: oklch(0.76 0.11 255);
+    --code-argument: oklch(0.8 0.09 160);
+    --code-comment: oklch(0.6 0.01 255);
+    --code-math: oklch(0.78 0.11 320);
+    --code-bracket: oklch(0.68 0.02 255);
+  }
 }
 
-dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.25rem 1.5rem;
+/* Makes the colours available as Tailwind classes, e.g. bg-background. */
+@theme inline {
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-xs: calc(var(--radius) - 6px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-warning: var(--warning);
+  --color-banner: var(--banner);
+  --color-banner-foreground: var(--banner-foreground);
+  --color-pdf-desk: var(--pdf-desk);
 }
 
-dd {
-  margin: 0;
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: system-ui, sans-serif;
+    font-size: 14px;
+  }
+}
+
+/* The PDF pages; pdfDisplay.ts creates these elements. */
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  min-width: 100%;
+  padding: 12px;
+}
+
+.pdf-page {
+  flex: none;
+  background: white;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+
+.pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }

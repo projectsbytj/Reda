@@ -13,11 +13,11 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['**/out/', '**/dist/', 'vendor/', 'docs/plan/']),
+  globalIgnores(['**/out/', '**/dist/', '**/.generated/', 'vendor/', 'docs/plan/']),
   js.configs.recommended,
   tseslint.configs.recommended,
   {
-    files: ['scripts/**/*.mjs', '*.js', '*.ts'],
+    files: ['**/*.mjs', '*.js', '*.ts'],
     languageOptions: { globals: globals.node },
   },
   {

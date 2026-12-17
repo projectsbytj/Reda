@@ -6,11 +6,40 @@
  * then any script in the page could send any message to the main process.
  */
 
-import { contextBridge, ipcRenderer } from 'electron';
-import { IpcChannel, type RedaApi } from '../shared/api.ts';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { IpcChannel, type IpcAnswer, type RedaApi } from '../shared/api.ts';
+
+/** Sends a request to the main process and returns its answer, or throws its message. */
+async function request<T>(channel: string, ...args: unknown[]): Promise<T> {
+  const answer = (await ipcRenderer.invoke(channel, ...args)) as IpcAnswer<T>;
+  if (!answer.ok) throw new Error(answer.message);
+  return answer.value;
+}
+
+/** Listens for messages from the main process. Returns a function that stops listening. */
+function listen<T>(channel: string, listener: (value: T) => void): () => void {
+  // The event object gives access to ipcRenderer, so it is not passed on to the page.
+  const handler = (_event: IpcRendererEvent, value: T) => listener(value);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.off(channel, handler);
+}
 
 const api: RedaApi = {
-  getAppInfo: () => ipcRenderer.invoke(IpcChannel.getAppInfo),
+  chooseFolder: () => request(IpcChannel.chooseFolder),
+  reopenLastFolder: () => request(IpcChannel.reopenLastFolder),
+  readFile: (file) => request(IpcChannel.readFile, file),
+  saveFile: (file, text) => request(IpcChannel.saveFile, file, text),
+  compile: (file) => request(IpcChannel.compile, file),
+  getSettings: () => request(IpcChannel.getSettings),
+  saveSettings: (settings) => request(IpcChannel.saveSettings, settings),
+  onCompileProgress: (listener) => listen(IpcChannel.compileProgress, listener),
+  onBeforeClose: (finish) =>
+    listen(IpcChannel.beforeClose, () => {
+      finish().then(
+        () => ipcRenderer.send(IpcChannel.readyToClose, true),
+        () => ipcRenderer.send(IpcChannel.readyToClose, false),
+      );
+    }),
 };
 
 contextBridge.exposeInMainWorld('reda', api);

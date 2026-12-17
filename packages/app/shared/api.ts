@@ -1,27 +1,77 @@
 /**
  * The contract between the interface (renderer) and the system side (main process).
  *
- * Both sides and the preload bridge import these types, so TypeScript reports an
- * error if one of them changes without the others. This file holds no logic.
+ * Both sides and the preload bridge import these types, so TypeScript reports an error if
+ * one of them changes without the others. This file holds no logic.
+ *
+ * File paths are always relative to the open project folder and use "/". The interface
+ * never sees or sends full paths, so it cannot ask for files outside the project.
  */
 
-/** Version numbers shown in the window; they prove that the bridge works. */
-export interface AppInfo {
-  appVersion: string;
-  electronVersion: string;
-  chromeVersion: string;
-  nodeVersion: string;
-  /** "win32" on Windows, "linux" on Ubuntu. */
-  platform: string;
+import type { CompileProgress, Diagnostic } from '@reda/core/browser';
+
+/** The open project folder. */
+export interface Project {
+  /** Name of the folder. */
+  name: string;
+  /** The LaTeX files in it. */
+  files: string[];
+  /** The file to show first, or null if there are no LaTeX files. */
+  startFile: string | null;
+}
+
+/** What the interface needs to know about a finished compile. */
+export interface CompileReport {
+  /** The main document that was compiled; it can differ from the open file. */
+  rootFile: string;
+  success: boolean;
+  diagnostics: Diagnostic[];
+  /** The newest PDF that exists. After a failed compile this is the last good one. */
+  pdf: Uint8Array | null;
+  durationMs: number;
+  offline: boolean;
+}
+
+/** Choices that are remembered between sessions. */
+export interface Settings {
+  /** Time between the last keystroke and the compile. */
+  compileDelayMs: number;
 }
 
 /** Everything the interface may ask the system to do, available as window.reda. */
 export interface RedaApi {
-  /** Returns the version numbers of the app and its parts. */
-  getAppInfo(): Promise<AppInfo>;
+  /** Lets the user choose a folder; returns null if they cancel. */
+  chooseFolder(): Promise<Project | null>;
+  /** Opens the folder of the previous session; returns null if there is none. */
+  reopenLastFolder(): Promise<Project | null>;
+  readFile(file: string): Promise<string>;
+  saveFile(file: string, text: string): Promise<void>;
+  /** Compiles the document that the file belongs to. */
+  compile(file: string): Promise<CompileReport>;
+  getSettings(): Promise<Settings>;
+  saveSettings(settings: Settings): Promise<void>;
+  /** Calls the listener when a running compile changes phase. Returns a stop function. */
+  onCompileProgress(listener: (progress: CompileProgress) => void): () => void;
+  /** Sets what must finish before the window may close, such as saving. */
+  onBeforeClose(finish: () => Promise<void>): () => void;
 }
 
 /** Message names used between the processes, kept here so both sides match. */
 export const IpcChannel = {
-  getAppInfo: 'app:get-info',
+  chooseFolder: 'project:choose-folder',
+  reopenLastFolder: 'project:reopen-last',
+  readFile: 'file:read',
+  saveFile: 'file:save',
+  compile: 'compile:run',
+  compileProgress: 'compile:progress',
+  getSettings: 'settings:get',
+  saveSettings: 'settings:save',
+  beforeClose: 'window:before-close',
+  readyToClose: 'window:ready-to-close',
 } as const;
+
+/**
+ * An answer from the main process. Electron adds technical text to thrown errors, so
+ * problems travel as data and the preload script turns them back into errors.
+ */
+export type IpcAnswer<T> = { ok: true; value: T } | { ok: false; message: string };

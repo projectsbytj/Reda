@@ -30,3 +30,6 @@ Thumbs.db
 
 # Private planning notes: kept on each computer, not published
 docs/plan/
+
+# Files copied from libraries by the build
+.generated/

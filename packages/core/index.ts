@@ -22,4 +22,4 @@ export {
   resolveInside,
   type TextFormat,
 } from './project/projectFiles.ts';
-export { findRootDocument, isMainDocument } from './project/rootDocument.ts';
+export { chooseStartFile, findRootDocument, isMainDocument } from './project/rootDocument.ts';

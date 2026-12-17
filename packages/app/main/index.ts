@@ -6,16 +6,36 @@
  */
 
 import path from 'node:path';
-import { app, BrowserWindow, session } from 'electron';
-import { registerIpcHandlers } from './ipc.ts';
+import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron';
+import { TectonicAdapter, tectonicExecutablePath } from '@reda/core';
+import { IpcChannel } from '../shared/api.ts';
+import { APP_ORIGIN, registerAppScheme, serveInterface } from './appProtocol.ts';
+import { closeProject, registerIpcHandlers } from './ipc.ts';
+
+/** How long the interface may take to save before the user is asked what to do. */
+const SAVE_TIMEOUT_MS = 5000;
+
+// During development electron-vite serves the page, so edits appear at once. The packaged
+// app ignores this variable on purpose: otherwise anyone able to set it could load their
+// own page into Reda.
+const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
+const origin = devUrl ? new URL(devUrl).origin : APP_ORIGIN;
+
+/** Finds the bundled compiler, which is in another place in the packaged app. */
+function tectonicPath(): string {
+  const root = app.isPackaged
+    ? path.join(process.resourcesPath, 'tectonic')
+    : path.join(app.getAppPath(), '../../vendor/tectonic');
+  return tectonicExecutablePath(root, process.platform, process.arch);
+}
 
 /** Opens the main window with Electron's security settings locked down. */
 function createWindow(): void {
   const window = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 640,
-    minHeight: 400,
+    width: 1400,
+    height: 900,
+    minWidth: 800,
+    minHeight: 500,
     // Stay hidden until the page is drawn, which avoids a white flash at startup.
     show: false,
     title: 'Reda',
@@ -36,28 +56,72 @@ function createWindow(): void {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
 
-  // During development electron-vite serves the page, so edits appear at once.
-  // The packaged app loads the built file, and ignores the variable on purpose:
-  // otherwise anyone able to set it could load their own page into Reda.
-  const devUrl = process.env['ELECTRON_RENDERER_URL'];
-  if (!app.isPackaged && devUrl) {
-    void window.loadURL(devUrl);
-  } else {
-    void window.loadFile(path.join(import.meta.dirname, '../renderer/index.html'));
-  }
+  saveBeforeClosing(window);
+  void window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`);
 }
+
+/**
+ * Holds the window open until the interface has saved the last edits.
+ *
+ * Text typed in the last seconds before closing is not saved yet, because saving waits
+ * for the countdown.
+ */
+function saveBeforeClosing(window: BrowserWindow): void {
+  let waiting = false;
+
+  const askToDiscard = () => {
+    waiting = false;
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      message: 'Your last edits could not be saved.',
+      detail: 'If you close Reda now, they are lost.',
+      buttons: ['Keep Reda open', 'Close without saving'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (choice === 1) window.destroy();
+  };
+
+  window.on('close', (event) => {
+    // A page that crashed or never loaded has nothing to save and cannot answer.
+    if (window.webContents.isCrashed() || window.webContents.isLoading()) return;
+    event.preventDefault();
+    if (waiting) return;
+    waiting = true;
+    const timeout = setTimeout(() => {
+      ipcMain.removeAllListeners(IpcChannel.readyToClose);
+      askToDiscard();
+    }, SAVE_TIMEOUT_MS);
+    ipcMain.once(IpcChannel.readyToClose, (_event, saved: unknown) => {
+      clearTimeout(timeout);
+      if (saved === true) window.destroy();
+      else askToDiscard();
+    });
+    window.webContents.send(IpcChannel.beforeClose);
+  });
+}
+
+registerAppScheme();
 
 // A callback instead of a top-level "await": Electron finishes loading this file before
 // it reports that it is ready, so waiting here could block the startup forever.
 void app.whenReady().then(() => {
-  // Reda needs no camera, microphone, location or similar, so refuse every request.
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => {
-    callback(false);
+  // Reda needs no camera, microphone, location or similar. Copying text is the only
+  // permission it uses.
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => {
+    callback(permission === 'clipboard-sanitized-write');
   });
 
-  registerIpcHandlers();
+  // Electron's standard menu has developer commands such as Reload, which would throw
+  // away unsaved text. It is only useful during development.
+  if (app.isPackaged) Menu.setApplicationMenu(null);
+
+  serveInterface(path.join(import.meta.dirname, '../renderer'));
+  registerIpcHandlers(new TectonicAdapter(tectonicPath()), origin);
   createWindow();
 });
+
+app.on('will-quit', closeProject);
 
 // Closing the window ends the program, as users expect on Windows and Ubuntu.
 app.on('window-all-closed', () => app.quit());

@@ -6,3 +6,4 @@ vendor/
 package-lock.json
 # The plan notes are read-only.
 docs/plan/
+.generated/

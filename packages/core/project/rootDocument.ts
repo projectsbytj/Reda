@@ -51,6 +51,20 @@ export function findRootDocument(
   return mainDocuments.length === 1 ? mainDocuments[0]! : null;
 }
 
+/**
+ * Chooses the file to show when a folder is opened: main.tex if it is a main document,
+ * otherwise the first main document, otherwise the first file.
+ */
+export function chooseStartFile(projectFiles: readonly string[], read: ReadFile): string | null {
+  const mainDocuments = projectFiles.filter((file) => isMainDocument(read(file) ?? ''));
+  return (
+    mainDocuments.find((file) => path.basename(file).toLowerCase() === 'main.tex') ??
+    mainDocuments[0] ??
+    projectFiles[0] ??
+    null
+  );
+}
+
 /** True when `main` includes `file`, directly or through other files. */
 function includesFile(main: string, file: string, read: ReadFile): boolean {
   // LaTeX looks up every path from the main document's folder, also in included files.

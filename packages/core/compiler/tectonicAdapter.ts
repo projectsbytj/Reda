@@ -5,7 +5,7 @@
  * holds the user's files. How Tectonic behaves was measured; see docs/FINDINGS.md.
  */
 
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {
@@ -78,7 +78,7 @@ export class TectonicAdapter implements CompilerAdapter {
 
     // Tectonic does not create the output folder itself. Removing the old log makes sure
     // that a crash is never explained with the errors of an earlier compile.
-    await fs.mkdir(buildFolder, { recursive: true });
+    await createHiddenFolder(buildFolder);
     await fs.rm(logPath, { force: true });
 
     let run = await this.#run(request, buildFolder, false);
@@ -168,6 +168,19 @@ export class TectonicAdapter implements CompilerAdapter {
       });
     });
   }
+}
+
+/**
+ * Creates a folder that file managers hide.
+ *
+ * On Linux the dot in its name is enough; Windows needs the "hidden" attribute as well.
+ */
+async function createHiddenFolder(folder: string): Promise<void> {
+  const created = await fs.mkdir(folder, { recursive: true });
+  if (!created || process.platform !== 'win32') return;
+  const attrib = path.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'attrib.exe');
+  // Only cosmetic, so a failure is ignored.
+  await new Promise<void>((resolve) => execFile(attrib, ['+h', folder], () => resolve()));
 }
 
 /** True when Tectonic has never been online and therefore has no packages at all. */
