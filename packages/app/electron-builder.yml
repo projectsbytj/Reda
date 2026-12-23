@@ -6,6 +6,10 @@ appId: io.github.projectsbytj.reda # also in main/index.ts
 productName: Reda
 executableName: reda
 copyright: Copyright (c) 2026 projectsbytj
+# The name of the folder that Reda is installed in. Without this it would be "@redaapp", from the
+# name in package.json. Do not change it after the first release.
+extraMetadata:
+  name: reda
 directories:
   output: dist
 

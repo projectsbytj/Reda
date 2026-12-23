@@ -162,8 +162,15 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   that code. Update `electron-updater` when it uses `semver` 7.8.6 or newer.
 - **`default_app.asar` stays in the package** when it is built from the development copy of Electron.
   It is 0.1 MB and is never used, because the app starts only from `app.asar`.
-- **Not tested yet:** the installer itself, a real update from GitHub, everything on Ubuntu, and the
-  GitHub workflows.
+- **The first installer went to a folder named `@redaapp`**, after the package. The name is now set to
+  `reda` in `electron-builder.yml`.
+- **Size:** the installer has 136 MB and the installed app 380 MB.
+
+### Hands-on test of the installer (2026-12-22, Windows 11)
+
+- **Passed:** installing without questions, the entry in the Start menu, opening a `.tex` file with a
+  double-click, compiling, and a second file that opens in the same window.
+- **Not tested yet:** a real update from GitHub, everything on Ubuntu, and the release workflow.
 
 ## Figure cards (2026-12-23, Windows 11)
 
