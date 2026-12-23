@@ -113,3 +113,12 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 - While a paragraph has a warning, the visual view underlines the complete paragraph.
 - Editing a system of equations (`align`) can change its spacing.
 - **Not tested yet:** Ubuntu, and typing with an input method for Asian languages.
+
+### Hands-on test (2026-12-22, Windows 11)
+
+- **Passed:** editing text and an equation in the visual view, and jumping from a word in the PDF. The
+  test list also had the connection to Claude Desktop; it was reported only as "all the tests passed",
+  so check it again before a release.
+- **"Near the top of the document" was unclear.** The hint for a missing package also fitted a line
+  above `\documentclass`, where LaTeX refuses it. The hints now name both limits, and that mistake has
+  its own explanation.
