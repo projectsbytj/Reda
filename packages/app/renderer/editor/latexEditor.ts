@@ -42,11 +42,13 @@ import {
   type TextStyle,
   type WordInPdf,
 } from '@reda/core/browser';
+import { documentHost } from './visual/documentHost.ts';
 import { figureHost } from './visual/figureWidget.ts';
 import { PictureStore } from './visual/pictures.ts';
 import {
   openFormulaAt,
   figureOfElement,
+  isRuled,
   pickedFigure,
   pickFigureAt,
   revealCodeAt,
@@ -81,6 +83,10 @@ export type ShowImage = (path: string, isTall: boolean) => boolean;
 export interface EditorEvents {
   /** The user changed the text. */
   onEdit: () => void;
+  /** The text is different, by the user or because another file was opened. */
+  onText: (text: string) => void;
+  /** The user wants to see the settings of the document. */
+  onSettings: () => void;
   /** The user pressed Ctrl+S. */
   onSave: () => void;
   /** The user wants to see the cursor's place in the PDF. */
@@ -294,9 +300,11 @@ export class LatexEditor {
         pictures: this.#pictures,
         replaceImage: (figure, image) => this.#replaceImage(figure, image),
       }),
+      documentHost.of({ openSettings: events.onSettings }),
       EditorView.lineWrapping,
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.#loading) events.onEdit();
+        if (update.docChanged) events.onText(update.state.doc.toString());
         if (update.docChanged) {
           for (const range of this.#waiting) {
             range.from = update.changes.mapPos(range.from, 1);
@@ -373,6 +381,21 @@ export class LatexEditor {
     const { text } = this;
     const edit = insertFigure(text, scanLatex(text), view.state.selection.main, image, isTall);
     return this.#insertBlock(edit);
+  }
+
+  /** Applies an edit that something outside the text has calculated, such as a panel. */
+  apply(edit: TextEdit): void {
+    this.#view.dispatch({
+      ...toTransaction(edit, 'input.panel'),
+      annotations: [isRuled.of(true), isolateHistory.of('full')],
+      scrollIntoView: false,
+    });
+  }
+
+  /** Shows the code of the settings, which the visual view draws as a box. */
+  showSettingsCode(): void {
+    if (this.#mode === 'visual') revealCodeAt(this.#view, 0);
+    else this.goToLine(1);
   }
 
   /** Shows images again after files in the project folder changed. */
@@ -458,6 +481,7 @@ export class LatexEditor {
     this.#view.setState(this.#createState(text));
     this.#loading = false;
     this.#view.scrollDOM.scrollTop = 0;
+    this.#events.onText(text);
   }
 
   /**

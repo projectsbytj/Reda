@@ -4,6 +4,7 @@
 
 import { FilePlus, History, Play, Settings, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { DocumentSettingsPanel } from './components/DocumentSettingsPanel.tsx';
 import { EditorPane } from './components/EditorPane.tsx';
 import { EditorToolbar } from './components/EditorToolbar.tsx';
 import { FileList } from './components/FileList.tsx';
@@ -207,8 +208,23 @@ export function App() {
                     context={workspace.context}
                     onMode={workspace.changeMode}
                     onFormat={workspace.format}
+                    showsSettings={workspace.showsDocumentSettings}
+                    onSettings={() =>
+                      workspace.setShowsDocumentSettings(!workspace.showsDocumentSettings)
+                    }
                     onShowInPdf={workspace.pdf ? () => void workspace.showInPdf() : null}
                   />
+                  {workspace.showsDocumentSettings && openFile && workspace.canBeVisual && (
+                    <DocumentSettingsPanel
+                      text={workspace.documentText}
+                      openFile={openFile}
+                      rootFile={report?.rootFile ?? null}
+                      onChange={workspace.changeDocumentSetting}
+                      onOpenRoot={(file) => void workspace.open(file)}
+                      onEditCode={workspace.showSettingsCode}
+                      onClose={() => workspace.setShowsDocumentSettings(false)}
+                    />
+                  )}
                   <EditorPane attach={workspace.attachEditor} />
                 </div>
               </ResizablePanel>

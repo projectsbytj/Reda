@@ -8,10 +8,12 @@ import {
   AutoCompiler,
   DEFAULT_COMPILE_DELAY_MS,
   bibliographyCode,
+  changeSetting,
   formatForAi,
   type CompileProgress,
   type Diagnostic,
   type PdfArea,
+  type SettingName,
   type TextContext,
 } from '@reda/core/browser';
 import type {
@@ -54,6 +56,9 @@ class ConflictError extends Error {}
 /** Only .tex files contain text; the others are lists of references or definitions. */
 const canBeVisual = (file: string | null) => file?.toLowerCase().endsWith('.tex') ?? false;
 
+/** The panels are drawn again this long after the last keystroke, so typing stays fast. */
+const TEXT_DELAY_MS = 200;
+
 /** Turns an unknown error into text for the user. */
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -81,6 +86,9 @@ export function useWorkspace() {
   const [automaticUpdates, setAutomaticUpdates] = useState(true);
   const [isStarting, setIsStarting] = useState(true);
   const [showsHistory, setShowsHistory] = useState(false);
+  const [showsDocumentSettings, setShowsDocumentSettings] = useState(false);
+  /** The text of the open file, for the panels around the editor. */
+  const [documentText, setDocumentText] = useState('');
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
   const editor = useRef<LatexEditor | null>(null);
@@ -90,6 +98,7 @@ export function useWorkspace() {
   const pdfRootRef = useRef<string | null>(null);
   const filesRef = useRef<string[]>([]);
   const unsavedRef = useRef(false);
+  const textTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savingRef = useRef<Promise<void>>(Promise.resolve());
   const diagnosticsRef = useRef<Diagnostic[]>([]);
   /** A message that must stay when the next compile ends, which removes older problems. */
@@ -426,6 +435,14 @@ export function useWorkspace() {
   /** Runs a formatting button. */
   const format = useCallback((command: FormatCommand) => editor.current?.format(command), []);
 
+  /** Changes a setting of the open document and shows the effect in the PDF. */
+  const changeDocumentSetting = useCallback((name: SettingName, value: string) => {
+    const edit = editor.current && changeSetting(editor.current.text, name, value);
+    if (!edit) return;
+    editor.current?.apply(edit);
+    scheduler.current?.compileNow();
+  }, []);
+
   /** Saves pasted or dropped images in the project and shows them as figures. */
   const insertImages = useCallback(
     async (images: File[]) => {
@@ -506,6 +523,11 @@ export function useWorkspace() {
           markUnsaved(true);
           scheduler.current?.onEdit();
         },
+        onText: (text) => {
+          clearTimeout(textTimerRef.current);
+          textTimerRef.current = setTimeout(() => setDocumentText(text), TEXT_DELAY_MS);
+        },
+        onSettings: () => setShowsDocumentSettings(true),
         onSave: () => scheduler.current?.compileNow(),
         onShowInPdf: () => void showInPdf(),
         onSwitchMode: () => changeMode(modeRef.current === 'code' ? 'visual' : 'code'),
@@ -659,6 +681,11 @@ export function useWorkspace() {
     pdfTarget,
     changeMode,
     format,
+    documentText,
+    showsDocumentSettings,
+    setShowsDocumentSettings,
+    changeDocumentSetting,
+    showSettingsCode: useCallback(() => editor.current?.showSettingsCode(), []),
     showInPdf,
     showSource,
     compileDelayMs,

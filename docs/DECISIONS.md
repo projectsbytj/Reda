@@ -321,6 +321,18 @@ In the visual view a figure shows its real picture, its caption and controls, as
 - **Printing draws every page at 300 dpi** and opens the system's own print window. The preview already
   draws the pages itself, so this needs no second PDF viewer.
 
+## Document settings (2026-12-23)
+
+- **A panel and not a window**, so that the PDF beside it shows the effect of every choice.
+- **Each choice changes only the code of its own setting**, and compiles at once. It is one step for undo.
+- **A setting that the panel cannot show completely is marked as custom**, for example a title with
+  formatting or four different margins. A title like that can only be changed as code.
+- **A new title also adds `\maketitle`** if the document has none, because it would not be visible.
+- **"No page numbers" writes `\pagenumbering{gobble}`.** With `\pagestyle{empty}`, the page with the title
+  would keep its number.
+- **The citation styles are those of BibTeX.** All five were tested with Tectonic. biblatex has its own
+  ones and stays custom.
+
 ## Version history (2026-12-23)
 
 The user asked for revision control with Git inside Reda, without GitHub. A backup to GitHub can follow.

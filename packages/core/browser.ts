@@ -27,6 +27,8 @@ export * from './latex/visualEdits.ts';
 export type { AddedCitation, Bibliography } from './citation/addedCitation.ts';
 export { findDoi } from './citation/doi.ts';
 export * from './latex/citation.ts';
+export * from './latex/commands.ts';
+export * from './latex/documentSettings.ts';
 export * from './latex/documentTitle.ts';
 export * from './latex/figure.ts';
 export * from './latex/formula.ts';

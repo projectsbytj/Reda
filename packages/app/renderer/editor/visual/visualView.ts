@@ -47,6 +47,7 @@ import {
   type Range,
   type TextEdit,
 } from '@reda/core/browser';
+import { documentHost } from './documentHost.ts';
 import { drawDocument, type Drawing } from './drawing.ts';
 import { chooseImage, createFigureControls } from './figureControls.ts';
 import { figureHost } from './figureWidget.ts';
@@ -77,7 +78,7 @@ const openCode = StateEffect.define<Range | null>();
 const openFormula = StateEffect.define<FormulaSession | null>();
 const pickFigure = StateEffect.define<number | null>();
 /** Marks edits that already follow the rules of the visual view. */
-const isRuled = Annotation.define<boolean>();
+export const isRuled = Annotation.define<boolean>();
 /** Marks edits by the equation editor, with the new range of its formula. */
 const formulaRange = Annotation.define<Range>();
 
@@ -518,15 +519,15 @@ const domEvents = EditorView.domEventHandlers({
 /** Opens an equation, or shows the code of another part. */
 function openNode(view: EditorView, node: LatexNode): void {
   const text = view.state.doc.toString();
-  const { nodes, macros } = view.state.field(visualState);
-  if (node.kind === 'chip' && node.label === 'Title') {
-    // The title itself is written in the settings at the start of the document.
-    const title = /^[^%\n]*?\\title\s*\{/m.exec(text);
-    const settings = nodes.find(({ kind }) => kind === 'frame');
-    if (title && settings && title.index < settings.to) {
-      showCode(view, settings, title.index + title[0].length);
-      return;
-    }
+  const { macros } = view.state.field(visualState);
+  // The title is one of the settings too.
+  const isSettings =
+    (node.kind === 'frame' && node.part === 'start') ||
+    (node.kind === 'chip' && node.label === 'Title');
+  const host = view.state.facet(documentHost);
+  if (isSettings && host) {
+    host.openSettings();
+    return;
   }
   if (node.kind === 'math') {
     const { latex, editable } = describeFormula(text, node);

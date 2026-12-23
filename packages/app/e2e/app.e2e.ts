@@ -143,7 +143,7 @@ describe('changes by another program', () => {
 describe('AI apps', () => {
   it('lets an AI app work on the open folder, with the settings that Reda shows', async () => {
     const app = await start({ 'main.tex': doc('Hello.\n\\emphh{x}') });
-    await app.click('Settings');
+    await app.page.getByRole('button', { name: 'Settings', exact: true }).click();
     // The window opens a moment before the settings are in it.
     await app.see('mcpServers');
     const shown = JSON.parse(await app.page.getByLabel('MCP settings').innerText()) as {

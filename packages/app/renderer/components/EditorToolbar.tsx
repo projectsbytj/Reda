@@ -6,6 +6,7 @@
 import {
   Bold,
   Italic,
+  FileSliders,
   List,
   ListOrdered,
   SquareArrowOutUpRight,
@@ -25,6 +26,9 @@ interface EditorToolbarProps {
   context: TextContext | null;
   onMode: (mode: EditorMode) => void;
   onFormat: (command: FormatCommand) => void;
+  /** True while the panel with the document settings is open. */
+  showsSettings: boolean;
+  onSettings: () => void;
   /** Shows the cursor's place in the PDF; null while there is no PDF. */
   onShowInPdf: (() => void) | null;
 }
@@ -38,6 +42,8 @@ export function EditorToolbar({
   context,
   onMode,
   onFormat,
+  showsSettings,
+  onSettings,
   onShowInPdf,
 }: EditorToolbarProps) {
   const formatButton = (
@@ -66,7 +72,7 @@ export function EditorToolbar({
     <div
       role="toolbar"
       aria-label="Editor"
-      className="flex min-h-9 shrink-0 flex-wrap items-center gap-0.5 border-b px-2 py-1"
+      className="@container flex min-h-9 shrink-0 flex-wrap items-center gap-0.5 border-b px-2 py-1"
     >
       <div role="group" aria-label="View" className="mr-1 flex rounded-md border border-input">
         {(['visual', 'code'] as const).map((choice) => (
@@ -152,12 +158,25 @@ export function EditorToolbar({
       <Button
         variant="ghost"
         size="sm"
-        className="ml-auto h-6"
+        className={`ml-auto h-6 ${showsSettings ? 'bg-accent' : ''}`}
+        title="Title, page, font size and other settings of this document"
+        aria-label="Document settings"
+        aria-pressed={showsSettings}
+        disabled={!canBeVisual}
+        onClick={onSettings}
+      >
+        <FileSliders /> <span className="hidden @2xl:inline">Settings</span>
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-6"
         title="Show the cursor's place in the PDF (Ctrl+Alt+J)"
+        aria-label="Show in PDF"
         disabled={!onShowInPdf}
         onClick={() => onShowInPdf?.()}
       >
-        <SquareArrowOutUpRight /> Show in PDF
+        <SquareArrowOutUpRight /> <span className="hidden @2xl:inline">Show in PDF</span>
       </Button>
     </div>
   );

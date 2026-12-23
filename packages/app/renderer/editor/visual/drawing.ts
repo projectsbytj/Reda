@@ -9,6 +9,7 @@ import type { EditorState, Range as DecorationRange } from '@codemirror/state';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 import {
   describeFormula,
+  documentTitle,
   figureHeightLimit,
   figureImage,
   figureSize,
@@ -243,7 +244,8 @@ export function drawDocument(
         drawMath(node);
         break;
       case 'chip': {
-        const label = node.label === 'Title' ? `Title: ${documentTitle(text)}` : node.label;
+        const label =
+          node.label === 'Title' ? `Title: ${documentTitle(text) ?? 'not set'}` : node.label;
         const className = `v-open v-chip v-chip-${node.tone}`;
         if (node.tone === 'code') {
           replace(node, (block) => new TextWidget(label, className, block));
@@ -287,10 +289,4 @@ function bullet(nodes: readonly LatexNode[], list: ListNode, index: number): str
   if (list.name !== 'enumerate') return ['•', '–', '∗', '·'][(level - 1) % 4]!;
   if (level === 2) return `(${String.fromCharCode(97 + (index % 26))})`;
   return `${index + 1}.`;
-}
-
-/** Finds the text of \title{...}. */
-function documentTitle(text: string): string {
-  const title = /^[^%\n]*?\\title\s*\{((?:[^{}]|\{[^{}]*\})*)\}/m.exec(text)?.[1];
-  return title?.replace(/\\\\|\s+/g, ' ').trim() || 'not set';
 }

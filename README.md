@@ -54,6 +54,18 @@ time, the same button updates that copy. The arrow beside it saves in another pl
 in its folder, or prints (Ctrl+P). If the document has errors and the PDF is older than the text, Reda
 says so before it saves.
 
+## Document settings
+
+Click the button with the sliders above the text, or the "Document settings" box in the visual view.
+A panel opens with the title, author, date, paper, margins, font size, line spacing, columns, page
+numbers and the style of citations. The PDF follows after each choice, and Ctrl+Z in the text takes a
+choice back.
+
+- "Other..." in a list lets you type a value of your own, such as a margin of 2 cm.
+- Reda changes only the code of that one setting. Code that the panel does not know stays as it is
+  and is listed under "Custom".
+- "Edit code" shows the LaTeX code of the settings.
+
 ## Opening files and updates
 
 The installed Reda opens `.tex` files with a double-click. It opens the folder of the file too, or
@@ -114,7 +126,7 @@ Click **Visual** above the editor, or press Ctrl+Alt+V.
 - Click an equation to edit it. Type `/` for a fraction, `^` for a superscript, `_` for a subscript
   and names such as `alpha` or `sqrt`. The keyboard symbol opens a panel with more symbols.
 - Everything else, such as tables and your own commands, is a small box. Click it to edit
-  its LaTeX code, and press Escape to close it. "Document settings" is the part before the text.
+  its LaTeX code, and press Escape to close it.
 
 Double-click in the PDF to go to that word in the editor. "Show in PDF" (Ctrl+Alt+J) goes the other
 way.
