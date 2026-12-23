@@ -30,6 +30,7 @@ const EXPECTED: [string, number, string, string?, string?][] = [
   ['end-without-begin', 5, '`\\end{itemize}` has no matching `\\begin{itemize}`'],
   ['error-inside-macro', 4, 'Did you mean `\\textbf`?', '\\textbf'],
   ['extra-brace', 4, 'one `}` too many'],
+  ['here-needs-package', 5, '`[H]` needs the `float` package'],
   ['included-file', 2, 'Did you mean `\\emph`?', '\\emph', 'chapters/beams.tex'],
   ['missing-begin-document', 3, 'text before `\\begin{document}`'],
   ['missing-dollar', 4, '`_` and `^` only work inside math', '$F_1$'],

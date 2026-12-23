@@ -82,6 +82,40 @@ export interface CommentNode extends Range {
   kind: 'comment';
 }
 
+/** One option of \includegraphics, such as width=0.8\linewidth. Its range has no commas. */
+export interface ImageOption extends Range {
+  key: string;
+  value: string;
+  /** Where the value starts. */
+  valueFrom: number;
+}
+
+/**
+ * A figure with one image, simple enough to show as a picture with its caption.
+ *
+ * Only figures whose picture looks the same in the PDF become one. Every other figure, for
+ * example with a cropped image or with several, stays a chip.
+ */
+export interface FigureNode extends Range {
+  kind: 'figure';
+  /** True for figure*, which is as wide as both columns of the page. */
+  isWide: boolean;
+  isCentered: boolean;
+  /** Where the placement is or would be, directly after \begin{figure}. */
+  placement: Range;
+  image: Range & {
+    /** The options in [...], without the brackets. Null if there are none. */
+    optionList: Range | null;
+    options: ImageOption[];
+    /** Where the options would go if there are none: after \includegraphics. */
+    optionsAt: number;
+    /** The name of the file, without the braces. */
+    path: Range;
+  };
+  /** The text of the caption, which is the only part that stays visible. */
+  caption: Range | null;
+}
+
 /** Everything up to \begin{document}, or from \end{document} to the end of the file. */
 export interface FrameNode extends Range {
   kind: 'frame';
@@ -97,6 +131,7 @@ export type LatexNode =
   | SymbolNode
   | ChipNode
   | CommentNode
+  | FigureNode
   | FrameNode;
 
 const STYLES = new Map<string, TextStyle>([
@@ -219,6 +254,15 @@ const ACCENTS = new Map([
   ['=', '\u0304'],
   ['.', '\u0307'],
 ]);
+
+/**
+ * Options of \includegraphics that only change the size. With any other, such as "trim" or
+ * "angle", the picture in the PDF would look different from the file.
+ */
+const SIZE_OPTIONS = new Set(['width', 'height', 'scale', 'keepaspectratio', 'alt']);
+
+/** Code that LaTeX does not allow in a caption, or that needs more than one line. */
+const NOT_IN_CAPTION = /\n[ \t]*\n|\\(?:begin|end|item|par|includegraphics|caption)\b|\\\[|\$\$/;
 
 const REFERENCE = /^(?:eq|auto|page|name|c|C|v)?ref\*?$/;
 const CITATION = /^[a-zA-Z]*cite[a-zA-Z]*\*?$/;
@@ -463,7 +507,110 @@ class Scanner {
       this.#scan(beginTo, close.from, null, depth);
       return close.to;
     }
+    if (plain === 'figure') {
+      const figure = this.#figure({ from, to: beginTo }, close, name !== plain);
+      if (figure) {
+        this.#nodes.push(figure);
+        if (figure.caption) this.#scan(figure.caption.from, figure.caption.to, null, depth);
+        return figure.to;
+      }
+    }
     return this.#chip(from, close.to, this.#environmentLabel(name, plain, beginTo, close.from));
+  }
+
+  /** Reads a figure. Returns null if it holds anything that a picture could not show. */
+  #figure(begin: Range, end: Range, isWide: boolean): FigureNode | null {
+    const text = this.#text;
+    // The picture takes complete lines, so nothing else may be on them.
+    const lineStart = text.lastIndexOf('\n', begin.from - 1) + 1;
+    if (text.slice(lineStart, begin.from).trim()) return null;
+    if (text.slice(end.to, this.#lineEnd(end.to)).trim()) return null;
+
+    const placement = this.#group(begin.to, end.from, '[') ?? { from: begin.to, to: begin.to };
+    let image: FigureNode['image'] | null = null;
+    let caption: Range | null = null;
+    let isCentered = false;
+    let position = placement.to;
+    while (position < end.from) {
+      if (/\s/.test(text[position]!)) {
+        position++;
+        continue;
+      }
+      const command = /^\\(centering|includegraphics|caption\*?|label)(?![a-zA-Z@*])/.exec(
+        text.slice(position, position + 30),
+      );
+      if (!command) return null;
+      const from = position;
+      const name = command[1]!;
+      const nameEnd = from + command[0].length;
+      if (name === 'centering') {
+        isCentered = true;
+        position = nameEnd;
+        continue;
+      }
+      const optional = name === 'label' ? null : this.#group(nameEnd, end.from, '[');
+      const group = this.#group(optional?.to ?? nameEnd, end.from, '{');
+      if (!group) return null;
+      const inner = { from: group.from + 1, to: group.to - 1 };
+      position = group.to;
+      if (name === 'includegraphics') {
+        const optionList = optional && { from: optional.from + 1, to: optional.to - 1 };
+        const options = optionList ? this.#imageOptions(optionList) : [];
+        // A name with a command in it is only known to LaTeX.
+        if (
+          image ||
+          !options ||
+          !/^[^\\{}%#~\n]*[^\\{}%#~\s][^\\{}%#~\n]*$/.test(text.slice(inner.from, inner.to))
+        )
+          return null;
+        image = { from, to: group.to, optionList, options, optionsAt: nameEnd, path: inner };
+      } else if (name !== 'label') {
+        const code = text.slice(inner.from, inner.to);
+        if (caption || NOT_IN_CAPTION.test(code) || this.#hasComment(inner)) return null;
+        caption = inner;
+      }
+    }
+    if (!image) return null;
+    return {
+      kind: 'figure',
+      from: begin.from,
+      to: end.to,
+      isWide,
+      isCentered,
+      placement,
+      image,
+      caption,
+    };
+  }
+
+  /** Reads options such as "width=5cm, scale=2". Returns null if one changes the picture. */
+  #imageOptions(list: Range): ImageOption[] | null {
+    const code = this.#text.slice(list.from, list.to);
+    if (/[{}%]/.test(code)) return null;
+    const options: ImageOption[] = [];
+    let from = list.from;
+    for (const part of code.split(',')) {
+      const [, key = '', before = '', value = ''] = /^\s*([^=\s]*)(\s*=?\s*)(.*?)\s*$/s.exec(part)!;
+      const start = from + part.length - part.trimStart().length;
+      const valueFrom = start + key.length + before.length;
+      const option = { from, to: from + part.length, key, value, valueFrom };
+      from = option.to + 1;
+      if (!part.trim()) continue; // LaTeX ignores an extra comma
+      if (!SIZE_OPTIONS.has(option.key) || options.some((other) => other.key === option.key))
+        return null;
+      options.push(option);
+    }
+    const has = (key: string) => options.some((option) => option.key === key);
+    // Both sizes together stretch the picture.
+    return has('width') && has('height') && !has('keepaspectratio') ? null : options;
+  }
+
+  #hasComment({ from, to }: Range): boolean {
+    for (let i = from; i < to; i++) {
+      if (this.#text[i] === '\\') i++;
+      else if (this.#text[i] === '%') return true;
+    }
+    return false;
   }
 
   #environmentLabel(name: string, plain: string, from: number, to: number): string {

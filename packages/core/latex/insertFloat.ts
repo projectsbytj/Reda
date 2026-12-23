@@ -104,8 +104,12 @@ function missingBreaksAfter(after: string): number {
   return Math.max(0, wanted - breaks);
 }
 
-/** Loads a package if the settings of the document do not have it yet. */
-function loadPackage(settings: string, name: string): TextChange | null {
+/**
+ * Loads a package if the settings of the document do not have it yet.
+ *
+ * @param settings The text up to \begin{document}.
+ */
+export function loadPackage(settings: string, name: string): TextChange | null {
   const code = withoutComments(settings);
   const loaded = code.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g);
   if ([...loaded].some((match) => match[1]!.split(',').some((item) => item.trim() === name))) {

@@ -4,21 +4,12 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { isInside, listProjectFiles, ProjectFileError, resolveInside } from './projectFiles.ts';
-import { findRootDocument, readOrNull } from './rootDocument.ts';
+import { imageTypeOf, MAX_IMAGE_BYTES } from './imageTypes.ts';
+import { isInside, ProjectFileError } from './projectFiles.ts';
+import { mainDocumentOf } from './rootDocument.ts';
 
 /** Where images go, next to the main document. */
 const IMAGE_FOLDER = 'figures';
-/** Enough for any photo or drawing. More would make the PDF unusable. */
-const MAX_BYTES = 100 * 1024 * 1024;
-
-/** The image types that LaTeX can read, recognised by how their files start. */
-const TYPES: readonly { extension: string; start: readonly number[] }[] = [
-  { extension: '.png', start: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
-  { extension: '.jpg', start: [0xff, 0xd8, 0xff] },
-  { extension: '.pdf', start: [0x25, 0x50, 0x44, 0x46, 0x2d] }, // %PDF-
-];
-
 /** Names that Windows keeps for devices; a file cannot have them, with any ending. */
 const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
 
@@ -54,21 +45,18 @@ export async function saveImage(
   name: string,
   bytes: Uint8Array,
 ): Promise<string> {
-  // The contents decide, because a name can have the wrong ending.
-  const type = TYPES.find(({ start }) => start.every((byte, index) => bytes[index] === byte));
+  const type = imageTypeOf(bytes);
   if (!type) {
     throw new ProjectFileError(
       'LaTeX cannot use this type of image. Save it as PNG, JPG or PDF first.',
     );
   }
-  if (bytes.length > MAX_BYTES) {
+  if (bytes.length > MAX_IMAGE_BYTES) {
     throw new ProjectFileError('This image is larger than 100 MB. Make it smaller first.');
   }
 
   const realRoot = await fs.realpath(root);
-  const document = await resolveInside(realRoot, file);
-  const files = (await listProjectFiles(realRoot)).map((entry) => path.join(realRoot, entry));
-  const main = findRootDocument(document, files, readOrNull) ?? document;
+  const main = await mainDocumentOf(realRoot, file);
   const folder = path.join(path.dirname(main), IMAGE_FOLDER);
   await fs.mkdir(folder, { recursive: true });
   // The folder can be a link to a place outside the project.
@@ -85,7 +73,7 @@ export async function saveImage(
     const candidate =
       base === null ? `figure-${number}` : number === 1 ? base : `${base}-${number}`;
     if (taken.has(candidate)) continue;
-    const fileName = candidate + type.extension;
+    const fileName = `${candidate}.${type}`;
     try {
       // "wx" fails if the file exists, even if it was created a moment ago.
       await fs.writeFile(path.join(folder, fileName), bytes, { flag: 'wx' });

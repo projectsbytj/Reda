@@ -242,6 +242,85 @@ describe('copying', () => {
   });
 });
 
+describe('a figure', () => {
+  const open = '\\begin{figure}\n  \\includegraphics{a.png}\n  \\caption{';
+  const close = '}\n  \\label{x}\n\\end{figure}';
+  /** Writes FIG(caption) in full, so the tests are easy to read. */
+  const full = (short: string) =>
+    short.replace(/FIG\(([^)]*)\)/g, (_match, caption: string) => open + caption + close);
+  const bare = '\\begin{figure}\n\\includegraphics{a.png}\n\\end{figure}';
+  const typeB = (marked: string) =>
+    at(full(marked), ({ text, nodes, range }) => replaceVisible(text, nodes, range, 'B'));
+
+  it.each([
+    ['goes to the next paragraph', 'FIG(a|b)\n\nText', 'FIG(ab)\n\n|Text'],
+    ['starts a paragraph at the end', 'FIG(a|)', 'FIG(a)\n\n|'],
+    ['starts one before a heading', 'FIG(a|)\n\n\\section{A}', 'FIG(a)\n\n|\n\n\\section{A}'],
+    ['uses an empty line again', 'FIG(a|)\n\n\n\n\\section{A}', 'FIG(a)\n\n|\n\n\\section{A}'],
+    [
+      'starts one before the end of the document',
+      '\\begin{document}\nFIG(a|)\n\\end{document}',
+      '\\begin{document}\nFIG(a)\n\n|\n\\end{document}',
+    ],
+  ])('Enter in the caption %s', (_name, before, after) => {
+    expect(pressEnter(full(before))).toBe(full(after));
+  });
+
+  it('Backspace deletes in the caption, but never the figure', () => {
+    expect(pressBackspace(full('FIG(ab|)'))).toBe(full('FIG(a|)'));
+    expect(pressBackspace(full('FIG(|ab)'))).toBe('nothing');
+    expect(pressBackspace(full('FIG(|)'))).toBe('nothing');
+    expect(pressBackspace(full('FIG(a)\n\n|Text'))).toBe(full('FIG(a|)\n\nText'));
+    expect(pressBackspace(`${bare}|`)).toBe('nothing');
+  });
+
+  it('writes next to the picture only into the caption', () => {
+    const text = full('One\n\nFIG(ab)\n\nTwo');
+    const nodes = scanLatex(text);
+    const start = text.indexOf('ab');
+    expect(textPosition(nodes, text.indexOf('\\begin'))).toBe(start);
+    expect(textPosition(nodes, text.indexOf('\n\nTwo'))).toBe(start + 2);
+    expect(textPosition(nodes, text.indexOf('Two'))).toBe(text.indexOf('Two'));
+  });
+
+  it('typing over the caption keeps the picture', () => {
+    // The whole visible line, as a triple click selects it.
+    const text = full('FIG(ab)\n\nTwo');
+    const range = { from: 0, to: text.indexOf('\n\nTwo') + 1 };
+    const edit = replaceVisible(text, scanLatex(text), range, 'B');
+    expect(apply(text, edit)).toBe(full('FIG(B|)\n\nTwo'));
+    expect(copyVisible(text, scanLatex(text), range)).toBe('ab');
+  });
+
+  it('deletes the figure in a selection that goes beyond it', () => {
+    expect(typeB('One|\n\nFIG(ab)\n\nTw|o')).toBe('OneB|o');
+  });
+
+  it('stays on its own lines', () => {
+    expect(typeB('On|e\n\n|FIG(ab)')).toBe(full('OnB|\n\nFIG(ab)'));
+    expect(typeB('FIG(a|b)\n\nTw|o')).toBe(full('FIG(aB|)\n\no'));
+    expect(
+      at(`${bare}|`, ({ text, nodes, range }) => replaceVisible(text, nodes, range, 'B')),
+    ).toBe(`${bare}\n\nB|`);
+  });
+
+  it('keeps the caption one paragraph', () => {
+    const paste = (insert: string) =>
+      at(full('FIG(a|)'), ({ text, nodes, range }) => replaceVisible(text, nodes, range, insert));
+    expect(paste('b\n\nc\nd')).toBe(full('FIG(ab c d|)'));
+    expect(paste('\\\\\n')).toBe(full('FIG(a |)'));
+  });
+
+  it('formats the caption like other text', () => {
+    expect(bold(full('FIG(a |b|)'))).toBe(full('FIG(a \\textbf{b})'));
+    expect(list(full('FIG(a|)'))).toBe('nothing');
+    expect(heading(full('FIG(a|)'), 1)).toBe('nothing');
+    const formula = ({ text, nodes, range }: ReturnType<typeof parse>) =>
+      insertFormula(text, nodes, range, true);
+    expect(at(full('FIG(a |)'), formula)).toBe(`${open}a \\(|{}\\)${close}`);
+  });
+});
+
 describe('any sequence of edits', () => {
   /** Checks that braces and environments still match and that lists start with an item. */
   function problem(text: string): string | null {
@@ -258,6 +337,7 @@ describe('any sequence of edits', () => {
     }
     if (open.length > 0) return `${open.at(-1)} is not closed`;
     for (const node of scanLatex(text)) {
+      if (node.kind === 'chip' && node.label.startsWith('Figure')) return 'a figure is a box';
       if (node.kind !== 'list') continue;
       const start = text.slice(node.begin.to, node.items[0]?.marker.from ?? node.end.from);
       if (start.trim() || node.items.length === 0) return 'a list does not start with an item';
@@ -287,9 +367,22 @@ Second line --- with a dash.
   \\end{enumerate}
 \\end{itemize}
 
+\\begin{figure}[htbp]
+  \\centering
+  \\includegraphics[width=0.8\\linewidth]{figures/beam.png}
+  \\caption{A \\textbf{loaded} beam of $x$ m}
+  \\label{fig:beam}
+\\end{figure}
+
 \\begin{center}
 Middle \\underline{part}
 \\end{center}
+
+Another paragraph.
+
+\\begin{figure}
+  \\includegraphics{b.png}
+\\end{figure}
 
 Last paragraph.
 \\end{document}`;
@@ -307,13 +400,18 @@ Last paragraph.
                     { from: node.from, to: node.inner.from },
                     { from: node.inner.to, to: node.to },
                   ]
-                : node.kind === 'list' || node.kind === 'block'
+                : node.kind === 'figure' && node.caption
                   ? [
-                      node.begin,
-                      node.end,
-                      ...('items' in node ? node.items.map((i) => i.marker) : []),
+                      { from: node.from, to: node.caption.from },
+                      { from: node.caption.to, to: node.to },
                     ]
-                  : [node];
+                  : node.kind === 'list' || node.kind === 'block'
+                    ? [
+                        node.begin,
+                        node.end,
+                        ...('items' in node ? node.items.map((i) => i.marker) : []),
+                      ]
+                    : [node];
             return pieces.some(({ from, to }) => from < position && position < to);
           });
         const place = () => {

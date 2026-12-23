@@ -228,6 +228,15 @@ export const RULES: readonly ExplanationRule[] = [
     fix: { label: 'Replace & with \\&', find: '<<word>>&', replace: '<<word>>\\&' },
   },
 
+  // --- Figures ---
+  {
+    id: 'here-needs-package',
+    message: /^Unknown float option `H'/,
+    title: '`[H]` needs the `float` package',
+    explanation:
+      'It puts a figure or table exactly here. Add `\\usepackage{float}` on its own line in the main document, after `\\documentclass` and before `\\begin{document}`.',
+  },
+
   // --- Missing files ---
   {
     id: 'package-not-downloaded',

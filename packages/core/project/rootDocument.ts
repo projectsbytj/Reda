@@ -8,6 +8,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { listProjectFiles, resolveInside } from './projectFiles.ts';
 
 /** Returns a file's text, or null if it cannot be read. */
 type ReadFile = (file: string) => string | null;
@@ -59,6 +60,19 @@ export function findRootDocument(
   // A .bib or .sty file is not found through \input, but with a single main document in
   // the project there is no doubt.
   return mainDocuments.length === 1 ? mainDocuments[0]! : null;
+}
+
+/**
+ * Returns the full path of the main document that a file belongs to, or of the file itself
+ * if there is none. Throws if the file is not a LaTeX file of the project.
+ *
+ * @param realRoot Project folder, without links in its path.
+ * @param file Relative to the project folder.
+ */
+export async function mainDocumentOf(realRoot: string, file: string): Promise<string> {
+  const document = await resolveInside(realRoot, file);
+  const files = (await listProjectFiles(realRoot)).map((entry) => path.join(realRoot, entry));
+  return findRootDocument(document, files, readOrNull) ?? document;
 }
 
 /**

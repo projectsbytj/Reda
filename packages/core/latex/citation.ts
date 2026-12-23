@@ -4,7 +4,7 @@
 
 import type { Bibliography } from '../citation/addedCitation.ts';
 import type { LatexNode, Range } from './scanLatex.ts';
-import type { TextChange, TextEdit } from './visualEdits.ts';
+import { isFigureCode, type TextChange, type TextEdit } from './visualEdits.ts';
 
 const CITE = /^\\[a-zA-Z]*cite[a-zA-Z]*\*?\s*(?:\[[^\]]*\]\s*)*\{([^{}]*)\}$/;
 
@@ -14,6 +14,7 @@ export function citationPlace(
   nodes: readonly LatexNode[],
   position: number,
 ): 'text' | 'cite' | 'code' {
+  if (nodes.some((node) => node.kind === 'figure' && isFigureCode(node, position))) return 'code';
   const around = nodes.find(
     ({ kind, from, to }) =>
       (kind === 'chip' || kind === 'math' || kind === 'comment' || kind === 'frame') &&

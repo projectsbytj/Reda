@@ -64,6 +64,69 @@ describe('scanLatex', () => {
     ).toEqual(['chip Figure: A \\textbf{beam}']);
   });
 
+  describe('figures', () => {
+    const figure = (body: string, options = '') =>
+      `\\begin{figure}${options}\n${body}\n\\end{figure}`;
+    const image = '\\includegraphics[width=0.8\\linewidth]{figures/beam.png}';
+
+    it('finds the picture, the placement and the caption', () => {
+      const text = `a\n\n${figure(`\\centering\n${image}\n\\caption[b]{A \\textbf{beam}}\n\\label{x}`, '[t]')}\n`;
+      const [node, inside] = scanLatex(text);
+      if (node?.kind !== 'figure') throw new Error('not a figure');
+      const code = ({ from, to }: { from: number; to: number }) => text.slice(from, to);
+      expect(code(node.placement)).toBe('[t]');
+      expect(code(node.image)).toBe(image);
+      expect(code(node.image.path)).toBe('figures/beam.png');
+      expect(node.image.options).toMatchObject([{ key: 'width', value: '0.8\\linewidth' }]);
+      expect(code(node.caption!)).toBe('A \\textbf{beam}');
+      expect(node).toMatchObject({ isCentered: true, isWide: false });
+      // The caption is normal text, with formatting of its own.
+      expect(inside).toMatchObject({ kind: 'style', style: 'bold' });
+    });
+
+    it.each([
+      ['no caption', image],
+      ['a caption above', `\\caption{A}${image}`],
+      ['no options', '\\includegraphics{beam}'],
+      ['options with spaces', '\\includegraphics[ width = 5cm , keepaspectratio, ]{my beam.png}'],
+      ['a label in the caption', `${image}\\caption{A 50\\% \\label{x}}`],
+    ])('shows a figure with %s', (_name, body) => {
+      expect(scanLatex(figure(body))[0]?.kind).toBe('figure');
+      expect(scanLatex(figure(body).replaceAll('figure}', 'figure*}'))[0]).toMatchObject({
+        isWide: true,
+      });
+    });
+
+    it.each([
+      ['no image', '\\caption{A}'],
+      ['two images', image + image],
+      ['two captions', `${image}\\caption{A}\\caption{B}`],
+      ['a comment', `${image} % note`],
+      ['a comment in the caption', `${image}\\caption{A % note\n}`],
+      ['an empty line in the caption', `${image}\\caption{A\n\nB}`],
+      ['an equation of its own in the caption', `${image}\\caption{A \\[x\\]}`],
+      ['other code', `${image}\\vspace{1cm}`],
+      ['text', `${image} Text`],
+      ['subfigures', `\\begin{subfigure}{5cm}${image}\\end{subfigure}`],
+      ['a drawing', '\\begin{tikzpicture}\\end{tikzpicture}'],
+      ['a cropped image', '\\includegraphics[trim=1 2 3 4,clip]{a.png}'],
+      ['a cropped image, with a star', '\\includegraphics*[1,1][2,2]{a.png}'],
+      ['a turned image', '\\includegraphics[width=5cm,angle=90]{a.png}'],
+      ['a page of a PDF', '\\includegraphics[page=2]{a.pdf}'],
+      ['a stretched image', '\\includegraphics[width=5cm,height=1cm]{a.png}'],
+      ['a file name with a command', '\\includegraphics{\\folder/a.png}'],
+      ['an unfinished caption', `${image}\\caption{A`],
+    ])('keeps a box for a figure with %s', (_name, body) => {
+      const [node] = scanLatex(figure(body));
+      expect(node).toMatchObject({ kind: 'chip', from: 0, to: figure(body).length });
+    });
+
+    it('keeps a box when there is something else on its lines', () => {
+      expect(scanLatex(`a ${figure(image)}`)[0]?.kind).toBe('chip');
+      expect(scanLatex(`${figure(image)} a`)[0]?.kind).toBe('chip');
+    });
+  });
+
   it('does not look inside comments and code listings', () => {
     expect(scan('a % \\textbf{b}\nc')).toEqual(['comment % \\textbf{b}']);
     expect(scan('\\begin{verbatim}\\end{x} % $\\end{verbatim}')).toEqual(['chip Code']);

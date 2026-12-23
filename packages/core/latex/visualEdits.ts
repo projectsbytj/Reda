@@ -7,6 +7,7 @@
  */
 
 import {
+  type FigureNode,
   type HeadingNode,
   type LatexNode,
   type ListName,
@@ -71,7 +72,8 @@ function endsWithCommand(text: string): boolean {
  *
  * Removing the bold in "\item\textbf{a}", for example, would otherwise give "\itema".
  */
-function tidy(text: string, edit: TextEdit): TextEdit {
+function tidy(text: string, nodes: readonly LatexNode[], original: TextEdit): TextEdit {
+  const edit = keepFiguresApart(text, nodes, original);
   // Changes that touch each other are joined, so each one has unchanged text around it.
   const changes: TextChange[] = [];
   for (const change of edit.changes) {
@@ -97,6 +99,52 @@ function tidy(text: string, edit: TextEdit): TextEdit {
       change.insert += ' ';
     }
     shift += change.insert.length - (change.to - change.from);
+  }
+  // Deleting a line break that has to be there changes nothing, and undo should not see it.
+  const real = changes.filter(({ from, to, insert }) => text.slice(from, to) !== insert);
+  return { changes: real, ...(cursor !== undefined && { cursor }) };
+}
+
+/**
+ * Keeps figures on lines of their own, because text beside one would become part of the
+ * paragraph in the PDF, and the picture could not be shown anymore.
+ */
+function keepFiguresApart(
+  text: string,
+  nodes: readonly LatexNode[],
+  { changes: original, cursor: oldCursor }: TextEdit,
+): TextEdit {
+  const changes = original.map((change) => ({ ...change }));
+  let cursor = oldCursor;
+  /** The new text between two positions, which must not be inside a change. */
+  const newText = (from: number, to: number) => {
+    let result = '';
+    let at = from;
+    for (const change of changes) {
+      if (change.from < from || change.to > to) continue;
+      result += text.slice(at, change.from) + change.insert;
+      at = change.to;
+    }
+    return result + text.slice(at, to);
+  };
+  for (const figure of nodes) {
+    if (figure.kind !== 'figure') continue;
+    if (changes.some((change) => contains(change, figure) && change.from < change.to)) continue;
+    const before = changes.findLast(({ to }) => to <= figure.from);
+    // A change that is not directly beside the figure cannot bring text next to it.
+    if (before && isBlank(text.slice(before.to, figure.from))) {
+      const line = newText(0, figure.from).split('\n').at(-1)!;
+      if (!isBlank(line)) before.insert += '\n\n';
+    }
+    const after = changes.find((change) => change.from >= figure.to && change !== before);
+    if (after && isBlank(text.slice(figure.to, after.from))) {
+      const line = newText(figure.to, text.length).split('\n')[0]!;
+      if (!isBlank(line)) {
+        const start = positionAfter(changes.slice(0, changes.indexOf(after)), after.from);
+        if (cursor !== undefined && cursor >= start) cursor += 2;
+        after.insert = `\n\n${after.insert}`;
+      }
+    }
   }
   return { changes, ...(cursor !== undefined && { cursor }) };
 }
@@ -124,12 +172,42 @@ function wrapping(node: LatexNode): { open: Range; close: Range } | null {
     };
   }
   if (node.kind === 'list' || node.kind === 'block') return { open: node.begin, close: node.end };
+  if (node.kind === 'figure' && node.caption) {
+    return {
+      open: { from: node.from, to: node.caption.from },
+      close: { from: node.caption.to, to: node.to },
+    };
+  }
   return null;
 }
 
 /** True for parts that are drawn as one thing, which can only be deleted completely. */
 function isAtom(node: LatexNode): boolean {
-  return node.kind === 'symbol' || node.kind === 'chip' || node.kind === 'math';
+  return (
+    node.kind === 'symbol' ||
+    node.kind === 'chip' ||
+    node.kind === 'math' ||
+    (node.kind === 'figure' && !node.caption)
+  );
+}
+
+/** Finds the figure whose caption contains a position, or is directly next to it. */
+export function captionAt(
+  nodes: readonly LatexNode[],
+  position: number,
+): { figure: FigureNode; caption: Range } | null {
+  for (const node of nodes) {
+    if (node.kind !== 'figure' || !node.caption) continue;
+    if (node.from <= position && position <= node.to)
+      return { figure: node, caption: node.caption };
+  }
+  return null;
+}
+
+/** True inside the code of a figure, but not in its caption or at its edges. */
+export function isFigureCode({ from, to, caption }: FigureNode, position: number): boolean {
+  const isInCaption = caption && caption.from <= position && position <= caption.to;
+  return from < position && position < to && !isInCaption;
 }
 
 /** True where the code itself is visible, so that typing must not be changed. */
@@ -137,15 +215,18 @@ export function isCode(nodes: readonly LatexNode[], position: number): boolean {
   return nodes.some(
     (node) =>
       (node.kind === 'comment' && node.from < position && position <= node.to) ||
-      ((isAtom(node) || node.kind === 'frame') && node.from < position && position < node.to),
+      ((isAtom(node) || node.kind === 'frame') && node.from < position && position < node.to) ||
+      (node.kind === 'figure' && isFigureCode(node, position)),
   );
 }
 
 /**
  * Moves a position to where text may be written: never before a bullet, because that text
- * would belong to the item above it, or to none.
+ * would belong to the item above it, or to none. In a figure, only the caption is text.
  */
 export function textPosition(nodes: readonly LatexNode[], position: number): number {
+  const caption = captionAt(nodes, position)?.caption;
+  if (caption) return Math.min(Math.max(position, caption.from), caption.to);
   for (const node of nodes) {
     if (node.kind !== 'list') continue;
     if (node.begin.from < position && position < node.begin.to) {
@@ -242,10 +323,18 @@ function backspaceEdit(
     });
     if (!before || before.kind === 'comment') break;
     if (before.kind === 'frame') return null;
-    if (isAtom(before)) {
+    if (isAtom(before) && before.kind !== 'figure') {
       return { changes: [remove(before.from, before.to)], cursor: before.from };
     }
     if (before.kind === 'list' || before.kind === 'block') return moveBack(text, nodes, at);
+    if (before.kind === 'figure') {
+      const { caption, to } = before;
+      // Before the caption there is only the picture, which the editor selects first.
+      if (!caption || at !== to) return null;
+      at = caption.to;
+      if (caption.from === caption.to) return null;
+      continue;
+    }
     const { inner } = before as StyleNode | HeadingNode;
     if (inner.from === inner.to) {
       return { changes: [remove(before.from, before.to)], cursor: before.from };
@@ -309,7 +398,7 @@ function moveBack(
     });
     if (!before) return { changes: [], cursor: at };
     const { open, close } = wrapping(before)!;
-    if (before.kind === 'heading' || before.kind === 'style') {
+    if (before.kind === 'heading' || before.kind === 'style' || before.kind === 'figure') {
       return { changes: [], cursor: close.from };
     }
     const next = at === close.to ? close.from : open.from;
@@ -376,6 +465,10 @@ function enterEdit(text: string, nodes: readonly LatexNode[], position: number):
     return { changes, cursor: heading.to - rest.length + 2 };
   }
 
+  // LaTeX does not allow a new paragraph in a caption.
+  const caption = captionAt(nodes, position);
+  if (caption) return leaveFigure(text, nodes, caption.figure);
+
   const lists = nodes.filter(
     (node): node is ListNode =>
       node.kind === 'list' && node.begin.to <= position && position <= node.end.from,
@@ -392,6 +485,25 @@ function enterEdit(text: string, nodes: readonly LatexNode[], position: number):
   }
   const line = lineAt(text, position);
   return split(text, nodes, position, isBlank(text.slice(line.from, line.to)) ? '\n' : '\n\n');
+}
+
+/** Goes to the paragraph after a figure, and starts one if there is none. */
+function leaveFigure(text: string, nodes: readonly LatexNode[], { to }: FigureNode): TextEdit {
+  const space = /^\s*/.exec(text.slice(to))![0];
+  const next = to + space.length;
+  const breaks = space.split('\n').length - 1;
+  const isText = !nodes.some(
+    (node) =>
+      node.from === next &&
+      (['frame', 'heading', 'list', 'block', 'figure', 'comment'].includes(node.kind) ||
+        (node.kind === 'math' && node.display) ||
+        (node.kind === 'chip' && node.tone === 'code')),
+  );
+  if (breaks >= 2 && next < text.length && isText) return { changes: [], cursor: next };
+  // An empty line that is there already is used again.
+  if (breaks >= 3)
+    return { changes: [], cursor: to + space.indexOf('\n', space.indexOf('\n') + 1) + 1 };
+  return { changes: [insertAt(to, '\n\n')], cursor: to + 2 };
 }
 
 /** Enter in an empty last item ends the list, as in Word. */
@@ -541,6 +653,7 @@ function toggleStyleEdit(
     if (node.kind === 'comment' || node.kind === 'frame') blocked.push(node);
     if (node.kind === 'math' && node.display) blocked.push(node);
     if (node.kind === 'chip' && text.slice(node.from, node.to).includes('\n')) blocked.push(node);
+    if (node.kind === 'figure' && !node.caption) blocked.push(node);
   }
   for (const match of text.slice(range.from, range.to).matchAll(/\n/g)) {
     blocked.push({ from: range.from + match.index, to: range.from + match.index + 1 });
@@ -655,7 +768,7 @@ function toggleListEdit(
   const isPlain = !nodes.some(
     (node) =>
       overlaps(node, range) &&
-      (['frame', 'heading', 'list', 'comment'].includes(node.kind) ||
+      (['frame', 'heading', 'list', 'comment', 'figure'].includes(node.kind) ||
         (node.kind === 'block' && !contains({ from: node.begin.to, to: node.end.from }, range))),
   );
   if (!isPlain || isCode(nodes, selection.from)) return null;
@@ -675,8 +788,8 @@ function toggleListEdit(
 /**
  * Inserts an empty formula. The cursor ends up inside it.
  *
- * @param display True for a centered equation on its own line. A heading cannot have one, so
- *   it gets a formula in the text instead.
+ * @param display True for a centered equation on its own line. A heading or a caption cannot
+ *   have one, so it gets a formula in the text instead.
  */
 export function insertFormula(
   text: string,
@@ -684,16 +797,17 @@ export function insertFormula(
   selection: Range,
   display: boolean,
 ): TextEdit | null {
-  const inHeading = contextAt(nodes, selection.from).heading !== null;
+  const isInside =
+    contextAt(nodes, selection.from).heading !== null || captionAt(nodes, selection.from) !== null;
   if (isCode(nodes, selection.from)) return null;
-  if (!display || inHeading) {
+  if (!display || isInside) {
     // After a full stop or comma, the formula would stick to the text.
     const space = /[.,;:!?]/.test(text.charAt(selection.to - 1)) ? ' ' : '';
     const changes = [insertAt(selection.to, `${space}\\({}\\)`)];
-    return { changes, cursor: selection.to + space.length + 2 };
+    return tidy(text, nodes, { changes, cursor: selection.to + space.length + 2 });
   }
   const at = stylesAround(nodes, selection.to)[0]?.to ?? selection.to;
-  return displayFormula(text, { from: at, to: at }, '{}');
+  return tidy(text, nodes, displayFormula(text, { from: at, to: at }, '{}'));
 }
 
 /** Puts an equation on its own line in place of a range. The cursor ends up inside it. */
@@ -711,7 +825,7 @@ function displayFormula(text: string, range: Range, formula: string): TextEdit {
  * Moves a formula from the text to its own line, or back. The cursor ends up inside it.
  *
  * @returns Null when that is not possible: LaTeX has no equations on their own line in a
- *   heading or in bold text, and an equation with a label or several lines needs its own line.
+ *   heading, a caption or bold text, and an equation with a label or several lines needs its own line.
  */
 export function moveFormula(
   text: string,
@@ -720,15 +834,34 @@ export function moveFormula(
 ): TextEdit | null {
   const formula = text.slice(node.body.from, node.body.to).trim();
   if (!node.display) {
-    const isInside = contextAt(nodes, node.from).heading !== null;
+    const isInside =
+      contextAt(nodes, node.from).heading !== null || captionAt(nodes, node.from) !== null;
     if (isInside || stylesAround(nodes, node.from).length > 0) return null;
-    return displayFormula(text, node, formula);
+    return tidy(text, nodes, displayFormula(text, node, formula));
   }
   const isSimple = [null, 'equation', 'equation*', 'displaymath'].includes(node.environment);
   if (!isSimple || /\\(?:label|tag|nonumber|notag|begin)\b|(?<!\\)%|\\\\/.test(formula))
     return null;
   const insert = `\\(${formula.replace(/\s*\n\s*/g, ' ')}\\)`;
-  return { changes: [{ from: node.from, to: node.to, insert }], cursor: node.from + 2 };
+  const changes = [{ from: node.from, to: node.to, insert }];
+  return tidy(text, nodes, { changes, cursor: node.from + 2 });
+}
+
+/**
+ * Limits a selection within a figure to its caption.
+ *
+ * The caption looks like a line of text. Selecting that line also selects the hidden code
+ * around it, but typing something else must not delete the picture.
+ */
+function clipToCaption(text: string, nodes: readonly LatexNode[], range: Range): Range {
+  const found = captionAt(nodes, range.from);
+  if (!found) return range;
+  const { figure, caption } = found;
+  const isInside =
+    range.to <= figure.to || (range.to === figure.to + 1 && text[figure.to] === '\n');
+  if (!isInside) return range;
+  const clip = (position: number) => Math.min(Math.max(position, caption.from), caption.to);
+  return { from: clip(range.from), to: clip(range.to) };
 }
 
 /**
@@ -739,9 +872,16 @@ export function moveFormula(
 export function replaceVisible(
   text: string,
   nodes: readonly LatexNode[],
-  range: Range,
-  insert = '',
+  selection: Range,
+  insertion = '',
 ): TextEdit {
+  const range = clipToCaption(text, nodes, selection);
+  // A caption is one paragraph on one line.
+  const caption = captionAt(nodes, range.from)?.caption;
+  const insert =
+    caption && caption.from <= range.from && range.from <= caption.to
+      ? insertion.replace(/(?:\\\\)?\s*\n\s*/g, ' ')
+      : insertion;
   const changes: TextChange[] = visibleRanges(text, nodes, range).map((part) => ({
     ...part,
     insert: '',
@@ -749,7 +889,7 @@ export function replaceVisible(
   if (changes[0]) changes[0].insert = insert;
   else if (insert) changes.push(insertAt(range.from, insert));
   const cursor = (changes[0]?.from ?? range.from) + insert.length;
-  return tidy(text, { changes, cursor });
+  return tidy(text, nodes, { changes, cursor });
 }
 
 /** Calculates what Backspace does. Returns null when there is nothing to delete. */
@@ -759,12 +899,12 @@ export function backspace(
   position: number,
 ): TextEdit | null {
   const edit = backspaceEdit(text, nodes, position);
-  return edit && tidy(text, edit);
+  return edit && tidy(text, nodes, edit);
 }
 
 /** Calculates what Enter does: a new paragraph, or a new item in a list. */
 export function enter(text: string, nodes: readonly LatexNode[], position: number): TextEdit {
-  return tidy(text, enterEdit(text, nodes, position));
+  return tidy(text, nodes, enterEdit(text, nodes, position));
 }
 
 /** Switches bold, italic and so on for the selection. */
@@ -775,7 +915,7 @@ export function toggleStyle(
   style: TextStyle,
 ): TextEdit | null {
   const edit = toggleStyleEdit(text, nodes, selection, style);
-  return edit && tidy(text, edit);
+  return edit && tidy(text, nodes, edit);
 }
 
 /** Turns the line at the cursor into a heading, or into normal text (null). */
@@ -786,7 +926,7 @@ export function setHeading(
   level: number | null,
 ): TextEdit | null {
   const edit = setHeadingEdit(text, nodes, position, level);
-  return edit && tidy(text, edit);
+  return edit && tidy(text, nodes, edit);
 }
 
 /** Turns paragraphs into a list, a list into paragraphs, or changes the kind of list. */
@@ -797,7 +937,7 @@ export function toggleList(
   name: ListName,
 ): TextEdit | null {
   const edit = toggleListEdit(text, nodes, selection, name);
-  return edit && tidy(text, edit);
+  return edit && tidy(text, nodes, edit);
 }
 
 /**
@@ -806,7 +946,8 @@ export function toggleList(
  * A selection that starts in the middle of bold text, for example, does not contain the
  * "\textbf{". Pasting only its "}" somewhere else would break that document.
  */
-export function copyVisible(text: string, nodes: readonly LatexNode[], range: Range): string {
+export function copyVisible(text: string, nodes: readonly LatexNode[], selection: Range): string {
+  const range = clipToCaption(text, nodes, selection);
   let start = '';
   let end = '';
   for (const node of nodes) {
