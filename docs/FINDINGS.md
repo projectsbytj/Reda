@@ -170,7 +170,15 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 
 - **Passed:** installing without questions, the entry in the Start menu, opening a `.tex` file with a
   double-click, compiling, and a second file that opens in the same window.
-- **Not tested yet:** a real update from GitHub, everything on Ubuntu, and the release workflow.
+- **Not tested yet:** a real update from GitHub, the `.deb` on a real Ubuntu computer, and the release
+  workflow.
+
+### First checks on GitHub (2026-12-22)
+
+- **Ubuntu 24.04: everything passed**, including all app tests with the real Tectonic. This was the first
+  time that Reda ran on Linux.
+- **Windows: one app test failed**, because the temporary folder there has a short name (`RUNNER~1`). The
+  test had put that name into the settings. Reda itself always stores the long one.
 
 ## Figure cards (2026-12-23, Windows 11)
 

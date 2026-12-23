@@ -55,7 +55,9 @@ export class AppDriver {
     files: Record<string, string | Uint8Array>,
     settingsFor: (project: string) => object,
   ): Promise<AppDriver> {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'reda app test '));
+    // The real path, as Reda stores it. Windows can give the temporary folder with a short
+    // name such as RUNNER~1.
+    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'reda app test ')));
     const settings = path.join(folder, 'settings');
     const project = path.join(folder, 'project');
     fs.mkdirSync(settings);
