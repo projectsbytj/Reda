@@ -128,3 +128,12 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 - **Images:** the app tests paste and drop with artificial events, so that they leave the clipboard of
   the person at the computer alone. **Not tested yet:** a real screenshot, a file copied in the file
   manager, and Ubuntu.
+- **A table row that starts with `[` or `*` breaks the row above it**, because LaTeX reads it as an
+  option of `\\`. Units such as `[mm]` are common there, so Reda puts the character in braces.
+- **Not tested yet:** cells copied from the real Excel, Google Sheets and LibreOffice. The tests use the
+  format that these programs are known to write.
+
+### Known limits
+
+- A table with more rows than fit on a page is cut off in the PDF, because `table` cannot be split.
+- Long texts in cells are not wrapped, so a wide table can stick out into the margin.

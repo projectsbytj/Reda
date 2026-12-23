@@ -340,6 +340,7 @@ export function useWorkspace() {
         onSave: () => scheduler.current?.compileNow(),
         onShowInPdf: () => void showInPdf(),
         onSwitchMode: () => changeMode(modeRef.current === 'code' ? 'visual' : 'code'),
+        isDocument: () => canBeVisual(openFileRef.current),
         onImages: (images) => void insertImages(images),
         onContext: setContext,
       });

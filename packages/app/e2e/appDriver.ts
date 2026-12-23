@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { _electron, type ElectronApplication, type Page } from 'playwright-core';
+import { _electron, type ElectronApplication, type JSHandle, type Page } from 'playwright-core';
 
 const appFolder = path.join(import.meta.dirname, '..');
 // Outside Electron, this package only contains the path of its program.
@@ -119,7 +119,22 @@ export class AppDriver {
    * @param text Text that is on the clipboard together with the image.
    */
   async pasteImage(name: string, base64: string, text = ''): Promise<void> {
-    const data = await this.#imageData(name, base64, text);
+    await this.#paste(await this.#imageData(name, base64, text));
+  }
+
+  /** Pastes cells like a spreadsheet offers them: as text with tabs, as HTML and as a picture. */
+  async pasteCells(text: string, base64: string): Promise<void> {
+    const data = await this.#imageData('image.png', base64, text);
+    await data.evaluate((clipboardData) =>
+      clipboardData.setData(
+        'text/html',
+        '<html><body><table><tr><td>x</td></tr></table></body></html>',
+      ),
+    );
+    await this.#paste(data);
+  }
+
+  async #paste(data: JSHandle<DataTransfer>): Promise<void> {
     // Playwright's own dispatchEvent creates a paste event without contents.
     await data.evaluate((clipboardData) => {
       const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });

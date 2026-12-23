@@ -17,6 +17,8 @@ import {
   findWord,
   insertFigure,
   insertFormula,
+  insertTable,
+  parseCells,
   scanLatex,
   setHeading,
   toggleList,
@@ -25,6 +27,7 @@ import {
   type ListName,
   type QuickFix,
   type TextContext,
+  type TextEdit,
   type TextStyle,
   type WordInPdf,
 } from '@reda/core/browser';
@@ -56,6 +59,8 @@ export interface EditorEvents {
   onShowInPdf: () => void;
   /** The user pressed the keys for the other view. */
   onSwitchMode: () => void;
+  /** True when the open file is a document, so that it can have tables. */
+  isDocument: () => boolean;
   /** The user pasted or dropped images. */
   onImages: (images: File[]) => void;
   /** The formatting at the cursor changed; null in the code view. */
@@ -133,6 +138,15 @@ function imagesIn(data: DataTransfer | null): File[] {
   );
 }
 
+/**
+ * The cells in pasted data, or null if it is not a table. Programs offer a table as HTML too;
+ * without that, tabs are normal text. "Paste as plain text" (Ctrl+Shift+V) never has HTML.
+ */
+function cellsIn(data: DataTransfer | null): string[][] | null {
+  if (!data || !/<table\b/i.test(data.getData('text/html'))) return null;
+  return parseCells(data.getData('text/plain'));
+}
+
 /** Removes the `backticks` from a title, for places that cannot show code. */
 const plain = (text: string) => text.replaceAll('`', '');
 
@@ -175,6 +189,11 @@ export class LatexEditor {
       ]),
       EditorView.domEventHandlers({
         paste: (event) => {
+          const cells = cellsIn(event.clipboardData);
+          if (cells && events.isDocument() && this.#insertTable(cells)) {
+            event.preventDefault();
+            return true;
+          }
           const images = imagesIn(event.clipboardData);
           // Word and Excel add a picture of the copied text. The text itself is wanted then.
           if (images.length === 0 || event.clipboardData?.getData('text/plain')) return false;
@@ -259,10 +278,28 @@ export class LatexEditor {
     const view = this.#view;
     const { text } = this;
     const edit = insertFigure(text, scanLatex(text), view.state.selection.main, image);
+    return this.#insertBlock(edit);
+  }
+
+  /** Inserts copied cells as a table near the cursor. Returns false if that is not possible. */
+  #insertTable(cells: string[][]): boolean {
+    const { text } = this;
+    const nodes = scanLatex(text);
+    const { main } = this.#view.state.selection;
+    // Inside code, such as another table or a listing, the user wants the text itself.
+    const isInCode = nodes.some(
+      ({ kind, from, to }) => kind === 'chip' && from < main.head && main.head < to,
+    );
+    return !isInCode && this.#insertBlock(insertTable(text, nodes, main, cells));
+  }
+
+  /** Applies an edit that inserts a figure or table. Returns false if there is none. */
+  #insertBlock(edit: TextEdit | null): boolean {
     if (!edit) return false;
+    const view = this.#view;
     view.dispatch(toTransaction(edit, 'input.paste'));
     view.focus();
-    // The visual view shows a figure as a box. Open it, so the caption can be typed.
+    // The visual view shows it as a box. Open it, so the caption can be typed.
     if (this.#mode === 'visual') revealCodeAt(view, view.state.selection.main.head);
     return true;
   }

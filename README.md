@@ -24,6 +24,13 @@ Paste a screenshot, or drag a PNG, JPG or PDF file into the text. Reda saves a c
 `figures` next to your document, inserts a figure and puts the cursor in its caption. The figure goes
 after the paragraph with the cursor. LaTeX decides where it appears in the PDF.
 
+## Tables
+
+Copy cells in Excel, Google Sheets or LibreOffice and paste them into the text. Reda inserts a table
+after the paragraph with the cursor and puts the cursor in its caption. The first row becomes the
+heading, unless it only has numbers, and columns of numbers are aligned to the right. Paste with
+Ctrl+Shift+V to get the cells as plain text instead.
+
 ## The visual view
 
 Click **Visual** above the editor, or press Ctrl+Alt+V.

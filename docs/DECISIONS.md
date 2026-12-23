@@ -192,3 +192,11 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
   that was copied.
 - **PNG, JPG and PDF only**, recognised by their contents. Tectonic cannot read the other types.
 - **Dropping an image file works the same way.** It uses the same code, and the backlog asks for it.
+- **Copied cells are read from the plain text on the clipboard**, one line per row with tabs between
+  the cells. Every spreadsheet writes it the same way, unlike the HTML version. The HTML only tells
+  Reda that a table was copied, so other text with tabs is pasted as before.
+- **Tables use `booktabs`**, as planned: horizontal lines only. The caption goes above the table.
+- **The first row is the heading, unless it only has numbers.** A wrong guess is one line to delete.
+- **Inside other code, such as a table or a listing, cells are pasted as text**, because a table cannot
+  be inserted there.
+- **Colours, bold text and merged cells are not copied.** The plain text does not contain them.
