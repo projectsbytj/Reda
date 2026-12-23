@@ -222,6 +222,16 @@ export class AppDriver {
     );
   }
 
+  /** Changes the size of the window. */
+  async resize(width: number, height: number): Promise<void> {
+    await this.app.evaluate(
+      ({ BrowserWindow }, size) =>
+        BrowserWindow.getAllWindows()[0]!.setSize(size.width, size.height),
+      { width, height },
+    );
+    await this.page.waitForFunction((outer) => window.outerWidth === outer, width);
+  }
+
   /** Switches to the visual or the code view. */
   async view(name: 'Visual' | 'Code'): Promise<void> {
     await this.page.getByRole('button', { name, exact: true }).click();

@@ -5,7 +5,8 @@ The name is Swedish for "order, clarity".
 
 **Status:** early development (v0.1). You can open a folder, write in a visual view or in LaTeX with
 a PDF preview beside it, get errors explained in plain English, and let an AI assistant work on your
-documents.
+documents. It has been tried by hand on Windows 11 only. On Ubuntu 24.04, only the automatic tests have
+run so far.
 
 ## What it does
 

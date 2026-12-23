@@ -44,3 +44,5 @@ jobs:
       # xvfb is a screen that only exists in memory, because the server has none.
       - if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum npm run test:app
+      # Shows early when an installer cannot be built, and not only after a version was tagged.
+      - run: npm run package

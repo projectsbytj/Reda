@@ -309,6 +309,35 @@ describe('the picture', () => {
     await controls().getByText('As large as the page allows').waitFor({ state: 'hidden' });
   });
 
+  it('stays in place when it is clicked while the text still scrolls', async () => {
+    const app = await start({
+      'main.tex': doc(`Hello.\n${figure('Tall')}`),
+      'figures/beam.png': png(100, 200, 0),
+    });
+    const { page } = app;
+    await app.resize(1024, 640);
+    await seesShade(0);
+    // The end of the document, so that the top of the picture is out of view.
+    await page.locator('.cm-content').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('Control+End');
+    const picture = page.locator('.v-picture');
+    const top = async () => (await picture.boundingBox())!.y;
+    const area = (await page.locator('.cm-scroller').boundingBox())!;
+    await expect.poll(top).toBeLessThan(area.y - 50);
+    // Both in the same moment, as with a touchpad, before the editor has seen the scrolling.
+    const before = await page.evaluate(() => {
+      document.querySelector('.cm-scroller')!.scrollTop -= 30;
+      const element = document.querySelector('.v-picture')!;
+      element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      return element.getBoundingClientRect().top;
+    });
+    await controls().waitFor();
+    // The editor measures again a moment later, and must not scroll then.
+    await page.waitForTimeout(300);
+    expect(Math.abs((await top()) - before)).toBeLessThan(2);
+    await controls().getByRole('button', { name: 'Small' }).click();
+  });
+
   it('is brought back into the page by choosing a width', async () => {
     const app = await start({
       'main.tex': doc(figure('Tall')),

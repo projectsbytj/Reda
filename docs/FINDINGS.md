@@ -199,3 +199,10 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   300 by 576 dots at 80 % of the text width gives the same warning in a normal article.
 - **With `height=0.8\textheight, keepaspectratio` it is gone**, also at 100 % of the width, in an A4
   report with 12 pt text, and with margins of 1 inch.
+
+### A picture that jumped away (2026-12-23)
+
+- **Found by the checks on GitHub**, where the screen is small. A figure that changes, for example when it
+  is selected, counted as one line of text until CodeMirror had measured it again. If the text scrolled in
+  the same moment, CodeMirror moved the picture out of view. The figure now reports its real height.
+- **All 49 app tests also pass in a window of 1024 by 720 dots.**

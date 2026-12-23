@@ -81,6 +81,8 @@ export class FigureWidget extends WidgetType {
   readonly #key: string;
   /** Stops listening for news about the image, for every element that shows one. */
   static readonly #stops = new WeakMap<HTMLElement, () => void>();
+  /** The elements on the page by the path of their image; see estimatedHeight. */
+  static readonly #elements = new Map<string, HTMLElement>();
 
   constructor(look: FigureLook) {
     super();
@@ -90,6 +92,18 @@ export class FigureWidget extends WidgetType {
 
   override eq(other: FigureWidget): boolean {
     return other.#key === this.#key;
+  }
+
+  /**
+   * The height that the figure has now.
+   *
+   * CodeMirror asks for it when the figure changes, for example because it was selected.
+   * Otherwise it assumes one line of text until it has measured again. If the text scrolled in
+   * the same moment, it then also scrolls to make up for the difference, and the picture jumps
+   * away under the mouse.
+   */
+  override get estimatedHeight(): number {
+    return FigureWidget.#elements.get(this.#look.path)?.offsetHeight || -1;
   }
 
   override toDOM(view: EditorView): HTMLElement {
@@ -112,6 +126,9 @@ export class FigureWidget extends WidgetType {
   override destroy(element: HTMLElement): void {
     FigureWidget.#stops.get(element)?.();
     FigureWidget.#stops.delete(element);
+    for (const [path, shown] of FigureWidget.#elements) {
+      if (shown === element) FigureWidget.#elements.delete(path);
+    }
   }
 
   /** Lets the editor handle clicks. */
@@ -121,6 +138,7 @@ export class FigureWidget extends WidgetType {
 
   /** Shows the picture now, and again whenever there is news about it. */
   #connect(element: HTMLElement, view: EditorView): void {
+    FigureWidget.#elements.set(this.#look.path, element);
     const pictures = view.state.facet(figureHost)?.pictures;
     if (!pictures) return;
     const show = () => {

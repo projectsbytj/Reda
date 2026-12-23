@@ -14,7 +14,8 @@ a draft that only you can see. Nothing reaches users until you publish it.
    `@reda/core` entries of `packages/app` and `packages/mcp`, and in `packages/mcp/manifest.json`. Use
    `0.1.1` for fixes and `0.2.0` for new features. Then run `npm install`, which updates
    `package-lock.json`.
-2. Run `npm run check` and `npm run test:app`.
+2. Write what is new in `docs/RELEASE_NOTES.md`, with the right file names. It becomes the text of the
+   release. Then run `npm run check` and `npm run test:app`.
 3. Commit and push. Wait until the "Check" run on the Actions page of the repository is green.
 4. Tag the version and push the tag:
 
@@ -27,7 +28,7 @@ a draft that only you can see. Nothing reaches users until you publish it.
    page. It has the Windows installer, the `.deb`, and files that tell installed copies about the new
    version (`latest.yml`, `latest-linux.yml` and `.blockmap`). Keep all of them.
 6. Download the installers from the draft and try them.
-7. Write in the draft what changed, and click **Publish release**. Installed copies find it at their
+7. Read the text of the draft once more, and click **Publish release**. Installed copies find it at their
    next start.
 
 A published version cannot be taken back from people who already have it. If something is wrong,
