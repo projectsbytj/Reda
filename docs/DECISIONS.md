@@ -320,3 +320,37 @@ In the visual view a figure shows its real picture, its caption and controls, as
   It compiles first if there are newer changes, and warns if the PDF is older than the text.
 - **Printing draws every page at 300 dpi** and opens the system's own print window. The preview already
   draws the pages itself, so this needs no second PDF viewer.
+
+## Version history (2026-12-23)
+
+The user asked for revision control with Git inside Reda, without GitHub. A backup to GitHub can follow.
+
+- **Git, through `isomorphic-git`.** Nothing has to be installed, and other Git programs can read the
+  history. Design rule 1 still holds: the `.tex` files are the document, and deleting the history changes
+  nothing in them.
+- **A separate repository in `.reda/history`.** The project's own `.git` is never touched. A `.gitignore`
+  inside `.reda` keeps the history out of it, without changing a file of the user.
+- **Commits are written without Git's staging area.** The files are the only state, so nothing can get out
+  of step.
+- **Commits are signed "Reda"**, without the name or email address of the user, because the hidden folder
+  can be shared together with the project by accident.
+- **Automatic versions: at the start, ten minutes after the first change, and at the end.** The countdown
+  does not start again with every change, or someone who never pauses would get no version.
+- **Every restore saves the state before and after it.** So no confirmation is needed.
+- **Restoring never deletes files.** A file that is newer than the version stays.
+- **Words are compared by Reda, not by Git**, because a paragraph often is one long line. LaTeX commands
+  count as one word. Replaced words with only spaces between them are shown as one replacement.
+- **The history page covers the panels.** Nothing can be typed there, so a version is always compared with
+  what is on disk, and the last edits are saved before the page opens.
+- **A restored text reaches the editor like the change of another program**, so Ctrl+Z works after it.
+- **One program at a time writes to the history**, with a lock file, because the MCP server is a separate
+  program. Files are written completely or not at all.
+- **A history from someone else is not trusted.** Names in it are checked like all other paths, so that
+  restoring cannot write outside the project.
+- **The MCP server saves a version before the first edit of an assistant**, and again after a pause of ten
+  minutes. If that fails, the edit still happens.
+
+| Package        | Version | License      | Used for                           |
+| -------------- | ------- | ------------ | ---------------------------------- |
+| isomorphic-git | 1.45.16 | MIT          | Saving and reading versions        |
+| diff           | 9.0.0   | BSD-3-Clause | Comparing lists of lines and words |

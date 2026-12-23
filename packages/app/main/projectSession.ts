@@ -13,6 +13,7 @@ import {
   BUILD_FOLDER,
   compileProjectFile,
   documentTitle,
+  History,
   listDocuments,
   listProjectFiles,
   ProjectFileError,
@@ -22,17 +23,25 @@ import {
   resolveInside,
   saveImage,
   TrackedFiles,
+  VersionTimer,
   watchProject,
   type AddedCitation,
   type CompilerAdapter,
   type CompileProgress,
+  type FileChange,
   type ImageResult,
   type PdfArea,
   type SaveResult,
   type SourceLine,
   type SyncTex,
 } from '@reda/core';
-import type { CompileReport, Project, ProjectChange } from '../shared/api.ts';
+import type {
+  CompileReport,
+  PassagePlace,
+  Project,
+  ProjectChange,
+  ShownVersions,
+} from '../shared/api.ts';
 
 /** The PDF that Reda made of a main document. */
 export interface BuiltPdf {
@@ -56,12 +65,17 @@ export class ProjectSession {
   readonly #syncTex = new Map<string, SyncTex | null>();
   /** Main documents whose last compile failed, so that their PDF is older than the text. */
   readonly #outdated = new Set<string>();
+  readonly #history: History;
+  readonly #versionTimer = new VersionTimer(() => this.#recordVersion());
+  /** Why the last automatic version could not be saved. The history page shows it. */
+  #historyProblem: string | null = null;
   #stopWatching: (() => void) | undefined;
   readonly #stop = new AbortController();
 
   private constructor(root: string, compiler: CompilerAdapter) {
     this.#root = root;
     this.#compiler = compiler;
+    this.#history = new History(root);
   }
 
   /** Opens a folder. Throws if it does not exist. */
@@ -96,7 +110,9 @@ export class ProjectSession {
 
   /** Saves a file that was opened before; see TrackedFiles.save. */
   async saveFile(file: string, text: string, overwrite: boolean): Promise<SaveResult> {
-    return this.#tracked.save(this.#openedPath(file), text, overwrite);
+    const result = await this.#tracked.save(this.#openedPath(file), text, overwrite);
+    if (result.saved) this.#versionTimer.onChange();
+    return result;
   }
 
   /** Returns the new text if another program changed an opened file. */
@@ -128,12 +144,41 @@ export class ProjectSession {
   /** Reports changes in the folder until the project is closed. */
   watch(onChange: (change: ProjectChange) => void): void {
     this.#stopWatching = watchProject(this.#root, (changed) => {
-      listProjectFiles(this.#root).then(
-        (files) =>
-          onChange({ files, changed: changed.map((file) => relativeToProject(this.#root, file)) }),
+      // Also counts the edits of other programs, such as an AI assistant.
+      this.#versionTimer.onChange();
+      this.#describeChange(changed.map((file) => relativeToProject(this.#root, file))).then(
+        onChange,
         (error: unknown) => console.error('Listing the project files', error),
       );
     });
+    // The state at the start, with everything that changed while the project was closed.
+    void this.#recordVersion();
+  }
+
+  /** Lists saved versions; see History.list. */
+  async listVersions(before?: string): Promise<ShownVersions> {
+    const list = await this.#history.list(before);
+    return { ...list, problem: this.#historyProblem };
+  }
+
+  /** Saves a version with a name. */
+  async saveVersion(name: string): Promise<void> {
+    await this.#history.saveNamed(name);
+  }
+
+  /** Compares a version with the files as they are now. */
+  async compareVersion(id: string): Promise<FileChange[]> {
+    return this.#history.compare(id);
+  }
+
+  /** Brings back a version or one file of it; see History.restore. */
+  async restoreVersion(id: string, file?: string): Promise<ProjectChange> {
+    return this.#describeChange(await this.#history.restore(id, file));
+  }
+
+  /** Brings back one passage; see History.restorePassage. */
+  async restorePassage(file: string, passage: PassagePlace): Promise<ProjectChange> {
+    return this.#describeChange(await this.#history.restorePassage(file, passage));
   }
 
   /** Compiles the main document that a file belongs to. */
@@ -193,10 +238,30 @@ export class ProjectSession {
     return this.#syncTex.get(rootFile)?.areaOf(path.join(this.#root, file), line) ?? null;
   }
 
-  /** Stops a running compile, because the project or the app is being closed. */
-  close(): void {
+  /**
+   * Stops a running compile, because the project or the app is being closed, and saves a
+   * version if something has changed since the last one.
+   */
+  async close(): Promise<void> {
     this.#stopWatching?.();
     this.#stop.abort();
+    await this.#versionTimer.finish();
+  }
+
+  /** Saves an automatic version. Writing must go on when this fails, so it never throws. */
+  async #recordVersion(): Promise<void> {
+    try {
+      await this.#history.record('automatic', 'Automatic');
+      this.#historyProblem = null;
+    } catch (error) {
+      console.error('Saving a version', error);
+      this.#historyProblem = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  /** Adds the list of files that exist now to a list of changed files. */
+  async #describeChange(changed: string[]): Promise<ProjectChange> {
+    return { files: await listProjectFiles(this.#root), changed };
   }
 
   /** Tells the user's files from those of LaTeX and those that a compile creates. */

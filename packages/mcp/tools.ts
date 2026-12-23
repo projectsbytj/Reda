@@ -11,6 +11,7 @@ import {
   compileProjectFile,
   createFile,
   defaultConnectionFile,
+  History,
   listDocuments,
   ProjectFileError,
   readConnection,
@@ -28,6 +29,8 @@ type Content = CallToolResult['content'];
 
 /** Enough to work with; a long document can have hundreds of layout warnings. */
 const MAX_PROBLEMS = 30;
+/** After a pause of this length, the next edit of an assistant counts as new work. */
+const NEW_WORK_MS = 10 * 60_000;
 /** Lines of the document shown above and below each problem. */
 const CONTEXT_LINES = 2;
 
@@ -57,6 +60,8 @@ export class RedaTools {
   readonly #env: NodeJS.ProcessEnv;
   readonly #createCompiler: (tectonicPath: string) => CompilerAdapter;
   readonly #lastCompiles = new Map<string, LastCompile>();
+  /** The version history of each project, and when an assistant last edited it. */
+  readonly #histories = new Map<string, { history: History; editedAt: number }>();
   #queue: Promise<unknown> = Promise.resolve();
 
   /**
@@ -107,6 +112,7 @@ export class RedaTools {
   /** Replaces an exact piece of text. */
   async editDocument(file: string, oldText: string, newText: string): Promise<Content> {
     const root = await this.#projectFolder();
+    await this.#keepVersion(root);
     const { firstLine, lastLine } = await replaceText(root, file, oldText, newText);
     const place = firstLine === lastLine ? `line ${firstLine}` : `lines ${firstLine}-${lastLine}`;
     return text(`Saved. The new text is at ${place} of ${file}.`);
@@ -114,7 +120,9 @@ export class RedaTools {
 
   /** Creates a new file. */
   async createDocument(file: string, content: string): Promise<Content> {
-    const name = await createFile(await this.#projectFolder(), file, content);
+    const root = await this.#projectFolder();
+    await this.#keepVersion(root);
+    const name = await createFile(root, file, content);
     return text(`Created ${name}.`);
   }
 
@@ -173,6 +181,26 @@ export class RedaTools {
         { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
       ];
     });
+  }
+
+  /**
+   * Saves a version before an assistant starts to change a project, so that the user can go
+   * back to their own text in Reda.
+   */
+  async #keepVersion(root: string): Promise<void> {
+    const now = Date.now();
+    const project = this.#histories.get(root) ?? { history: new History(root), editedAt: 0 };
+    this.#histories.set(root, project);
+    const isNewWork = now - project.editedAt > NEW_WORK_MS;
+    project.editedAt = now;
+    if (!isNewWork) return;
+    try {
+      await project.history.record('before-ai', 'Before an AI edit');
+    } catch (error) {
+      // The user asked for the edit, and a folder can be too large for a history. The output
+      // for errors is the only one that is not part of the connection with the AI app.
+      console.error('Saving a version', error);
+    }
   }
 
   /** Finds the project folder: the one set in the AI app, or the one open in Reda. */

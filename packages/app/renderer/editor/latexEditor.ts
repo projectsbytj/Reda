@@ -4,6 +4,7 @@
  * It only knows about text and marks. Saving and compiling are decided elsewhere.
  */
 
+import { isolateHistory } from '@codemirror/commands';
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
 import { lintGutter, setDiagnostics, type Diagnostic as EditorMark } from '@codemirror/lint';
@@ -477,6 +478,8 @@ export class LatexEditor {
     this.#loading = true;
     this.#view.dispatch({
       changes: { from: start, to: oldEnd, insert: text.slice(start, newEnd) },
+      // Always its own step for Ctrl+Z, also when the user typed a moment ago.
+      annotations: isolateHistory.of('full'),
     });
     this.#loading = false;
   }
@@ -558,6 +561,11 @@ export class LatexEditor {
       }
     }
     return false;
+  }
+
+  /** Lets the user go on typing at the cursor. */
+  focus(): void {
+    this.#view.focus();
   }
 
   /** Removes the editor from the page. */

@@ -16,7 +16,7 @@ import {
   type WebContents,
 } from 'electron';
 import { findDoi, ProjectFileError, relativeToProject, type CompilerAdapter } from '@reda/core';
-import { IpcChannel, type IpcAnswer, type Project } from '../shared/api.ts';
+import { IpcChannel, type IpcAnswer, type PassagePlace, type Project } from '../shared/api.ts';
 import { aiAppConfig, shareFolder, showClaudeBundle } from './aiSetup.ts';
 import {
   addOwnTemplate,
@@ -64,6 +64,11 @@ function text(value: unknown): string {
   return value;
 }
 
+/** Checks that an argument from the interface is text or left out. */
+function optionalText(value: unknown): string | undefined {
+  return value === undefined ? undefined : text(value);
+}
+
 /** Checks that an argument from the interface is a number. */
 function number(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value))
@@ -84,6 +89,12 @@ function windowOf(event: IpcMainInvokeEvent): BrowserWindow {
   return window;
 }
 
+/** Checks that an argument from the interface describes a passage. */
+function passagePlace(value: unknown): PassagePlace {
+  const { from, to, oldText, newText } = Object(value) as Record<string, unknown>;
+  return { from: number(from), to: number(to), oldText: text(oldText), newText: text(newText) };
+}
+
 /**
  * Replaces the open project and remembers it for the next start.
  *
@@ -101,7 +112,8 @@ async function openFolder(
     const wanted = relativeToProject(next.folder, fs.realpathSync.native(file));
     if (project.files.includes(wanted)) project.startFile = wanted;
   }
-  session?.close();
+  // The last version of the old project is saved while the new one opens.
+  void session?.close();
   session = next;
   next.watch((change) => {
     if (!page.isDestroyed()) page.send(IpcChannel.projectChange, change);
@@ -215,6 +227,24 @@ export function registerIpcHandlers(options: IpcOptions): void {
     return currentSession().addCitation(text(file), checked);
   });
 
+  handle(IpcChannel.listVersions, async (_event, before) =>
+    currentSession().listVersions(optionalText(before)),
+  );
+
+  handle(IpcChannel.saveVersion, async (_event, name) => currentSession().saveVersion(text(name)));
+
+  handle(IpcChannel.compareVersion, async (_event, id) =>
+    currentSession().compareVersion(text(id)),
+  );
+
+  handle(IpcChannel.restoreVersion, async (_event, id, file) =>
+    currentSession().restoreVersion(text(id), optionalText(file)),
+  );
+
+  handle(IpcChannel.restorePassage, async (_event, file, passage) =>
+    currentSession().restorePassage(text(file), passagePlace(passage)),
+  );
+
   handle(IpcChannel.compile, async (event, file) =>
     currentSession().compile(text(file), (progress) => {
       if (!event.sender.isDestroyed()) event.sender.send(IpcChannel.compileProgress, progress);
@@ -272,7 +302,7 @@ export function registerIpcHandlers(options: IpcOptions): void {
   handle(IpcChannel.showClaudeBundle, async () => showClaudeBundle());
 }
 
-/** Stops a running compile when the app quits. */
-export function closeProject(): void {
-  session?.close();
+/** Stops a running compile and saves the last version, because the app is about to quit. */
+export async function closeProject(): Promise<void> {
+  await session?.close();
 }

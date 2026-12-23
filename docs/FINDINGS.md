@@ -215,3 +215,19 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   old text while the view changed. The scroll position is now read before the change.
 - **All 54 app tests pass.** They replace the system's dialogs, so the real save dialog and the real print
   window still need a try by hand.
+
+## Version history (2026-12-23, Windows 11)
+
+Measured on the development laptop, outside the window:
+
+- **200 versions of a text of 81 KB** take 2.9 MB. Saving one takes about 0.03 seconds.
+- **40 images of 8 MB (320 MB together)** take 16 seconds the first time, in the background. The longest
+  pause was 0.02 seconds, because Node.js compresses on another thread. After that, a version of the same
+  project takes 0.3 seconds, and 0.7 seconds after a restart.
+- **Git's own check (`git fsck --strict`) finds no errors** in a history that Reda has made.
+- **CodeMirror joins an edit with the one before it** when they are close together in time and place. Ctrl+Z
+  then took back a restored text together with the user's last words. Changes from outside are now always a
+  step of their own.
+- **Three libraries inside `isomorphic-git` have no license file.** Their texts are in
+  `THIRD_PARTY_NOTICES.md`.
+- **Not tested yet:** Ubuntu, and a project in a folder that OneDrive or another program synchronises.

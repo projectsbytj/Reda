@@ -17,7 +17,10 @@ run so far.
 - Keeps the last good PDF on screen while there are errors.
 - Downloads LaTeX packages the first time a document uses them. After that it works offline.
 
-Your documents stay ordinary `.tex` files. Build files go in a hidden `.build` folder next to them.
+- Keeps older versions of a project, shows which words have changed and brings any version back.
+
+Your documents stay ordinary `.tex` files. Build files go in a hidden `.build` folder next to them, and
+older versions in a hidden `.reda` folder in the project.
 
 ## First start
 
@@ -115,6 +118,34 @@ Click **Visual** above the editor, or press Ctrl+Alt+V.
 
 Double-click in the PDF to go to that word in the editor. "Show in PDF" (Ctrl+Alt+J) goes the other
 way.
+
+## Version history
+
+Reda saves versions of your project while you work, so you can always go back. Everything stays on your
+computer, and no account is needed.
+
+1. Write as usual. Reda saves a version when you open a project, about every ten minutes while something
+   changes, and when you close it. It also saves one before an AI assistant starts to edit.
+2. At a moment that matters, click **History** at the top right (Ctrl+Shift+H), type a name such as "Sent
+   to professor" and click "Save a version". Named versions are bold in the list.
+3. Click a version to see what has changed since then. Added words are underlined and removed words are
+   crossed out, each with its own color.
+4. Bring back one passage, one file, or everything with "Restore this version". Reda saves the current text
+   first, as "Before restoring", so you can undo this too.
+5. Press Escape to go back to writing.
+
+Good to know:
+
+- A version contains the LaTeX files, images and data files (`.csv`, `.dat`, `.txt`). The PDF of a
+  document is left out, because it can be made again.
+- Restoring a version never deletes files that are newer than it.
+- Files larger than 50 MB are left out. A folder with more than 2000 files or 500 MB gets no history; open
+  the folder of one document instead.
+- **It is not a backup.** The history is on the same disk as the document. Deleting the folder `.reda`
+  deletes the history, and nothing else.
+- Behind the scenes this is [Git](https://git-scm.com), which does not have to be installed. If your
+  project already uses Git, Reda leaves that alone. With Git installed, you can read the history with
+  `git --git-dir=.reda/history log`.
 
 ## AI assistants
 

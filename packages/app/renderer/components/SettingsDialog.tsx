@@ -22,6 +22,7 @@ const SHORTCUTS = [
   ['Ctrl+O', 'Open a folder'],
   ['Ctrl+Shift+S', 'Save the PDF'],
   ['Ctrl+P', 'Print'],
+  ['Ctrl+Shift+H', 'Version history'],
   ['Ctrl+Alt+V', 'Switch between Visual and Code'],
   ['Ctrl+Alt+J', 'Show the cursor in the PDF'],
   ['Ctrl+B', 'Bold'],

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { CompilerAdapter, CompileRequest, CompileResult } from '@reda/core';
+import { History, type CompilerAdapter, type CompileRequest, type CompileResult } from '@reda/core';
 import manifest from './manifest.json' with { type: 'json' };
 import { createServer } from './server.ts';
 import { RedaTools } from './tools.ts';
@@ -97,6 +97,18 @@ describe('MCP server', () => {
       isError: true,
       text: expect.stringContaining('not found') as string,
     });
+  });
+
+  it('saves a version before its first edit, so the user can go back', async () => {
+    const edit = (old_text: string, new_text: string) =>
+      call('edit_document', { file: 'part.tex', old_text, new_text });
+    await edit('two', '2');
+    await edit('three', '3');
+    const history = new History(project);
+    const { versions } = await history.list();
+    expect(versions).toMatchObject([{ kind: 'before-ai', name: 'Before an AI edit' }]);
+    await history.restore(versions[0]!.id);
+    expect(fs.readFileSync(path.join(project, 'part.tex'), 'utf8')).toBe('one\ntwo\nthree\n');
   });
 
   it('creates a file once', async () => {

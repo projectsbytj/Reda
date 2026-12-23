@@ -40,6 +40,8 @@ export { readImage } from './project/readImage.ts';
 export { saveImage } from './project/saveImage.ts';
 export { TrackedFiles } from './project/trackedFiles.ts';
 export { watchProject } from './project/watchProject.ts';
+export { History } from './history/history.ts';
+export { VersionTimer } from './history/versionTimer.ts';
 export type { AiProvider } from './ai/aiProvider.ts';
 export {
   CONNECTION_FILE,

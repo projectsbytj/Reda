@@ -15,6 +15,8 @@ export type { Diagnostic, QuickFix, Severity } from './diagnostics/diagnostic.ts
 export { formatForAi } from './explain/copyForAi.ts';
 export type { ImageResult } from './project/imageResult.ts';
 export type { SaveResult } from './project/saveResult.ts';
+export { compareTexts, type DiffPart, type Passage } from './history/compareTexts.ts';
+export type { FileChange, Version, VersionKind, VersionList } from './history/version.ts';
 export {
   AutoCompiler,
   DEFAULT_COMPILE_DELAY_MS,
