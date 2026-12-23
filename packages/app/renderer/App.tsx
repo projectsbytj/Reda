@@ -2,12 +2,13 @@
  * The layout of the window: toolbar, file list, editor, PDF, error panel and status bar.
  */
 
-import { Play, Settings, X } from 'lucide-react';
+import { History, Play, Settings, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { EditorPane } from './components/EditorPane.tsx';
 import { EditorToolbar } from './components/EditorToolbar.tsx';
 import { FileList } from './components/FileList.tsx';
 import { FolderMenu } from './components/FolderMenu.tsx';
+import { HistoryPage } from './components/HistoryPage.tsx';
 import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
@@ -29,7 +30,7 @@ const TILE = 'h-full overflow-hidden border-2 bg-background focus-within:border-
 export function App() {
   const workspace = useWorkspace();
   const update = useUpdates();
-  const { project, openFile, report, activity, notice } = workspace;
+  const { project, openFile, report, activity, notice, showsHistory } = workspace;
   const diagnostics = report?.diagnostics ?? [];
   const [showSettings, setShowSettings] = useState(false);
   const closeSettings = useCallback(() => setShowSettings(false), []);
@@ -42,6 +43,22 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+  const { openHistory, closeHistory } = workspace;
+  const toggleHistory = useCallback(() => {
+    if (showsHistory) closeHistory();
+    else void openHistory();
+  }, [closeHistory, openHistory, showsHistory]);
+  const hasProject = project !== null;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const isShortcut = (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey;
+      if (!isShortcut || event.key.toLowerCase() !== 'h' || !hasProject) return;
+      event.preventDefault();
+      if (!event.repeat) toggleHistory();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hasProject, toggleHistory]);
   const folderActions = {
     onChoose: () => void workspace.chooseFolder(),
     onRecent: (id: string) => void workspace.openRecent(id),
@@ -59,8 +76,18 @@ export function App() {
           {openFile}
         </span>
         <Button
+          variant="ghost"
           size="sm"
           className="ml-auto"
+          title="Older versions of this project (Ctrl+Shift+H)"
+          aria-pressed={showsHistory}
+          disabled={!project}
+          onClick={toggleHistory}
+        >
+          <History /> History
+        </Button>
+        <Button
+          size="sm"
           title="Save and compile (Ctrl+S)"
           disabled={!openFile}
           onClick={workspace.compileNow}
@@ -132,7 +159,14 @@ export function App() {
           ) : (
             <WelcomePage {...folderActions} />
           ))}
-        <ResizablePanelGroup orientation="horizontal" inert={!project}>
+        {project && showsHistory && (
+          <HistoryPage
+            onRestored={workspace.showRestored}
+            onClose={closeHistory}
+            onError={workspace.showError}
+          />
+        )}
+        <ResizablePanelGroup orientation="horizontal" inert={!project || showsHistory}>
           <ResizablePanel defaultSize="16" minSize={120}>
             <div className={TILE}>
               <FileList

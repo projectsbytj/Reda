@@ -19,6 +19,7 @@ const THEME_NAMES: Record<Theme, string> = {
 const SHORTCUTS = [
   ['Ctrl+S', 'Save and compile now'],
   ['Ctrl+O', 'Open a folder'],
+  ['Ctrl+Shift+H', 'Version history'],
   ['Ctrl+Alt+V', 'Switch between Visual and Code'],
   ['Ctrl+Alt+J', 'Show the cursor in the PDF'],
   ['Ctrl+B', 'Bold'],

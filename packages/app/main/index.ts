@@ -18,6 +18,8 @@ import { cancelRestart, quitOrUpdate, startUpdates } from './updates.ts';
 
 /** How long the interface may take to save before the user is asked what to do. */
 const SAVE_TIMEOUT_MS = 5000;
+/** How long saving the last version may hold up the end of the program. */
+const VERSION_TIMEOUT_MS = 10_000;
 
 // During development electron-vite serves the page, so edits appear at once. The packaged
 // app ignores this variable on purpose: otherwise anyone able to set it could load their
@@ -100,8 +102,12 @@ function saveBeforeClosing(window: BrowserWindow): void {
     }, SAVE_TIMEOUT_MS);
     ipcMain.once(IpcChannel.readyToClose, (_event, saved: unknown) => {
       clearTimeout(timeout);
-      if (saved === true) window.destroy();
-      else askToDiscard();
+      if (saved !== true) return askToDiscard();
+      // The document is saved. The last version of the history can take a moment with many
+      // images, so the window disappears first.
+      window.hide();
+      const limit = new Promise((resolve) => setTimeout(resolve, VERSION_TIMEOUT_MS));
+      void Promise.race([closeProject(), limit]).finally(() => window.destroy());
     });
     window.webContents.send(IpcChannel.beforeClose);
   });
@@ -151,7 +157,7 @@ function start(): void {
     });
   });
 
-  app.on('will-quit', closeProject);
+  app.on('will-quit', () => void closeProject());
 
   // Closing the window ends the program, as users expect on Windows and Ubuntu.
   app.on('window-all-closed', quitOrUpdate);

@@ -73,6 +73,7 @@ export function useWorkspace() {
   const [theme, setTheme] = useState<Theme>('system');
   const [automaticUpdates, setAutomaticUpdates] = useState(true);
   const [isStarting, setIsStarting] = useState(true);
+  const [showsHistory, setShowsHistory] = useState(false);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
   const editor = useRef<LatexEditor | null>(null);
@@ -216,6 +217,7 @@ export function useWorkspace() {
       editor.current?.load('');
       markUnsaved(false);
       setProject(next);
+      setShowsHistory(false);
       if (next.startFile) await open(next.startFile);
     },
     [markUnsaved, open],
@@ -266,6 +268,37 @@ export function useWorkspace() {
     // Reda's own save of the open file needs no extra compile; anything else does.
     if (text !== null || changed.some((name) => name !== file)) scheduler.current?.compileNow();
   }, []);
+
+  /**
+   * Shows files that an older version has replaced. The editor would notice this by itself a
+   * moment later, together with the changes of other programs.
+   */
+  const showRestored = useCallback(
+    async (change: ProjectChange) => {
+      await handleChange(change);
+      const file = openFileRef.current;
+      // Without an open file, for example after all of them were deleted, show the first one.
+      if (file === null && change.files[0]) await open(change.files[0]);
+    },
+    [handleChange, open],
+  );
+
+  /** Opens the version history. It compares files on disk, so the last edits are saved first. */
+  const openHistory = useCallback(async () => {
+    try {
+      await save();
+      setShowsHistory(true);
+    } catch (error) {
+      showError(error);
+    }
+  }, [save, showError]);
+
+  const closeHistory = useCallback(() => setShowsHistory(false), []);
+  useEffect(() => {
+    if (!showsHistory) return;
+    // After the page has disappeared, because the editor cannot have the focus behind it.
+    return () => editor.current?.focus();
+  }, [showsHistory]);
 
   /** Ends a conflict with the version the user chose. */
   const resolveConflict = useCallback(
@@ -571,6 +604,10 @@ export function useWorkspace() {
     automaticUpdates,
     isStarting,
     open,
+    showsHistory,
+    openHistory,
+    closeHistory,
+    showRestored,
     chooseFolder,
     openRecent,
     openSample,

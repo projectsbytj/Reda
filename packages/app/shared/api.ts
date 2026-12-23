@@ -12,10 +12,13 @@ import type {
   AddedCitation,
   CompileProgress,
   Diagnostic,
+  FileChange,
   ImageResult,
+  Passage,
   PdfArea,
   SaveResult,
   SourceLine,
+  VersionList,
 } from '@reda/core/browser';
 
 /** The open project folder. */
@@ -47,6 +50,15 @@ export interface CompileReport {
   durationMs: number;
   offline: boolean;
 }
+
+/** The versions for the history page. */
+export interface ShownVersions extends VersionList {
+  /** Why Reda could not save a version by itself; null if there was no problem. */
+  problem: string | null;
+}
+
+/** The part of a passage that is needed to restore it. */
+export type PassagePlace = Pick<Passage, 'from' | 'to' | 'oldText' | 'newText'>;
 
 /** A folder that was open before. The interface only gets text to show, and an id. */
 export interface RecentFolder {
@@ -118,6 +130,23 @@ export interface RedaApi {
    * document that the file belongs to.
    */
   addCitation(file: string, doi: string): Promise<AddedCitation>;
+  /**
+   * Lists saved versions of the project, the newest first.
+   *
+   * @param before Id of a version, to list the ones before it.
+   */
+  listVersions(before?: string): Promise<ShownVersions>;
+  /** Saves the files as they are on disk under a name. */
+  saveVersion(name: string): Promise<void>;
+  /** Lists the files that are different now from what they were in a version. */
+  compareVersion(id: string): Promise<FileChange[]>;
+  /**
+   * Brings back a version, or one file of it. The current state is saved as a version first.
+   * Returns the project after that.
+   */
+  restoreVersion(id: string, file?: string): Promise<ProjectChange>;
+  /** Brings back one passage of a file. The current state is saved as a version first. */
+  restorePassage(file: string, passage: PassagePlace): Promise<ProjectChange>;
   /** Compiles the document that the file belongs to. */
   compile(file: string): Promise<CompileReport>;
   /**
@@ -169,6 +198,11 @@ export const IpcChannel = {
   saveImage: 'image:save',
   readImage: 'image:read',
   addCitation: 'citation:add',
+  listVersions: 'version:list',
+  saveVersion: 'version:save',
+  compareVersion: 'version:compare',
+  restoreVersion: 'version:restore',
+  restorePassage: 'version:restore-passage',
   projectChange: 'project:change',
   compile: 'compile:run',
   compileProgress: 'compile:progress',
