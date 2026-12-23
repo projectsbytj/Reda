@@ -206,3 +206,12 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   is selected, counted as one line of text until CodeMirror had measured it again. If the text scrolled in
   the same moment, CodeMirror moved the picture out of view. The figure now reports its real height.
 - **All 49 app tests also pass in a window of 1024 by 720 dots.**
+
+## New documents and saving the PDF (2026-12-23, Windows 11)
+
+- **All five templates compile** with the real Tectonic, without errors.
+- **A bug in switching views**, found by the app tests: opening a file directly after another one could
+  stop with "Field is not present in this state" and an empty editor. CodeMirror was still measuring the
+  old text while the view changed. The scroll position is now read before the change.
+- **All 54 app tests pass.** They replace the system's dialogs, so the real save dialog and the real print
+  window still need a try by hand.

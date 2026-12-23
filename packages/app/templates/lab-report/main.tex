@@ -1,0 +1,62 @@
+% A lab report. Change anything you like: this file is yours.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\title{Document Title}
+\author{Your Name}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Summarize the purpose, the method and the most important result in a few sentences.
+\end{abstract}
+
+\section{Objective}
+State what the experiment should show or measure.
+
+\section{Theory}
+Give the equations that you use later. The stiffness of a spring, for example, follows from
+\begin{equation}
+  F = k x,
+  \label{eq:spring}
+\end{equation}
+where $F$ is the force, $k$ the stiffness and $x$ the extension.
+
+\section{Equipment and procedure}
+\begin{enumerate}
+  \item List the equipment, with its accuracy.
+  \item Describe each step in the order in which you did it.
+\end{enumerate}
+
+\section{Results}
+Table~\ref{tab:measurements} lists the measurements. The stiffness follows from
+equation~\ref{eq:spring}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Example measurements}
+  \label{tab:measurements}
+  \medskip
+  \begin{tabular}{rr}
+    \toprule
+    Force (N) & Extension (mm) \\
+    \midrule
+    1.0 & 4.9 \\
+    2.0 & 10.1 \\
+    3.0 & 15.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Discussion}
+Compare the results with the theory, and estimate the uncertainty.
+
+\section{Conclusion}
+Answer the objective in one or two sentences.
+
+\end{document}

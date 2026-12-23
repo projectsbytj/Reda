@@ -32,6 +32,25 @@ compile, and a list of all keyboard shortcuts.
 The colors are based on [Rosé Pine](https://rosepinetheme.com), and the font is
 [JetBrains Mono](https://www.jetbrains.com/lp/mono/). Both are included.
 
+## New documents
+
+Click **New** at the top, or press Ctrl+N.
+
+1. Choose a template: report, lab report, article, letter or resume. Each shows a picture of its
+   first page.
+2. Type a title and your name. Reda remembers the name for the next document.
+3. Click **Create**. Reda makes a folder named after the title and opens the document in it.
+
+You can also use any folder of your own as a template: "Add your own template" copies it into
+Reda's own list. Later changes to the original folder do not change the template.
+
+## Saving the PDF and printing
+
+**Save PDF** above the preview (Ctrl+Shift+S) saves a copy of the PDF where you choose. The next
+time, the same button updates that copy. The arrow beside it saves in another place, shows the copy
+in its folder, or prints (Ctrl+P). If the document has errors and the PDF is older than the text, Reda
+says so before it saves.
+
 ## Opening files and updates
 
 The installed Reda opens `.tex` files with a double-click. It opens the folder of the file too, or
@@ -138,6 +157,7 @@ for example `npm.cmd run dev`. Or allow scripts for your own account, once:
 | `npm run format`                        | Fixes the formatting of all files                                         |
 | `npm run tectonic -- samples/hello.tex` | Compiles a document without the app; the PDF goes in `.build/`            |
 | `npm run make-icons`                    | Makes the icon files again after a change to the drawings in `resources`  |
+| `npm run make-template-previews`        | Makes the pictures of the templates again after a change to a template    |
 | `npm run capture-logs`                  | Records the compiler logs that the tests use; run after a Tectonic update |
 | `npm run build`                         | Builds the app's code into `packages/app/out/`                            |
 | `npm run package`                       | Makes the installer for this computer's system in `packages/app/dist/`    |
@@ -145,14 +165,15 @@ for example `npm.cmd run dev`. Or allow scripts for your own account, once:
 
 ## Where things are
 
-| Folder          | Contents                                                                                             |
-| --------------- | ---------------------------------------------------------------------------------------------------- |
-| `packages/core` | All logic: compiling, error explanations, reading and editing LaTeX. No Electron or React            |
-| `packages/app`  | The desktop app: `main` (system access), `preload` (the bridge), `renderer` (the interface)          |
-| `packages/mcp`  | The MCP server that lets AI assistants work on documents                                             |
-| `scripts`       | Helper programs for development                                                                      |
-| `samples`       | Sample documents                                                                                     |
-| `docs`          | [Decisions](docs/DECISIONS.md), [findings](docs/FINDINGS.md) and [how to release](docs/RELEASING.md) |
+| Folder                   | Contents                                                                                             |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `packages/core`          | All logic: compiling, error explanations, reading and editing LaTeX. No Electron or React            |
+| `packages/app`           | The desktop app: `main` (system access), `preload` (the bridge), `renderer` (the interface)          |
+| `packages/mcp`           | The MCP server that lets AI assistants work on documents                                             |
+| `packages/app/templates` | The templates for new documents, each with a picture of its first page                               |
+| `scripts`                | Helper programs for development                                                                      |
+| `samples`                | Sample documents                                                                                     |
+| `docs`                   | [Decisions](docs/DECISIONS.md), [findings](docs/FINDINGS.md) and [how to release](docs/RELEASING.md) |
 
 ## Ubuntu 24: if the window does not open during development
 

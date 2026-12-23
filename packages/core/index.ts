@@ -27,6 +27,12 @@ export {
   type ProjectCompile,
 } from './project/compileProjectFile.ts';
 export { createFile } from './project/createFile.ts';
+export {
+  addTemplate,
+  createDocument,
+  listTemplates,
+  type TemplateSource,
+} from './project/newDocument.ts';
 export { replaceText } from './project/replaceText.ts';
 export { addCitation } from './citation/addCitation.ts';
 export type { Fetch } from './citation/lookUpDoi.ts';

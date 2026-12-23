@@ -12,6 +12,7 @@ import {
   addCitation,
   BUILD_FOLDER,
   compileProjectFile,
+  documentTitle,
   listDocuments,
   listProjectFiles,
   ProjectFileError,
@@ -33,6 +34,17 @@ import {
 } from '@reda/core';
 import type { CompileReport, Project, ProjectChange } from '../shared/api.ts';
 
+/** The PDF that Reda made of a main document. */
+export interface BuiltPdf {
+  /** Full path of the main document. */
+  document: string;
+  data: Uint8Array;
+  /** True when the last compile failed, so that the PDF is older than the text. */
+  isOutdated: boolean;
+  /** Title of the document, or null. */
+  title: string | null;
+}
+
 /** One open project folder. */
 export class ProjectSession {
   readonly #root: string;
@@ -42,6 +54,8 @@ export class ProjectSession {
   readonly #tracked = new TrackedFiles();
   /** The link between PDF and source for each main document that has a PDF on screen. */
   readonly #syncTex = new Map<string, SyncTex | null>();
+  /** Main documents whose last compile failed, so that their PDF is older than the text. */
+  readonly #outdated = new Set<string>();
   #stopWatching: (() => void) | undefined;
   readonly #stop = new AbortController();
 
@@ -59,6 +73,11 @@ export class ProjectSession {
   /** Full path of the project folder. */
   get folder(): string {
     return this.#root;
+  }
+
+  /** Full path of a project file. It is only used as a name, never to read the file. */
+  fullPath(file: string): string {
+    return path.join(this.#root, file);
   }
 
   /** Describes the project for the interface. */
@@ -132,6 +151,8 @@ export class ProjectSession {
       const folder = path.dirname(path.join(this.#root, result.rootFile));
       this.#syncTex.set(result.rootFile, await readSyncTex(result.pdfPath, folder));
     }
+    if (result.success) this.#outdated.delete(result.rootFile);
+    else this.#outdated.add(result.rootFile);
     return {
       rootFile: result.rootFile,
       success: result.success,
@@ -140,6 +161,22 @@ export class ProjectSession {
       pdf: await fs.promises.readFile(result.pdfPath).catch(() => null),
       durationMs: result.durationMs,
       offline: result.offline,
+    };
+  }
+
+  /** Returns the newest PDF of a main document, with what is needed to save it. */
+  async pdfOf(rootFile: string): Promise<BuiltPdf> {
+    const document = await resolveInside(this.#root, rootFile);
+    const name = path.basename(document, path.extname(document));
+    const file = path.join(path.dirname(document), BUILD_FOLDER, `${name}.pdf`);
+    const data = await fs.promises.readFile(file).catch(() => {
+      throw new ProjectFileError('There is no PDF yet. Fix the errors in the list first.');
+    });
+    return {
+      document,
+      data,
+      isOutdated: this.#outdated.has(rootFile),
+      title: documentTitle(await fs.promises.readFile(document, 'utf8')),
     };
   }
 

@@ -27,6 +27,7 @@
     "fetch-electron": "install-electron",
     "fetch-tectonic": "node scripts/fetch-tectonic.mjs",
     "make-icons": "electron scripts/make-icons.mjs",
+    "make-template-previews": "node scripts/make-template-previews.mjs",
     "capture-logs": "node scripts/capture-logs.mjs",
     "tectonic": "node scripts/tectonic.mjs"
   },

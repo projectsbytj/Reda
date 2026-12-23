@@ -28,6 +28,10 @@ export class AutoCompiler {
   #delayMs: number;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #running = false;
+  /** True while the countdown runs, so there are edits that were not compiled yet. */
+  #waiting = false;
+  /** Those who want to know when nothing is left to do; see finish. */
+  #onIdle: (() => void)[] = [];
   /** True when a compile was requested while another one was running. */
   #dirty = false;
 
@@ -44,12 +48,14 @@ export class AutoCompiler {
   /** Call on every edit: restarts the countdown. */
   onEdit(): void {
     clearTimeout(this.#timer);
+    this.#waiting = true;
     this.#timer = setTimeout(() => this.compileNow(), this.#delayMs);
   }
 
   /** Compiles without waiting, or right after the compile that is running now. */
   compileNow(): void {
     clearTimeout(this.#timer);
+    this.#waiting = false;
     if (this.#running) {
       this.#dirty = true;
       return;
@@ -57,9 +63,20 @@ export class AutoCompiler {
     void this.#run();
   }
 
+  /**
+   * Compiles edits that still wait for the countdown, and resolves when no compile is running
+   * or remembered. For actions that need the newest PDF, such as saving it.
+   */
+  finish(): Promise<void> {
+    if (this.#waiting) this.compileNow();
+    if (!this.#running) return Promise.resolve();
+    return new Promise((resolve) => this.#onIdle.push(resolve));
+  }
+
   /** Stops the countdown and forgets a remembered compile, e.g. when the project closes. */
   cancel(): void {
     clearTimeout(this.#timer);
+    this.#waiting = false;
     this.#dirty = false;
   }
 
@@ -76,6 +93,8 @@ export class AutoCompiler {
         // One more compile picks up all edits made in the meantime.
         this.#dirty = false;
         void this.#run();
+      } else {
+        for (const resolve of this.#onIdle.splice(0)) resolve();
       }
     }
   }

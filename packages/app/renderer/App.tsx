@@ -2,12 +2,13 @@
  * The layout of the window: toolbar, file list, editor, PDF, error panel and status bar.
  */
 
-import { Play, Settings, X } from 'lucide-react';
+import { FilePlus, Play, Settings, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { EditorPane } from './components/EditorPane.tsx';
 import { EditorToolbar } from './components/EditorToolbar.tsx';
 import { FileList } from './components/FileList.tsx';
 import { FolderMenu } from './components/FolderMenu.tsx';
+import { NewDocumentDialog } from './components/NewDocumentDialog.tsx';
 import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
@@ -32,17 +33,25 @@ export function App() {
   const { project, openFile, report, activity, notice } = workspace;
   const diagnostics = report?.diagnostics ?? [];
   const [showSettings, setShowSettings] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const closeNew = useCallback(() => setShowNew(false), []);
   const closeSettings = useCallback(() => setShowSettings(false), []);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key !== ',') return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== ',' && key !== 'n') return;
       event.preventDefault();
-      setShowSettings(true);
+      // One window at a time: a second one would hide the first.
+      if (document.querySelector('dialog[open]')) return;
+      if (key === 'n') setShowNew(true);
+      else setShowSettings(true);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
   const folderActions = {
+    onNew: () => setShowNew(true),
     onChoose: () => void workspace.chooseFolder(),
     onRecent: (id: string) => void workspace.openRecent(id),
     onSample: () => void workspace.openSample(),
@@ -53,6 +62,14 @@ export function App() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 px-2">
+        <Button
+          variant="outline"
+          size="sm"
+          title="New document (Ctrl+N)"
+          onClick={() => setShowNew(true)}
+        >
+          <FilePlus /> New
+        </Button>
         <FolderMenu {...folderActions} />
         <span className="truncate px-1">
           {project && <span className="text-muted-foreground">{project.name} / </span>}
@@ -77,6 +94,7 @@ export function App() {
           <Settings />
         </Button>
       </header>
+      {showNew && <NewDocumentDialog onCreate={workspace.createDocument} onClose={closeNew} />}
       {showSettings && (
         <SettingsDialog
           theme={workspace.theme}
@@ -136,10 +154,11 @@ export function App() {
           <ResizablePanel defaultSize="16" minSize={120}>
             <div className={TILE}>
               <FileList
-                files={project?.files ?? []}
+                files={project?.files ?? null}
                 openFile={openFile}
                 filesWithErrors={new Set(errors.map(({ file }) => file))}
                 onOpen={(file) => void workspace.open(file)}
+                onNew={() => setShowNew(true)}
               />
             </div>
           </ResizablePanel>
@@ -180,6 +199,9 @@ export function App() {
                 pdf={workspace.pdf}
                 target={workspace.pdfTarget}
                 onDoubleClick={workspace.showSource}
+                onSave={(chooseAgain) => void workspace.savePdf(chooseAgain)}
+                onPrint={() => void workspace.print()}
+                onShowSaved={workspace.showSavedPdf}
                 outdated={report !== null && !report.success}
                 placeholder={
                   activity.phase !== 'idle'

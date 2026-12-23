@@ -2,12 +2,22 @@
  * The PDF preview with its toolbar, and the banner for a failed compile.
  */
 
-import { Minus, MoveHorizontal, Plus, TriangleAlert } from 'lucide-react';
+import {
+  ChevronDown,
+  Download,
+  FolderOpen,
+  Minus,
+  MoveHorizontal,
+  Plus,
+  Printer,
+  TriangleAlert,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PdfArea } from '@reda/core/browser';
 import { PdfDisplay, type PdfClick, type PdfState } from '../pdf/pdfDisplay.ts';
 import type { ShownPdf } from '../state/useWorkspace.ts';
 import { Button } from './ui/button.tsx';
+import { MenuButton } from './ui/menuButton.tsx';
 
 /** How much one click on + or - changes the size. */
 const ZOOM_STEP = 1.2;
@@ -22,14 +32,29 @@ interface PdfPaneProps {
   target: PdfArea | null;
   /** Must stay the same function, because the display is created only once. */
   onDoubleClick: (click: PdfClick) => Promise<void>;
+  /** Saves the PDF; with `chooseAgain` in another place than before. */
+  onSave: (chooseAgain: boolean) => void;
+  onPrint: () => void;
+  onShowSaved: () => void;
 }
 
 /** Shows the newest PDF. */
-export function PdfPane({ pdf, outdated, placeholder, target, onDoubleClick }: PdfPaneProps) {
+export function PdfPane({
+  pdf,
+  outdated,
+  placeholder,
+  target,
+  onDoubleClick,
+  onSave,
+  onPrint,
+  onShowSaved,
+}: PdfPaneProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const display = useRef<PdfDisplay | null>(null);
   const shownRoot = useRef<string | null>(null);
   const [state, setState] = useState<PdfState | null>(null);
+  /** Name of the file that "Save PDF" updates; read when the menu opens. */
+  const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,7 +99,43 @@ export function PdfPane({ pdf, outdated, placeholder, target, onDoubleClick }: P
     <section aria-label="PDF preview" className="flex h-full flex-col bg-pdf-desk">
       {pdf && state && (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b bg-background px-2">
-          <span className="mr-auto text-xs text-muted-foreground tabular-nums">
+          <div className="flex">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 rounded-r-none px-2"
+              title="Save the PDF (Ctrl+Shift+S)"
+              onClick={() => onSave(false)}
+            >
+              <Download /> Save PDF
+            </Button>
+            <MenuButton
+              title="More for this PDF"
+              variant="outline"
+              className="h-6 rounded-l-none border-l-0 px-1"
+              onOpen={() => {
+                window.reda.savedPdf(pdf.rootFile).then(setSaved, () => setSaved(null));
+              }}
+              items={[
+                { label: 'Print', hint: 'Ctrl+P', icon: <Printer />, onSelect: onPrint },
+                {
+                  label: 'Save in another place',
+                  icon: <Download />,
+                  onSelect: () => onSave(true),
+                },
+                {
+                  label: 'Show in folder',
+                  hint: saved ?? 'Not saved yet',
+                  icon: <FolderOpen />,
+                  disabled: saved === null,
+                  onSelect: onShowSaved,
+                },
+              ]}
+            >
+              <ChevronDown />
+            </MenuButton>
+          </div>
+          <span className="mr-auto pl-1 text-xs text-muted-foreground tabular-nums">
             Page {state.page} of {state.pageCount}
           </span>
           <Button variant="ghost" size="icon" title="Smaller" onClick={() => zoomBy(1 / ZOOM_STEP)}>

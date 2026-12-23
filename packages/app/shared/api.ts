@@ -57,6 +57,32 @@ export interface RecentFolder {
   location: string;
 }
 
+/** A starting point for a new document. */
+export interface Template {
+  id: string;
+  name: string;
+  /** What it is for; empty for templates of the user. */
+  description: string;
+  /** True for a template that the user has added, which can be removed again. */
+  isOwn: boolean;
+}
+
+/** What the window for a new document shows. */
+export interface NewDocumentOptions {
+  templates: Template[];
+  /** The folder that gets the folder of the document; only text to show. */
+  location: string;
+  /** The name that was typed the last time. */
+  author: string;
+}
+
+/** What the user chose there. */
+export interface NewDocument {
+  template: string;
+  title: string;
+  author: string;
+}
+
 /** Light or dark colours, or whatever the computer uses. */
 export const THEMES = ['system', 'light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
@@ -86,6 +112,16 @@ export interface RedaApi {
   openRecent(id: string): Promise<Project>;
   /** Opens the sample document. The first time, a copy is placed in the user's documents. */
   openSample(): Promise<Project>;
+  /** Returns what the window for a new document shows. */
+  newDocumentOptions(): Promise<NewDocumentOptions>;
+  /** Lets the user choose where new documents go. Returns null if they cancel. */
+  chooseLocation(): Promise<string | null>;
+  /** Creates a document in a folder of its own, at the chosen place, and opens it. */
+  createDocument(document: NewDocument): Promise<Project>;
+  /** Lets the user choose a folder to keep as a template. Returns null if they cancel. */
+  addTemplate(): Promise<Template | null>;
+  /** Moves a template of the user to the recycle bin. */
+  removeTemplate(id: string): Promise<void>;
   /**
    * Opens the document that Reda was started with, or else the folder of the previous
    * session. Returns null if there is neither.
@@ -120,6 +156,17 @@ export interface RedaApi {
   addCitation(file: string, doi: string): Promise<AddedCitation>;
   /** Compiles the document that the file belongs to. */
   compile(file: string): Promise<CompileReport>;
+  /**
+   * Saves the newest PDF of a main document where the user wants it, and remembers the place.
+   *
+   * @param chooseAgain Ask for the place, also when there is one already.
+   * @returns The name of the saved file, or null if the user cancels.
+   */
+  savePdf(rootFile: string, chooseAgain: boolean): Promise<string | null>;
+  /** The name of the file that "Save PDF" updates, or null if there is none yet. */
+  savedPdf(rootFile: string): Promise<string | null>;
+  /** Shows that file in the file manager. */
+  showSavedPdf(rootFile: string): Promise<void>;
   /**
    * Finds the source line of a place in the PDF of a main document. The place is in PDF
    * points from the top left corner of the page. Returns null if nothing is there.
@@ -160,6 +207,11 @@ export const IpcChannel = {
   openRecent: 'project:open-recent',
   openSample: 'project:open-sample',
   reopenLastFolder: 'project:reopen-last',
+  newDocumentOptions: 'new:options',
+  chooseLocation: 'new:choose-location',
+  createDocument: 'new:create',
+  addTemplate: 'new:add-template',
+  removeTemplate: 'new:remove-template',
   openRequested: 'project:open-requested',
   openRequest: 'project:open-request',
   readFile: 'file:read',
@@ -172,6 +224,9 @@ export const IpcChannel = {
   projectChange: 'project:change',
   compile: 'compile:run',
   compileProgress: 'compile:progress',
+  savePdf: 'pdf:save',
+  savedPdf: 'pdf:saved',
+  showSavedPdf: 'pdf:show-saved',
   sourceAt: 'pdf:source-at',
   pdfAreaOf: 'pdf:area-of',
   getSettings: 'settings:get',

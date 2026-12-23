@@ -306,3 +306,17 @@ In the visual view a figure shows its real picture, its caption and controls, as
 - **Replacing copies the new image to `figures`.** The old file stays, so undo always works.
 - **The size of an image without a relative width is an estimate.** It is compared with the text width
   of a normal article (345 pt) and one dot per 1/72 inch, because only LaTeX knows the real values.
+
+## New documents, saving and printing (2026-12-23)
+
+- **A new document gets a folder of its own**, named after its title, because a document soon has images
+  and sources beside it. An existing folder is never overwritten.
+- **Templates are ordinary `.tex` files** in `packages/app/templates`. Their pictures are made with the
+  real compiler by `npm run make-template-previews`, so they cannot show something else than the PDF.
+- **Own templates are copies** in Reda's data folder. Removing one moves it to the recycle bin.
+- **The interface sends only the template, the title and the author.** The place is chosen in the
+  system's dialog, so the interface cannot write to any other folder.
+- **"Save PDF" remembers one place per document**, so that handing in a corrected version is one click.
+  It compiles first if there are newer changes, and warns if the PDF is older than the text.
+- **Printing draws every page at 300 dpi** and opens the system's own print window. The preview already
+  draws the pages itself, so this needs no second PDF viewer.

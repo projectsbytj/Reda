@@ -6,10 +6,11 @@
     <!-- Content security policy: only run scripts that ship with Reda and never load
          anything from the internet. Inline styles are allowed because the CodeMirror
          editor creates its styles while running. "wasm-unsafe-eval" only allows
-         WebAssembly, which pdf.js uses to decode some images; eval stays blocked. -->
+         WebAssembly, which pdf.js uses to decode some images; eval stays blocked. "blob:" allows the pictures of the
+         pages that Reda itself draws for the printer. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="color-scheme" content="light dark" />
     <title>Reda</title>

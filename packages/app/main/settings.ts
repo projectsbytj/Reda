@@ -14,12 +14,19 @@ export interface StoredSettings extends Settings {
   lastFolder: string | null;
   /** Full paths of the folders that were open, the newest first. */
   recentFolders: string[];
+  /** Full path of the folder that gets new documents; null for the user's documents. */
+  newDocumentsFolder: string | null;
+  /** The author of the last new document. */
+  author: string;
+  /** Where the PDF of a main document was saved, both as full paths, the newest last. */
+  savedPdfs: Record<string, string>;
 }
 
 /** Limits for the countdown: shorter would compile in the middle of words. */
 const MIN_DELAY_MS = 500;
 const MAX_DELAY_MS = 60_000;
 const MAX_RECENT = 8;
+const MAX_SAVED_PDFS = 100;
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
@@ -35,6 +42,8 @@ export async function readSettings(): Promise<StoredSettings> {
   const delay = stored['compileDelayMs'];
   const folder = stored['lastFolder'];
   const recent = stored['recentFolders'];
+  const newDocumentsFolder = stored['newDocumentsFolder'];
+  const author = stored['author'];
   return {
     compileDelayMs:
       typeof delay === 'number' && delay >= MIN_DELAY_MS && delay <= MAX_DELAY_MS
@@ -45,6 +54,13 @@ export async function readSettings(): Promise<StoredSettings> {
     recentFolders: Array.isArray(recent)
       ? recent.filter((entry): entry is string => typeof entry === 'string').slice(0, MAX_RECENT)
       : [],
+    newDocumentsFolder: typeof newDocumentsFolder === 'string' ? newDocumentsFolder : null,
+    author: typeof author === 'string' ? author : '',
+    savedPdfs: Object.fromEntries(
+      Object.entries(Object(stored['savedPdfs']) as Record<string, unknown>)
+        .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+        .slice(-MAX_SAVED_PDFS),
+    ),
     lastFolder: typeof folder === 'string' ? folder : null,
   };
 }

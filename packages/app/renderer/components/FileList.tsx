@@ -3,25 +3,34 @@
  */
 
 import { cn } from 'cn';
-import { FileText } from 'lucide-react';
+import { FilePlus, FileText } from 'lucide-react';
+
+import { Button } from './ui/button.tsx';
 
 interface FileListProps {
-  files: string[];
+  /** Null while no folder is open. */
+  files: string[] | null;
   openFile: string | null;
   /** Files with an error, which get a red mark. */
   filesWithErrors: ReadonlySet<string>;
   onOpen: (file: string) => void;
+  onNew: () => void;
 }
 
 /** Shows every file; a click opens it. */
-export function FileList({ files, openFile, filesWithErrors, onOpen }: FileListProps) {
+export function FileList({ files, openFile, filesWithErrors, onOpen, onNew }: FileListProps) {
   return (
     <nav aria-label="Files" className="h-full overflow-y-auto p-2">
-      {files.length === 0 && (
-        <p className="p-2 text-muted-foreground">This folder has no LaTeX files.</p>
+      {files?.length === 0 && (
+        <div className="grid gap-2 p-2 text-muted-foreground">
+          <p>This folder has no LaTeX files.</p>
+          <Button variant="outline" size="sm" onClick={onNew}>
+            <FilePlus /> New document
+          </Button>
+        </div>
       )}
       <ul>
-        {files.map((file) => {
+        {files?.map((file) => {
           const name = file.slice(file.lastIndexOf('/') + 1);
           const folder = file.slice(0, -name.length);
           return (

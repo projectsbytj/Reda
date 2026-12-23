@@ -18,6 +18,14 @@ import {
 import { findDoi, ProjectFileError, relativeToProject, type CompilerAdapter } from '@reda/core';
 import { IpcChannel, type IpcAnswer, type Project } from '../shared/api.ts';
 import { aiAppConfig, shareFolder, showClaudeBundle } from './aiSetup.ts';
+import {
+  addOwnTemplate,
+  chooseLocation,
+  makeDocument,
+  newDocumentOptions,
+  removeOwnTemplate,
+} from './newDocuments.ts';
+import { savedPdf, savePdf, showSavedPdf } from './pdfExport.ts';
 import { ProjectSession } from './projectSession.ts';
 import { findRecent, folderOf, listRecent, rememberFolder } from './recentFolders.ts';
 import { prepareSample } from './sample.ts';
@@ -67,6 +75,13 @@ function number(value: unknown): number {
 function bytes(value: unknown): Uint8Array {
   if (!(value instanceof Uint8Array)) throw new TypeError('Expected bytes');
   return value;
+}
+
+/** The window that a request comes from, which its dialogs belong to. */
+function windowOf(event: IpcMainInvokeEvent): BrowserWindow {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window) throw new Error('The window is closed.');
+  return window;
 }
 
 /**
@@ -121,9 +136,7 @@ export function registerIpcHandlers(options: IpcOptions): void {
   }
 
   handle(IpcChannel.chooseFolder, async (event) => {
-    const window = BrowserWindow.fromWebContents(event.sender);
-    if (!window) return null;
-    const choice = await dialog.showOpenDialog(window, {
+    const choice = await dialog.showOpenDialog(windowOf(event), {
       title: 'Open a folder with LaTeX documents',
       properties: ['openDirectory', 'createDirectory'],
     });
@@ -139,6 +152,24 @@ export function registerIpcHandlers(options: IpcOptions): void {
   handle(IpcChannel.openSample, async (event) =>
     openFolder(await prepareSample(), options, event.sender),
   );
+
+  handle(IpcChannel.newDocumentOptions, newDocumentOptions);
+
+  handle(IpcChannel.chooseLocation, async (event) => chooseLocation(windowOf(event)));
+
+  handle(IpcChannel.createDocument, async (event, document) => {
+    const { template, title, author } = Object(document) as Record<string, unknown>;
+    const folder = await makeDocument({
+      template: text(template),
+      title: text(title),
+      author: text(author),
+    });
+    return openFolder(folder, options, event.sender);
+  });
+
+  handle(IpcChannel.addTemplate, async (event) => addOwnTemplate(windowOf(event)));
+
+  handle(IpcChannel.removeTemplate, async (_event, id) => removeOwnTemplate(text(id)));
 
   /** Opens the document that the user double-clicked; null if there is none. */
   const openRequested = async (page: WebContents): Promise<Project | null> => {
@@ -188,6 +219,18 @@ export function registerIpcHandlers(options: IpcOptions): void {
     currentSession().compile(text(file), (progress) => {
       if (!event.sender.isDestroyed()) event.sender.send(IpcChannel.compileProgress, progress);
     }),
+  );
+
+  handle(IpcChannel.savePdf, async (event, rootFile, chooseAgain) =>
+    savePdf(windowOf(event), await currentSession().pdfOf(text(rootFile)), chooseAgain === true),
+  );
+
+  handle(IpcChannel.savedPdf, async (_event, rootFile) =>
+    savedPdf(currentSession().fullPath(text(rootFile))),
+  );
+
+  handle(IpcChannel.showSavedPdf, async (_event, rootFile) =>
+    showSavedPdf(currentSession().fullPath(text(rootFile))),
   );
 
   handle(IpcChannel.sourceAt, async (_event, rootFile, page, x, y) =>

@@ -322,9 +322,10 @@ export class LatexEditor {
   /** Switches between the views. The text, the cursor and the undo history stay. */
   setMode(mode: EditorMode): void {
     if (mode === this.#mode) return;
+    // Before the mode changes: this can finish a layout that is still being measured, which
+    // reports the formatting at the cursor for the view that is on screen now.
+    const top = this.#view.lineBlockAtHeight(this.#view.scrollDOM.scrollTop).from;
     this.#mode = mode;
-    const { scrollDOM } = this.#view;
-    const top = this.#view.lineBlockAtHeight(scrollDOM.scrollTop).from;
     this.#view.dispatch({
       effects: [
         this.#modeSlot.reconfigure(extensionsOf[mode]),

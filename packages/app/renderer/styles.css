@@ -156,6 +156,39 @@
   height: 100%;
 }
 
+/* The pages for the printer; pdf/printPdf.ts creates them. Nothing else is printed. */
+.print-pages {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+
+  #root {
+    display: none;
+  }
+
+  .print-pages {
+    display: block;
+  }
+
+  .print-pages img {
+    display: block;
+    max-width: none;
+    break-after: page;
+    break-inside: avoid;
+  }
+
+  .print-pages img:last-child {
+    break-after: auto;
+  }
+}
+
 /* Marks the place that "Show in PDF" jumped to. */
 .pdf-highlight {
   position: absolute;

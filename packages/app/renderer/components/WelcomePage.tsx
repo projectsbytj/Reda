@@ -2,13 +2,14 @@
  * What Reda shows while no folder is open, for example the first time.
  */
 
-import { BookOpen, Folder, FolderOpen } from 'lucide-react';
+import { BookOpen, FilePlus, Folder, FolderOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { RecentFolder } from '../../shared/api.ts';
 import icon from '../../resources/icon.svg';
 import { Button } from './ui/button.tsx';
 
 interface WelcomePageProps {
+  onNew: () => void;
   onChoose: () => void;
   onRecent: (id: string) => void;
   onSample: () => void;
@@ -16,7 +17,7 @@ interface WelcomePageProps {
 }
 
 /** Draws the page. */
-export function WelcomePage({ onChoose, onRecent, onSample, onError }: WelcomePageProps) {
+export function WelcomePage({ onNew, onChoose, onRecent, onSample, onError }: WelcomePageProps) {
   const [recent, setRecent] = useState<RecentFolder[]>([]);
   useEffect(() => {
     window.reda.recentFolders().then(setRecent, onError);
@@ -36,11 +37,14 @@ export function WelcomePage({ onChoose, onRecent, onSample, onError }: WelcomePa
         </div>
 
         <div className="mt-6 grid gap-2">
-          <Button onClick={onSample} variant={recent.length > 0 ? 'outline' : 'default'}>
-            <BookOpen /> Try the sample document
+          <Button onClick={onNew}>
+            <FilePlus /> New document
           </Button>
-          <Button onClick={onChoose} variant={recent.length > 0 ? 'default' : 'outline'}>
+          <Button onClick={onChoose} variant="outline">
             <FolderOpen /> Open a folder
+          </Button>
+          <Button onClick={onSample} variant="outline">
+            <BookOpen /> Try the sample document
           </Button>
         </div>
         <p className="mt-3 text-muted-foreground">

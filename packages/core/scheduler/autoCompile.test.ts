@@ -86,4 +86,19 @@ describe('AutoCompiler', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(events).toEqual([]);
   });
+
+  it('finishes waiting edits and running compiles before it says so', async () => {
+    const { scheduler, events } = createScheduler();
+    const finished = vi.fn();
+    await scheduler.finish(); // nothing to do
+    scheduler.onEdit();
+    void scheduler.finish().then(finished);
+    await vi.advanceTimersByTimeAsync(1000);
+    scheduler.compileNow(); // remembered, so it belongs to it too
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(finished).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(finished).toHaveBeenCalledOnce();
+    expect(events).toEqual(['0 save', '0 start', '5 end', '5 save', '5 start', '10 end']);
+  });
 });

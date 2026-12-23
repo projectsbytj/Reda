@@ -14,7 +14,13 @@ import {
   type PdfArea,
   type TextContext,
 } from '@reda/core/browser';
-import type { CompileReport, Project, ProjectChange, Theme } from '../../shared/api.ts';
+import type {
+  CompileReport,
+  NewDocument,
+  Project,
+  ProjectChange,
+  Theme,
+} from '../../shared/api.ts';
 import {
   LatexEditor,
   type EditorMode,
@@ -24,6 +30,7 @@ import {
 } from '../editor/latexEditor.ts';
 import { isTallFile } from '../editor/visual/pictures.ts';
 import type { PdfClick } from '../pdf/pdfDisplay.ts';
+import { printPdf } from '../pdf/printPdf.ts';
 
 /** What is happening right now, for the status bar. */
 export type Activity = { phase: 'idle' } | CompileProgress;
@@ -78,6 +85,7 @@ export function useWorkspace() {
   const editor = useRef<LatexEditor | null>(null);
   const openFileRef = useRef<string | null>(null);
   const modeRef = useRef<EditorMode>('code');
+  const pdfRef = useRef<ShownPdf | null>(null);
   const pdfRootRef = useRef<string | null>(null);
   const filesRef = useRef<string[]>([]);
   const unsavedRef = useRef(false);
@@ -293,6 +301,57 @@ export function useWorkspace() {
     [markUnsaved, showError, write],
   );
 
+  /** Creates a document from a template and shows it. Throws if that fails. */
+  const createDocument = useCallback(
+    async (document: NewDocument) => {
+      await save();
+      const created = await window.reda.createDocument(document);
+      // The example text is there to be typed over, which is easiest in the visual view.
+      modeRef.current = 'visual';
+      setMode('visual');
+      await enterProject(created);
+    },
+    [enterProject, save],
+  );
+
+  /**
+   * Waits until the PDF contains the newest text. Returns its main document, or null if there
+   * is no PDF or if the text could not be saved, which has a message of its own.
+   */
+  const newestPdf = useCallback(async (): Promise<string | null> => {
+    await scheduler.current?.finish();
+    return unsavedRef.current ? null : pdfRootRef.current;
+  }, []);
+
+  /** Saves the PDF where the user wants it. */
+  const savePdf = useCallback(
+    async (chooseAgain: boolean) => {
+      try {
+        const rootFile = await newestPdf();
+        if (!rootFile) return;
+        const name = await window.reda.savePdf(rootFile, chooseAgain);
+        if (name) showLasting(`Saved as ${name}.`);
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [newestPdf, showError, showLasting],
+  );
+
+  /** Opens the print window of the system. */
+  const print = useCallback(async () => {
+    try {
+      if ((await newestPdf()) && pdfRef.current) await printPdf(pdfRef.current.data);
+    } catch (error) {
+      showError(error);
+    }
+  }, [newestPdf, showError]);
+
+  /** Shows the saved PDF in the file manager. */
+  const showSavedPdf = useCallback(() => {
+    if (pdfRootRef.current) window.reda.showSavedPdf(pdfRootRef.current).catch(showError);
+  }, [showError]);
+
   /** Switches between the code and the visual view. */
   const changeMode = useCallback((next: EditorMode) => {
     if (!canBeVisual(openFileRef.current)) return;
@@ -493,6 +552,7 @@ export function useWorkspace() {
 
   // The actions above need these, but must not be created again for every change.
   useEffect(() => {
+    pdfRef.current = pdf;
     pdfRootRef.current = pdf?.rootFile ?? null;
     filesRef.current = project?.files ?? [];
   }, [pdf, project]);
@@ -509,12 +569,14 @@ export function useWorkspace() {
     const stopClose = window.reda.onBeforeClose(save);
     // The editor handles Ctrl+S itself; this is for when the PDF or an equation has the focus.
     const onKeyDown = (event: KeyboardEvent) => {
-      const isShortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+      const isShortcut = (event.ctrlKey || event.metaKey) && !event.altKey;
       if (!isShortcut || event.defaultPrevented) return;
-      const key = event.key.toLowerCase();
-      if (key !== 's' && key !== 'o') return;
+      const key = (event.shiftKey ? 'shift+' : '') + event.key.toLowerCase();
+      if (!['s', 'o', 'p', 'shift+s'].includes(key)) return;
       event.preventDefault();
       if (key === 's') scheduler.current?.compileNow();
+      else if (key === 'shift+s') void savePdf(false);
+      else if (key === 'p') void print();
       else if (!event.repeat) void chooseFolder();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -525,7 +587,7 @@ export function useWorkspace() {
       stopClose();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [chooseFolder, handleChange, openProject, save, showError]);
+  }, [chooseFolder, handleChange, openProject, print, save, savePdf, showError]);
 
   // At the start: load the settings and continue where the user stopped.
   useEffect(() => {
@@ -574,6 +636,10 @@ export function useWorkspace() {
     chooseFolder,
     openRecent,
     openSample,
+    createDocument,
+    savePdf,
+    print,
+    showSavedPdf,
     attachEditor,
     goTo,
     applyFix,
