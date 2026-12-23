@@ -126,12 +126,10 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 ## Phase 4 (2026-12-22, Windows 11)
 
 - **Images:** the app tests paste and drop with artificial events, so that they leave the clipboard of
-  the person at the computer alone. **Not tested yet:** a real screenshot, a file copied in the file
-  manager, and Ubuntu.
+  the person at the computer alone.
 - **A table row that starts with `[` or `*` breaks the row above it**, because LaTeX reads it as an
   option of `\\`. Units such as `[mm]` are common there, so Reda puts the character in braces.
-- **Not tested yet:** cells copied from the real Excel, Google Sheets and LibreOffice. The tests use the
-  format that these programs are known to write.
+- **The table tests use the format that spreadsheets are known to write**, not the programs themselves.
 - **doi.org needs 2 to 10 seconds** for an answer, and refuses several questions at the same moment
   (error 429). Checked with nine DOIs: papers, books, a chapter, a preprint and software.
 - **Publishers call book chapters many things, even "other".** Reda looks at whether there is a book
@@ -144,6 +142,12 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 - With `natbib` and its style `plainnat`, a DOI with `_` can stop the compile, unless the document also
   loads the package `url`.
 
+### Hands-on test (2026-12-22, Windows 11)
+
+- **Passed:** the sample document, a real screenshot, a dragged image file, cells from a spreadsheet, a
+  DOI, recent folders, settings with dark colours, the shortcuts and the icon in the taskbar.
+- **Not tested yet:** Ubuntu, and which spreadsheet programs were used was not noted.
+
 ## Phase 5 (2026-12-22, Windows 11)
 
 - **Tested with the packaged app and a pretend update on a local server:** opening a document from the
@@ -151,9 +155,11 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   update, and restarting to install it. The pretend installer did nothing.
 - **electron-builder writes the icon into `reda.exe` without an extra download** since it uses
   `resedit`. Only the installer itself needs downloads: 7zip and NSIS.
-- **`npm audit` reports problems in `tar`, `tmp` and `zod`.** They belong to tools that run during
-  development and builds (electron-builder and mcpb), and only read files from this project. The
-  installed app does not contain them.
+- **`npm audit` reports problems in `tar`, `tmp`, `zod` and others.** They belong to tools that run
+  during development and builds (electron-builder and mcpb). The installed app does not contain them.
+- **One report does concern the installed app:** the `semver` 7.7.4 inside `electron-updater` can be
+  slow with a hostile version range. The updater only compares single versions, so Reda never reaches
+  that code. Update `electron-updater` when it uses `semver` 7.8.6 or newer.
 - **`default_app.asar` stays in the package** when it is built from the development copy of Electron.
   It is 0.1 MB and is never used, because the app starts only from `app.asar`.
 - **Not tested yet:** the installer itself, a real update from GitHub, everything on Ubuntu, and the
