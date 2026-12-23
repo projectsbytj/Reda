@@ -6,6 +6,7 @@
  * views leaves the file exactly as it was.
  */
 
+import { isolateHistory } from '@codemirror/commands';
 import {
   Annotation,
   EditorSelection,
@@ -18,6 +19,7 @@ import {
 } from '@codemirror/state';
 import { EditorView, keymap, showTooltip, type Tooltip } from '@codemirror/view';
 import {
+  addCaption,
   backspace,
   copyVisible,
   describeFormula,
@@ -25,13 +27,18 @@ import {
   enter,
   findMacros,
   isCode,
+  isFigureCode,
   moveFormula,
   pasteText,
+  removeFigure,
   replaceVisible,
   scanLatex,
+  setFigurePlacement,
+  setFigureWidth,
   textPosition,
   toggleStyle,
   typeText,
+  type FigureNode,
   type LatexNode,
   type Macro,
   type MathNode,
@@ -39,6 +46,8 @@ import {
   type TextEdit,
 } from '@reda/core/browser';
 import { drawDocument, type Drawing } from './drawing.ts';
+import { chooseImage, createFigureControls } from './figureControls.ts';
+import { figureHost } from './figureWidget.ts';
 import { createFormulaEditor } from './formulaEditor.ts';
 import { drawFormula } from './mathRendering.ts';
 
@@ -57,11 +66,14 @@ interface VisualState {
   /** Code that the user opened by clicking on it. */
   open: Range | null;
   formula: FormulaSession | null;
+  /** Start of the figure whose picture is selected. */
+  picked: number | null;
   drawing: Drawing;
 }
 
 const openCode = StateEffect.define<Range | null>();
 const openFormula = StateEffect.define<FormulaSession | null>();
+const pickFigure = StateEffect.define<number | null>();
 /** Marks edits that already follow the rules of the visual view. */
 const isRuled = Annotation.define<boolean>();
 /** Marks edits by the equation editor, with the new range of its formula. */
@@ -70,15 +82,16 @@ const formulaRange = Annotation.define<Range>();
 const touches = (range: Range, position: number) => range.from <= position && position <= range.to;
 
 const visualState = StateField.define<VisualState>({
-  create: (state) => build(state, null, null),
+  create: (state) => build(state, null, null, null),
 
   update(value, transaction) {
     const { state, docChanged, changes } = transaction;
-    let { open, formula } = value;
+    let { open, formula, picked } = value;
     const written = transaction.annotation(formulaRange);
 
     if (docChanged) {
       open &&= { from: changes.mapPos(open.from, -1), to: changes.mapPos(open.to, 1) };
+      if (picked !== null) picked = changes.mapPos(picked, 1);
       if (formula && written) formula = { ...formula, range: written };
       else if (formula) {
         const { from, to } = formula.range;
@@ -91,15 +104,22 @@ const visualState = StateField.define<VisualState>({
     // Opened parts close when the cursor leaves them.
     if (open && !touches(open, state.selection.main.head)) open = null;
     if (transaction.selection && !written) formula = null;
+    // Taking back a change of the controls leaves them open for the next choice.
+    const isUndo = transaction.isUserEvent('undo') || transaction.isUserEvent('redo');
+    if (transaction.selection && !isUndo) picked = null;
     for (const effect of transaction.effects) {
       if (effect.is(openCode)) open = effect.value;
       if (effect.is(openFormula)) formula = effect.value;
+      if (effect.is(pickFigure)) picked = effect.value;
     }
 
-    if (docChanged) return build(state, open, formula);
-    if (open === value.open) return formula === value.formula ? value : { ...value, formula };
+    if (docChanged) return build(state, open, formula, picked);
+    if (open === value.open && picked === value.picked) {
+      return formula === value.formula ? value : { ...value, formula };
+    }
     const { nodes, macros } = value;
-    return { nodes, macros, open, formula, drawing: drawDocument(state, nodes, macros, open) };
+    const drawing = drawDocument(state, nodes, macros, open, picked);
+    return { nodes, macros, open, formula, picked, drawing };
   },
 
   provide: (field) => [
@@ -116,6 +136,15 @@ const visualState = StateField.define<VisualState>({
       const isAlone = state.doc.sliceString(line.from, start).trim() === '';
       return { pos: isAlone ? line.from : start, create: formula.create };
     }),
+    showTooltip.compute([field], (state) => {
+      const { picked } = state.field(field);
+      if (picked === null) return null;
+      return { pos: picked, create: showFigureControls, above: true, strictSide: true };
+    }),
+    // The text cursor would suggest that typing goes there.
+    EditorView.editorAttributes.compute([field], (state): Record<string, string> =>
+      state.field(field).picked === null ? {} : { class: 'cm-picture-picked' },
+    ),
   ],
 });
 
@@ -123,11 +152,16 @@ function build(
   state: EditorState,
   open: Range | null,
   formula: FormulaSession | null,
+  pickedBefore: number | null,
 ): VisualState {
   const text = state.doc.toString();
   const nodes = scanLatex(text);
   const macros = findMacros(text);
-  return { nodes, macros, open, formula, drawing: drawDocument(state, nodes, macros, open) };
+  // The figure can be gone, or not simple enough for a picture anymore.
+  const isThere = nodes.some(({ kind, from }) => kind === 'figure' && from === pickedBefore);
+  const picked = isThere ? pickedBefore : null;
+  const drawing = drawDocument(state, nodes, macros, open, picked);
+  return { nodes, macros, open, formula, picked, drawing };
 }
 
 /** True where code is visible, so that keys must work as in the code view. */
@@ -203,6 +237,31 @@ function keyRule(rule: Rule, userEvent = 'input') {
   };
 }
 
+/**
+ * Backspace. Next to a picture it only selects it, so that one key never deletes a figure.
+ */
+function deleteBackward(view: EditorView): boolean {
+  const { main, ranges } = view.state.selection;
+  if (main.empty && ranges.length === 1 && !isCodeAt(view.state, main.head)) {
+    const nodes = visualNodes(view.state);
+    const start = textPosition(nodes, main.head);
+    const figure = figureAround(nodes, start);
+    if (figure && backspace(view.state.doc.toString(), nodes, start) === null) {
+      pick(view, figure);
+      return true;
+    }
+  }
+  return backspaceRule(view);
+}
+
+const backspaceRule = keyRule(
+  (text, nodes, range) =>
+    range.from === range.to
+      ? backspace(text, nodes, range.from)
+      : replaceVisible(text, nodes, range),
+  'delete.backward',
+);
+
 function deleteForward(view: EditorView): boolean {
   const { main } = view.state.selection;
   if (!main.empty || isCodeAt(view.state, main.head)) return false;
@@ -224,16 +283,7 @@ function deleteForward(view: EditorView): boolean {
 }
 
 const keys = keymap.of([
-  {
-    key: 'Backspace',
-    run: keyRule(
-      (text, nodes, range) =>
-        range.from === range.to
-          ? backspace(text, nodes, range.from)
-          : replaceVisible(text, nodes, range),
-      'delete.backward',
-    ),
-  },
+  { key: 'Backspace', run: deleteBackward },
   { key: 'Delete', run: deleteForward },
   {
     key: 'Enter',
@@ -260,13 +310,165 @@ const keys = keymap.of([
   },
 ]);
 
+/** Finds the figure that a position is in or next to. */
+const figureAround = (nodes: readonly LatexNode[], position: number) =>
+  nodes.find((node): node is FigureNode => node.kind === 'figure' && touches(node, position));
+
+/** The figure whose picture is selected. */
+function pickedNode(state: EditorState): FigureNode | null {
+  const visual = state.field(visualState, false);
+  if (!visual || visual.picked === null) return null;
+  const isPicked = (node: LatexNode): node is FigureNode =>
+    node.kind === 'figure' && node.from === visual.picked;
+  return visual.nodes.find(isPicked) ?? null;
+}
+
+/** Selects the picture of a figure, which opens its controls. */
+function pick(view: EditorView, { from, to, caption }: FigureNode): void {
+  view.dispatch({
+    selection: { anchor: caption?.from ?? to },
+    effects: pickFigure.of(from),
+  });
+  view.focus();
+}
+
+/** Closes the controls. The cursor is in the caption then, or after the figure. */
+function unpick(view: EditorView): void {
+  view.dispatch({ effects: pickFigure.of(null) });
+  view.focus();
+}
+
+/** Applies a change to a figure, as one step for undo. */
+function changeFigure(view: EditorView, edit: TextEdit | null): void {
+  if (!edit) return;
+  view.dispatch({
+    ...toTransaction(edit, 'input.figure'),
+    annotations: [isRuled.of(true), isolateHistory.of('full')],
+    scrollIntoView: edit.cursor !== undefined,
+  });
+}
+
+/** Creates the controls of the selected figure. */
+function showFigureControls(view: EditorView) {
+  const figure = () => pickedNode(view.state);
+  const change = (edit: (text: string, node: FigureNode) => TextEdit | null) => {
+    const node = figure();
+    if (node) changeFigure(view, edit(view.state.doc.toString(), node));
+  };
+  return createFigureControls(view, {
+    figure,
+    onWidth: (percent) => change((text, node) => setFigureWidth(text, node, percent)),
+    onPlacement: (choice) =>
+      change((text, node) => setFigurePlacement(text, visualNodes(view.state), node, choice)),
+    onReplace: () => {
+      const node = figure();
+      if (node) replaceImage(view, node);
+    },
+    onEditCode: () => {
+      const node = figure();
+      if (node) showCode(view, node);
+    },
+    onClose: () => unpick(view),
+  });
+}
+
+/** Lets the user choose another image for a figure. */
+function replaceImage(view: EditorView, { from }: FigureNode): void {
+  chooseImage((image) => view.state.facet(figureHost)?.replaceImage(from, image));
+}
+
+/** Finds the figure that a part of the page belongs to, for example where a file is dropped. */
+export function figureOfElement(view: EditorView, target: EventTarget | null): FigureNode | null {
+  const element = target instanceof Element ? target.closest('.v-figure') : null;
+  if (!element || !view.contentDOM.contains(element)) return null;
+  const position = view.posAtDOM(element);
+  const { doc } = view.state;
+  // This is the start or the end of the lines with the figure.
+  return (
+    visualNodes(view.state).find(
+      (node): node is FigureNode =>
+        node.kind === 'figure' &&
+        doc.lineAt(node.from).from <= position &&
+        position <= doc.lineAt(node.to).to,
+    ) ?? null
+  );
+}
+
+/** Start of the figure whose picture is selected, or null. */
+export function pickedFigure(state: EditorState): number | null {
+  return pickedNode(state)?.from ?? null;
+}
+
+/** Keys for a selected picture. Returns false for keys that do what they always do. */
+function pressKeyOnPicture(view: EditorView, event: KeyboardEvent): boolean {
+  const figure = pickedNode(view.state);
+  if (!figure || event.ctrlKey || event.altKey || event.metaKey) return false;
+  const { doc } = view.state;
+  const nodes = visualNodes(view.state);
+  const goTo = (position: number) =>
+    view.dispatch({ selection: { anchor: textPosition(nodes, position) }, scrollIntoView: true });
+  switch (event.key) {
+    case 'Escape':
+      unpick(view);
+      return true;
+    case 'Enter':
+      if (figure.caption) goTo(figure.caption.to);
+      else unpick(view);
+      return true;
+    case 'Backspace':
+    case 'Delete':
+      changeFigure(view, removeFigure(doc.toString(), figure));
+      return true;
+    case 'ArrowUp':
+    case 'ArrowLeft':
+      goTo(Math.max(doc.lineAt(figure.from).from - 1, 0));
+      return true;
+    case 'ArrowDown':
+    case 'ArrowRight': {
+      const next = doc.lineAt(figure.to).to + 1;
+      if (next <= doc.length) goTo(next);
+      else
+        changeFigure(view, {
+          changes: [{ from: figure.to, to: figure.to, insert: '\n\n' }],
+          cursor: figure.to + 2,
+        });
+      return true;
+    }
+    case 'Tab':
+      if (event.shiftKey) return false;
+      view.dom.querySelector<HTMLElement>('.figure-controls button')?.focus();
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** Copies the code of a selected picture. Returns false if there is none. */
+function copyPicture(view: EditorView, event: ClipboardEvent): FigureNode | null {
+  const figure = pickedNode(view.state);
+  if (!figure || !event.clipboardData) return null;
+  event.clipboardData.setData('text/plain', view.state.sliceDoc(figure.from, figure.to));
+  event.preventDefault();
+  return figure;
+}
+
 /** Parts that are drawn as one element and can be opened. */
 const canOpen = (node: LatexNode) =>
   node.kind === 'math' || node.kind === 'chip' || node.kind === 'frame';
 
 /** Clicks open an equation in its editor, and anything else as code. */
 const domEvents = EditorView.domEventHandlers({
+  copy: (event, view) => copyPicture(view, event) !== null,
+  cut(event, view) {
+    const figure = copyPicture(view, event);
+    if (figure) changeFigure(view, removeFigure(view.state.doc.toString(), figure));
+    return figure !== null;
+  },
   keydown(event, view) {
+    if (pressKeyOnPicture(view, event)) {
+      event.preventDefault();
+      return true;
+    }
     // The equation editor needs a moment to appear. Keys pressed until then are for it.
     const { formula } = view.state.field(visualState);
     if (!formula || event.ctrlKey || event.altKey || event.metaKey) return false;
@@ -274,7 +476,27 @@ const domEvents = EditorView.domEventHandlers({
     event.preventDefault();
     return true;
   },
+  click(event, view) {
+    const button = event.target instanceof Element && event.target.closest('[data-figure-action]');
+    const figure = button && figureOfElement(view, button);
+    if (!button || !figure) return false;
+    if (button.getAttribute('data-figure-action') === 'find') replaceImage(view, figure);
+    else {
+      changeFigure(view, addCaption(view.state.doc.toString(), figure));
+      view.focus();
+    }
+    return true;
+  },
   mousedown(event, view) {
+    const figure = figureOfElement(view, event.target);
+    if (figure && event.target instanceof Element && event.button === 0) {
+      event.preventDefault();
+      // A click beside the picture closes the controls. Buttons wait for the complete click.
+      if (event.target.closest('[data-figure-action]')) return true;
+      if (event.target.closest('.v-picture')) pick(view, figure);
+      else view.dispatch({ selection: { anchor: figure.caption?.to ?? figure.to } });
+      return true;
+    }
     const element = event.target instanceof Element ? event.target.closest('.v-open') : null;
     if (!element || event.button !== 0) return false;
     event.preventDefault();
@@ -399,10 +621,19 @@ export function openFormulaAt(view: EditorView, position: number): boolean {
 
 /** Shows the code at a position if it is hidden, for example because of an error in it. */
 export function revealCodeAt(view: EditorView, position: number): void {
-  const node = visualNodes(view.state).find(
-    (part) => canOpen(part) && part.from <= position && position < part.to,
+  const node = visualNodes(view.state).find((part) =>
+    part.kind === 'figure'
+      ? position === part.from || isFigureCode(part, position)
+      : canOpen(part) && part.from <= position && position < part.to,
   );
   if (node) showCode(view, node, position);
+}
+
+/** Selects the picture at a position. Returns false if there is none. */
+export function pickFigureAt(view: EditorView, position: number): boolean {
+  const figure = figureAround(visualNodes(view.state), position);
+  if (figure) pick(view, figure);
+  return figure !== undefined;
 }
 
 /** Everything that turns the code editor into the visual one. */

@@ -25,12 +25,14 @@ import {
   parseCells,
   replaceVisible,
   scanLatex,
+  setFigureImage,
   setHeading,
   textPosition,
   toggleList,
   toggleStyle,
   type Bibliography,
   type Diagnostic,
+  type ImageResult,
   type ListName,
   type QuickFix,
   type Range,
@@ -39,8 +41,13 @@ import {
   type TextStyle,
   type WordInPdf,
 } from '@reda/core/browser';
+import { figureHost } from './visual/figureWidget.ts';
+import { PictureStore } from './visual/pictures.ts';
 import {
   openFormulaAt,
+  figureOfElement,
+  pickedFigure,
+  pickFigureAt,
   revealCodeAt,
   toTransaction,
   visualNodes,
@@ -63,6 +70,12 @@ export type FormatCommand =
  */
 export type ReplaceDoi = (key: string, bibliography: Bibliography | null) => boolean;
 
+/**
+ * Shows another image in a figure. Returns false if the user has removed the figure in the
+ * meantime.
+ */
+export type ShowImage = (path: string) => boolean;
+
 /** What the editor reports to the app. */
 export interface EditorEvents {
   /** The user changed the text. */
@@ -79,6 +92,10 @@ export interface EditorEvents {
   onDoi: (doi: string, replace: ReplaceDoi) => void;
   /** The user pasted or dropped images. */
   onImages: (images: File[]) => void;
+  /** The user chose another image for a figure. */
+  onReplaceImage: (image: File, show: ShowImage) => void;
+  /** Reads an image of the open document. */
+  readImage: (path: string) => Promise<ImageResult>;
   /** The formatting at the cursor changed; null in the code view. */
   onContext: (context: TextContext | null) => void;
 }
@@ -177,13 +194,18 @@ export class LatexEditor {
   #context = '';
   /** True while text is loaded by the app, which is not an edit by the user. */
   #loading = false;
-  /** Pasted DOIs that are being looked up. They move along when the text changes. */
-  readonly #dois = new Set<Range>();
+  /**
+   * Places that something is about to be written to: pasted DOIs that are being looked up,
+   * and figures that get another image. They move along when the text changes.
+   */
+  readonly #waiting = new Set<Range>();
+  readonly #pictures: PictureStore;
   /** True while the keys for "paste as plain text" (Ctrl+Shift+V) are down. */
   #isPlainPaste = false;
 
   constructor(parent: HTMLElement, events: EditorEvents) {
     this.#events = events;
+    this.#pictures = new PictureStore(events.readImage);
     this.#extensions = [
       keymap.of([
         {
@@ -246,13 +268,20 @@ export class LatexEditor {
           // Word and Excel add a picture of the copied text. The text itself is wanted then.
           if (images.length === 0 || event.clipboardData?.getData('text/plain')) return false;
           event.preventDefault();
-          events.onImages(images);
+          const figure = pickedFigure(this.#view.state);
+          if (figure === null) events.onImages(images);
+          else this.#replaceImage(figure, images[0]!);
           return true;
         },
         drop: (event, view) => {
           const images = imagesIn(event.dataTransfer);
           if (images.length === 0) return false;
           event.preventDefault();
+          const figure = this.#mode === 'visual' && figureOfElement(view, event.target);
+          if (figure) {
+            this.#replaceImage(figure.from, images[0]!);
+            return true;
+          }
           const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY });
           if (anchor !== null) view.dispatch({ selection: { anchor } });
           events.onImages(images);
@@ -260,11 +289,15 @@ export class LatexEditor {
         },
       }),
       theme,
+      figureHost.of({
+        pictures: this.#pictures,
+        replaceImage: (figure, image) => this.#replaceImage(figure, image),
+      }),
       EditorView.lineWrapping,
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.#loading) events.onEdit();
         if (update.docChanged) {
-          for (const range of this.#dois) {
+          for (const range of this.#waiting) {
             range.from = update.changes.mapPos(range.from, 1);
             range.to = update.changes.mapPos(range.to, -1);
           }
@@ -339,6 +372,26 @@ export class LatexEditor {
     return this.#insertBlock(edit);
   }
 
+  /** Shows images again after files in the project folder changed. */
+  refreshImages(changed: readonly string[]): void {
+    this.#pictures.refresh(changed);
+  }
+
+  /** Hands an image for the figure at a position to the app, which saves it first. */
+  #replaceImage(figure: number, image: File): void {
+    const range: Range = { from: figure, to: figure + 1 };
+    this.#waiting.add(range);
+    this.#events.onReplaceImage(image, (path) => {
+      // Not there anymore after another document was opened.
+      if (!this.#waiting.delete(range)) return false;
+      const node = scanLatex(this.text).find(({ from }) => from === range.from);
+      if (node?.kind !== 'figure') return false;
+      const edit = toTransaction(setFigureImage(node, path), 'input.figure');
+      this.#view.dispatch({ ...edit, scrollIntoView: false });
+      return true;
+    });
+  }
+
   /** Inserts a DOI as text and asks for its citation. Returns false inside other code. */
   #insertDoi(doi: string): boolean {
     const view = this.#view;
@@ -356,10 +409,10 @@ export class LatexEditor {
 
     const end = view.state.selection.main.head;
     const range: Range = { from: end - insert.length, to: end };
-    this.#dois.add(range);
+    this.#waiting.add(range);
     this.#events.onDoi(doi, (key, bibliography) => {
       // Not there anymore after another document was opened.
-      const isKnown = this.#dois.delete(range);
+      const isKnown = this.#waiting.delete(range);
       const now = this.text;
       if (!isKnown || now.slice(range.from, range.to) !== insert) return false;
       const { head } = view.state.selection.main;
@@ -377,7 +430,8 @@ export class LatexEditor {
     const { main } = this.#view.state.selection;
     // Inside code, such as another table or a listing, the user wants the text itself.
     const isInCode = nodes.some(
-      ({ kind, from, to }) => kind === 'chip' && from < main.head && main.head < to,
+      ({ kind, from, to }) =>
+        (kind === 'chip' || kind === 'figure') && from < main.head && main.head < to,
     );
     return !isInCode && this.#insertBlock(insertTable(text, nodes, main, cells));
   }
@@ -388,14 +442,15 @@ export class LatexEditor {
     const view = this.#view;
     view.dispatch(toTransaction(edit, 'input.paste'));
     view.focus();
-    // The visual view shows it as a box. Open it, so the caption can be typed.
+    // The visual view shows a table as a box. Open it, so the caption can be typed.
     if (this.#mode === 'visual') revealCodeAt(view, view.state.selection.main.head);
     return true;
   }
 
   /** Shows another document. A new state also clears the undo history of the old one. */
   load(text: string): void {
-    this.#dois.clear();
+    this.#waiting.clear();
+    this.#pictures.clear();
     this.#loading = true;
     this.#view.setState(this.#createState(text));
     this.#loading = false;
@@ -442,6 +497,8 @@ export class LatexEditor {
     });
     this.#view.focus();
     if (this.#mode !== 'visual') return;
+    // A click on a picture in the PDF, not on the words of its caption.
+    if (word === null && pickFigureAt(this.#view, position)) return;
     if (word === undefined || !openFormulaAt(this.#view, position)) {
       revealCodeAt(this.#view, position);
     }

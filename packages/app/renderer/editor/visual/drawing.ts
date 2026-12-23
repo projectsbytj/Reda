@@ -9,12 +9,16 @@ import type { EditorState, Range as DecorationRange } from '@codemirror/state';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 import {
   describeFormula,
+  figureImage,
+  figureSize,
+  type FigureNode,
   type LatexNode,
   type ListNode,
   type Macro,
   type MathNode,
   type Range,
 } from '@reda/core/browser';
+import { FigureWidget } from './figureWidget.ts';
 import { drawFormula } from './mathRendering.ts';
 import { FormulaWidget, TextWidget } from './widgets.ts';
 
@@ -40,12 +44,14 @@ const CLASS_OF_BLOCK: Record<string, string> = {
  * Draws a document.
  *
  * @param open Code that the user opened, which is shown as it is.
+ * @param picked Start of the figure whose controls are open.
  */
 export function drawDocument(
   state: EditorState,
   nodes: readonly LatexNode[],
   macros: Record<string, Macro>,
   open: Range | null,
+  picked: number | null,
 ): Drawing {
   const { doc } = state;
   const text = doc.toString();
@@ -150,6 +156,51 @@ export function drawDocument(
     );
   };
 
+  /** Draws the picture of a figure. The caption stays text, and the code around it is hidden. */
+  const drawFigure = (node: FigureNode) => {
+    const { image, caption } = node;
+    const widget = new FigureWidget({
+      path: figureImage(text, node),
+      size: figureSize(node),
+      isCentered: node.isCentered,
+      isPicked: node.from === picked,
+      hasCaption: caption !== null,
+    });
+    const from = doc.lineAt(node.from).from;
+    const { to } = doc.lineAt(node.to);
+    if (!caption) {
+      finishLines({ from, to });
+      hidden.push(SKIP.range(from, to));
+      decorations.push(Decoration.replace({ widget, block: true }).range(from, to));
+      return;
+    }
+    const first = doc.lineAt(caption.from);
+    const last = doc.lineAt(caption.to);
+    finishLines({ from, to: first.to });
+    if (last.to < to) finishLines({ from: last.to + 1, to });
+    for (const code of [
+      { from, to: caption.from },
+      { from: caption.to, to },
+    ]) {
+      hidden.push(SKIP.range(code.from, code.to));
+      decorations.push(HIDE.range(code.from, code.to));
+    }
+    const isAbove = image.from < caption.from;
+    decorations.push(
+      isAbove
+        ? Decoration.widget({ widget, block: true, side: -1 }).range(from)
+        : Decoration.widget({ widget, block: true, side: 1 }).range(to),
+    );
+    // Without its line breaks, the hidden code is on the same line as the caption.
+    const className = `v-figure-caption${node.isCentered ? ' v-center' : ''}`;
+    decorations.push(Decoration.line({ class: className }).range(from));
+    if (last.from > first.from) styleLines(className, { from: first.to + 1, to: last.from });
+    if (caption.from === caption.to) {
+      const placeholder = new TextWidget('Write a caption', 'v-placeholder');
+      decorations.push(Decoration.widget({ widget: placeholder, side: 1 }).range(caption.from));
+    }
+  };
+
   if (open) {
     mark('v-code', open);
     finishLines(open);
@@ -182,6 +233,9 @@ export function drawDocument(
         break;
       case 'list':
         drawList(node);
+        break;
+      case 'figure':
+        drawFigure(node);
         break;
       case 'math':
         drawMath(node);

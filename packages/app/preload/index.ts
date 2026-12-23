@@ -36,6 +36,7 @@ const api: RedaApi = {
   changedText: (file) => request(IpcChannel.changedText, file),
   acceptChange: (file, text) => request(IpcChannel.acceptChange, file, text),
   saveImage: (file, name, data) => request(IpcChannel.saveImage, file, name, data),
+  readImage: (file, image) => request(IpcChannel.readImage, file, image),
   addCitation: (file, doi) => request(IpcChannel.addCitation, file, doi),
   compile: (file) => request(IpcChannel.compile, file),
   sourceAt: (rootFile, page, x, y) => request(IpcChannel.sourceAt, rootFile, page, x, y),

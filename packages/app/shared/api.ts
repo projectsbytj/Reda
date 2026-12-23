@@ -12,6 +12,7 @@ import type {
   AddedCitation,
   CompileProgress,
   Diagnostic,
+  ImageResult,
   PdfArea,
   SaveResult,
   SourceLine,
@@ -108,6 +109,11 @@ export interface RedaApi {
    */
   saveImage(file: string, name: string, data: Uint8Array): Promise<string>;
   /**
+   * Reads an image that a file shows with \includegraphics, to draw it in the visual view.
+   * The path is the one in the document; images outside the project are refused.
+   */
+  readImage(file: string, image: string): Promise<ImageResult>;
+  /**
    * Looks up a DOI on the internet and adds the source to the list of references of the
    * document that the file belongs to.
    */
@@ -161,6 +167,7 @@ export const IpcChannel = {
   changedText: 'file:changed-text',
   acceptChange: 'file:accept-change',
   saveImage: 'image:save',
+  readImage: 'image:read',
   addCitation: 'citation:add',
   projectChange: 'project:change',
   compile: 'compile:run',

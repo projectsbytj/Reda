@@ -84,6 +84,17 @@ describe('scanLatex', () => {
       expect(inside).toMatchObject({ kind: 'style', style: 'bold' });
     });
 
+    it('leaves out line breaks at the edges of the caption, but no typed spaces', () => {
+      const caption = (code: string) => {
+        const text = figure(`${image}\\caption{${code}}`);
+        const [node] = scanLatex(text);
+        return node?.kind === 'figure' && text.slice(node.caption!.from, node.caption!.to);
+      };
+      expect(caption('\n  A\n  beam\n')).toBe('A\n  beam');
+      expect(caption(' A beam ')).toBe(' A beam ');
+      expect(caption('\n')).toBe('');
+    });
+
     it.each([
       ['no caption', image],
       ['a caption above', `\\caption{A}${image}`],

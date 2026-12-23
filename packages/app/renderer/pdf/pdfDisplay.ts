@@ -6,21 +6,9 @@
  * position. Only pages near the visible part are drawn, so long documents stay fast.
  */
 
-import {
-  getDocument,
-  GlobalWorkerOptions,
-  type PDFDocumentProxy,
-  type PDFPageProxy,
-  type RenderTask,
-} from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
 import { wordAt, type PdfArea, type WordInPdf } from '@reda/core/browser';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-// Reading PDFs is slow work, so pdf.js does it in a background worker.
-GlobalWorkerOptions.workerSrc = workerUrl;
-
-/** pdf.js's data files for special fonts and images; see electron.vite.config.ts. */
-const DATA = new URL('pdfjs/', document.baseURI).href;
+import { openPdf } from './openPdf.ts';
 
 /** CSS pixels per PDF point at 100 %: a point is 1/72 inch, a CSS pixel 1/96 inch. */
 const PIXELS_PER_POINT = 96 / 72;
@@ -110,13 +98,7 @@ export class PdfDisplay {
    */
   async show(data: Uint8Array, keepPosition: boolean): Promise<void> {
     const request = ++this.#latestLoad;
-    const loaded = await getDocument({
-      data,
-      cMapUrl: `${DATA}cmaps/`,
-      iccUrl: `${DATA}iccs/`,
-      standardFontDataUrl: `${DATA}standard_fonts/`,
-      wasmUrl: `${DATA}wasm/`,
-    }).promise;
+    const loaded = await openPdf(data);
     if (request !== this.#latestLoad) {
       void loaded.loadingTask.destroy();
       return;

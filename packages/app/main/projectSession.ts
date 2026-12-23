@@ -15,6 +15,7 @@ import {
   listDocuments,
   listProjectFiles,
   ProjectFileError,
+  readImage,
   readSyncTex,
   relativeToProject,
   resolveInside,
@@ -24,6 +25,7 @@ import {
   type AddedCitation,
   type CompilerAdapter,
   type CompileProgress,
+  type ImageResult,
   type PdfArea,
   type SaveResult,
   type SourceLine,
@@ -91,6 +93,11 @@ export class ProjectSession {
   /** Saves an image for the document that a file belongs to; see saveImage in core. */
   async saveImage(file: string, name: string, data: Uint8Array): Promise<string> {
     return saveImage(this.#root, file, name, data);
+  }
+
+  /** Reads an image that a file shows; see readImage in core. */
+  async readImage(file: string, image: string): Promise<ImageResult> {
+    return readImage(this.#root, file, image);
   }
 
   /** Adds a source to the references of a document; see addCitation in core. */

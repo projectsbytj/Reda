@@ -567,7 +567,11 @@ class Scanner {
       } else if (name !== 'label') {
         const code = text.slice(inner.from, inner.to);
         if (caption || NOT_IN_CAPTION.test(code) || this.#hasComment(inner)) return null;
-        caption = inner;
+        // Line breaks at the edges only make the code readable.
+        const start = /^\s*\n\s*/.exec(code)?.[0].length ?? 0;
+        const rest = code.slice(start);
+        const length = rest.length - (/\s*\n\s*$/.exec(rest)?.[0].length ?? 0);
+        caption = { from: inner.from + start, to: inner.from + start + length };
       }
     }
     if (!image) return null;

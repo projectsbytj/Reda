@@ -174,6 +174,10 @@ export function registerIpcHandlers(options: IpcOptions): void {
     currentSession().saveImage(text(file), text(name), bytes(data)),
   );
 
+  handle(IpcChannel.readImage, async (_event, file, image) =>
+    currentSession().readImage(text(file), text(image)),
+  );
+
   handle(IpcChannel.addCitation, async (_event, file, doi) => {
     const checked = findDoi(text(doi));
     if (!checked) throw new ProjectFileError('This is not a DOI.');

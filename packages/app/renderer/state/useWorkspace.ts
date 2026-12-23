@@ -20,6 +20,7 @@ import {
   type EditorMode,
   type FormatCommand,
   type ReplaceDoi,
+  type ShowImage,
 } from '../editor/latexEditor.ts';
 import type { PdfClick } from '../pdf/pdfDisplay.ts';
 
@@ -245,6 +246,7 @@ export function useWorkspace() {
   /** Reacts to changes in the project folder, for example edits made by an AI assistant. */
   const handleChange = useCallback(async ({ files, changed }: ProjectChange) => {
     setProject((current) => current && { ...current, files });
+    editor.current?.refreshImages(changed);
     // A save that is under way would look like someone else's change.
     await savingRef.current.catch(() => {});
     const file = openFileRef.current;
@@ -357,6 +359,24 @@ export function useWorkspace() {
     [showError, showLasting],
   );
 
+  /** Saves an image in the project and shows it in a figure that is there already. */
+  const replaceImage = useCallback(
+    async (image: File, show: ShowImage) => {
+      const file = openFileRef.current;
+      if (!file) return;
+      try {
+        const data = new Uint8Array(await image.arrayBuffer());
+        const saved = await window.reda.saveImage(file, image.name, data);
+        if (!show(saved)) {
+          showLasting(`The image was saved as ${saved}, but the figure is not there anymore.`);
+        }
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [showError, showLasting],
+  );
+
   /** Looks up a pasted DOI and replaces it with a citation. */
   const cite = useCallback(
     async (doi: string, replace: ReplaceDoi) => {
@@ -397,6 +417,11 @@ export function useWorkspace() {
         isDocument: () => canBeVisual(openFileRef.current),
         onDoi: (doi, replace) => void cite(doi, replace),
         onImages: (images) => void insertImages(images),
+        onReplaceImage: (image, show) => void replaceImage(image, show),
+        readImage: async (path) => {
+          const file = openFileRef.current;
+          return file ? window.reda.readImage(file, path) : { status: 'missing' };
+        },
         onContext: setContext,
       });
       editor.current = created;
@@ -405,7 +430,7 @@ export function useWorkspace() {
         editor.current = null;
       };
     },
-    [changeMode, cite, insertImages, markUnsaved, showInPdf],
+    [changeMode, cite, insertImages, markUnsaved, replaceImage, showInPdf],
   );
 
   /** Opens the file of a problem and puts the cursor on its line. */

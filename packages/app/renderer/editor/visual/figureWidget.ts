@@ -1,0 +1,174 @@
+/**
+ * The picture of a figure in the visual view. Its caption is not part of it: that stays
+ * normal text of the editor.
+ */
+
+import { Facet } from '@codemirror/state';
+import { WidgetType, type EditorView } from '@codemirror/view';
+import type { FigureSize } from '@reda/core/browser';
+import type { PictureStore } from './pictures.ts';
+
+/** What figures need from the rest of the app. */
+export interface FigureHost {
+  pictures: PictureStore;
+  /**
+   * Saves an image in the project and shows it in a figure.
+   *
+   * @param figure Where the figure starts.
+   */
+  replaceImage: (figure: number, image: File) => void;
+}
+
+/** Gives the visual view its FigureHost. */
+export const figureHost = Facet.define<FigureHost, FigureHost | null>({
+  combine: ([host]) => host ?? null,
+});
+
+/** Everything that decides how the picture looks. */
+export interface FigureLook {
+  /** The path of the image in the document. */
+  path: string;
+  size: FigureSize;
+  isCentered: boolean;
+  /** True while the controls of the figure are open. */
+  isPicked: boolean;
+  hasCaption: boolean;
+}
+
+/** The text width of a normal article in points of 1/72.27 inch. */
+const TEXT_WIDTH = 345;
+/** Taller pictures are shown smaller, so that they fit on the screen with their caption. */
+const MAX_HEIGHT_REM = 28;
+
+const MESSAGES = {
+  missing: 'was not found',
+  outside: 'is outside the project folder, so Reda does not show it',
+  unsupported: 'cannot be shown. LaTeX needs a PNG, JPG or PDF file',
+};
+
+/**
+ * The part of the text width that a picture takes in the PDF, in percent. A length such as
+ * 8 cm is compared with the text width of a normal article, because only LaTeX knows the real
+ * one.
+ */
+function widthOf(size: FigureSize, natural: { width: number; height: number }): number {
+  const points =
+    size.kind === 'share'
+      ? size.share * TEXT_WIDTH
+      : size.kind === 'width'
+        ? size.points
+        : size.kind === 'height'
+          ? (size.points * natural.width) / natural.height
+          : natural.width * (size.kind === 'original' ? size.scale : 1);
+  return Math.min((points / TEXT_WIDTH) * 100, 100);
+}
+
+export class FigureWidget extends WidgetType {
+  readonly #look: FigureLook;
+  readonly #key: string;
+  /** Stops listening for news about the image, for every element that shows one. */
+  static readonly #stops = new WeakMap<HTMLElement, () => void>();
+
+  constructor(look: FigureLook) {
+    super();
+    this.#look = look;
+    this.#key = JSON.stringify(look);
+  }
+
+  override eq(other: FigureWidget): boolean {
+    return other.#key === this.#key;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const element = document.createElement('div');
+    const picture = document.createElement('div');
+    picture.className = 'v-picture';
+    element.append(picture);
+    this.#connect(element, view);
+    return element;
+  }
+
+  /** Changes the element instead of replacing it, so the picture never flashes. */
+  override updateDOM(element: HTMLElement, view: EditorView): boolean {
+    if (!element.classList.contains('v-figure')) return false;
+    FigureWidget.#stops.get(element)?.();
+    this.#connect(element, view);
+    return true;
+  }
+
+  override destroy(element: HTMLElement): void {
+    FigureWidget.#stops.get(element)?.();
+    FigureWidget.#stops.delete(element);
+  }
+
+  /** Lets the editor handle clicks. */
+  override ignoreEvent(): boolean {
+    return false;
+  }
+
+  /** Shows the picture now, and again whenever there is news about it. */
+  #connect(element: HTMLElement, view: EditorView): void {
+    const pictures = view.state.facet(figureHost)?.pictures;
+    if (!pictures) return;
+    const show = () => {
+      this.#show(element, pictures);
+      view.requestMeasure();
+    };
+    // Listening comes first, because it also starts the loading.
+    FigureWidget.#stops.set(element, pictures.watch(this.#look.path, show));
+    this.#show(element, pictures);
+  }
+
+  #show(element: HTMLElement, pictures: PictureStore): void {
+    const { path, size, isCentered, isPicked, hasCaption } = this.#look;
+    element.className = 'v-figure';
+    element.classList.toggle('v-center', isCentered);
+    element.classList.toggle('v-picked', isPicked);
+
+    const picture = element.querySelector<HTMLElement>('.v-picture')!;
+    const { status, image, size: natural } = pictures.get(path);
+    const isMessage = status !== 'ready' && status !== 'loading';
+    picture.classList.toggle('v-picture-message', isMessage);
+    // Until the size is known, a usual shape keeps the place free.
+    const { width, height } = natural ?? { width: 300, height: 200 };
+    picture.style.width = isMessage
+      ? ''
+      : `min(${widthOf(size, { width, height })}%, ${(MAX_HEIGHT_REM * width) / height}rem)`;
+    picture.style.aspectRatio = isMessage ? '' : `${width} / ${height}`;
+    picture.title = isMessage ? '' : 'Click to change the picture';
+
+    if (status === 'ready' && image) {
+      // An element can only be in one place, but two figures can show the same image.
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', `Image ${path}`);
+      canvas.getContext('2d')!.drawImage(image, 0, 0);
+      picture.replaceChildren(canvas);
+    } else if (isMessage) {
+      const message = document.createElement('span');
+      message.textContent = `${path} ${MESSAGES[status]}.`;
+      picture.replaceChildren(message, actionButton('Find image', 'find'));
+    }
+    // While an image is read again, the old picture stays.
+
+    element.querySelector('.v-add-caption')?.remove();
+    if (!hasCaption) {
+      const line = document.createElement('div');
+      line.className = 'v-add-caption';
+      line.append(actionButton('Add caption', 'add-caption'));
+      element.append(line);
+    }
+  }
+}
+
+/** Creates a button; visualView.ts handles clicks on elements with this attribute. */
+function actionButton(label: string, action: 'find' | 'add-caption'): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'v-button';
+  button.textContent = label;
+  button.dataset['figureAction'] = action;
+  return button;
+}
