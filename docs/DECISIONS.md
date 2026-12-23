@@ -210,3 +210,12 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 - **Only the end of the `.bib` file is written**, so entries of the user cannot get lost.
 - **For an included file, a biblatex document or a list written by hand, Reda explains what to add**
   instead of changing a file that is not on screen.
+- **Recent folders are listed by an id.** The interface never sends a path, so it cannot ask for a
+  folder that the user has not chosen before.
+- **The sample is copied to the documents folder**, because a document needs a normal folder that the
+  user can write in. An existing copy is never replaced.
+- **The theme uses Electron's `nativeTheme`.** The page already follows the computer's light or dark
+  setting, and this changes the system's own dialogs along with it.
+- **Ctrl+Shift+M and Ctrl+Shift+E insert an equation.** Ctrl+M already has a meaning in the editor.
+- **Icons are drawn as SVG in the repository.** `npm run make-icons` turns them into PNG and ICO files
+  with Electron, so no extra image library is needed.

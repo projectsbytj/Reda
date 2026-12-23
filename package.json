@@ -25,6 +25,7 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
     "fetch-electron": "install-electron",
     "fetch-tectonic": "node scripts/fetch-tectonic.mjs",
+    "make-icons": "electron scripts/make-icons.mjs",
     "capture-logs": "node scripts/capture-logs.mjs",
     "tectonic": "node scripts/tectonic.mjs"
   },

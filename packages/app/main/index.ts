@@ -6,11 +6,13 @@
  */
 
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session } from 'electron';
 import { TectonicAdapter, tectonicExecutablePath } from '@reda/core';
 import { IpcChannel } from '../shared/api.ts';
 import { APP_ORIGIN, registerAppScheme, serveInterface } from './appProtocol.ts';
+import icon from '../resources/icon.png?asset';
 import { closeProject, registerIpcHandlers } from './ipc.ts';
+import { readSettings } from './settings.ts';
 
 /** How long the interface may take to save before the user is asked what to do. */
 const SAVE_TIMEOUT_MS = 5000;
@@ -39,6 +41,7 @@ function createWindow(): void {
     // Stay hidden until the page is drawn, which avoids a white flash at startup.
     show: false,
     title: 'Reda',
+    icon,
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/index.cjs'),
       // These are Electron's defaults, but they are written out because they are
@@ -122,7 +125,11 @@ void app.whenReady().then(() => {
     tectonicPath: tectonicPath(),
     trustedOrigin: origin,
   });
-  createWindow();
+  // Before the window opens, so that it does not change colour while the user looks at it.
+  void readSettings().then(({ theme }) => {
+    nativeTheme.themeSource = theme;
+    createWindow();
+  });
 });
 
 app.on('will-quit', closeProject);

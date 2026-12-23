@@ -6,17 +6,20 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
 import { DEFAULT_COMPILE_DELAY_MS } from '@reda/core';
-import type { Settings } from '../shared/api.ts';
+import { THEMES, type Settings, type Theme } from '../shared/api.ts';
 
 /** The settings plus what only the main process needs. */
 export interface StoredSettings extends Settings {
   /** Full path of the folder that was open last. */
   lastFolder: string | null;
+  /** Full paths of the folders that were open, the newest first. */
+  recentFolders: string[];
 }
 
 /** Limits for the countdown: shorter would compile in the middle of words. */
 const MIN_DELAY_MS = 500;
 const MAX_DELAY_MS = 60_000;
+const MAX_RECENT = 8;
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
@@ -31,18 +34,42 @@ export async function readSettings(): Promise<StoredSettings> {
   }
   const delay = stored['compileDelayMs'];
   const folder = stored['lastFolder'];
+  const recent = stored['recentFolders'];
   return {
     compileDelayMs:
       typeof delay === 'number' && delay >= MIN_DELAY_MS && delay <= MAX_DELAY_MS
         ? delay
         : DEFAULT_COMPILE_DELAY_MS,
+    theme: THEMES.find((theme) => theme === stored['theme']) ?? 'system',
+    recentFolders: Array.isArray(recent)
+      ? recent.filter((entry): entry is string => typeof entry === 'string').slice(0, MAX_RECENT)
+      : [],
     lastFolder: typeof folder === 'string' ? folder : null,
   };
 }
 
-/** Changes some settings and keeps the others. */
-export async function updateSettings(changes: Partial<StoredSettings>): Promise<void> {
-  const settings = { ...(await readSettings()), ...changes };
-  await fs.mkdir(path.dirname(settingsFile()), { recursive: true });
-  await fs.writeFile(settingsFile(), `${JSON.stringify(settings, null, 2)}\n`);
+let lastUpdate: Promise<void> = Promise.resolve();
+
+/**
+ * Changes some settings and keeps the others.
+ *
+ * @param change Gets the newest settings, for a change that depends on them.
+ */
+export function updateSettings(
+  change: (current: StoredSettings) => Partial<StoredSettings>,
+): Promise<void> {
+  // One after the other, so two changes at the same moment cannot undo each other.
+  const update = lastUpdate.then(async () => {
+    const current = await readSettings();
+    const settings = { ...current, ...change(current) };
+    await fs.mkdir(path.dirname(settingsFile()), { recursive: true });
+    await fs.writeFile(settingsFile(), `${JSON.stringify(settings, null, 2)}\n`);
+  });
+  lastUpdate = update.catch(() => {});
+  return update;
+}
+
+/** Checks a theme that comes from the interface. */
+export function isTheme(value: unknown): value is Theme {
+  return THEMES.some((theme) => theme === value);
 }

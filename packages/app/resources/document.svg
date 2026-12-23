@@ -1,0 +1,12 @@
+<!-- The icon of .tex files that open in Reda: the same picture on a sheet of paper. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <path d="M52 12h108l56 56v164a12 12 0 0 1-12 12H52a12 12 0 0 1-12-12V24a12 12 0 0 1 12-12z"
+    fill="#fff" stroke="#8a97ad" stroke-width="8" stroke-linejoin="round" />
+  <path d="M160 12v44a12 12 0 0 0 12 12h44" fill="#dfe6f2" stroke="#8a97ad" stroke-width="8"
+    stroke-linejoin="round" />
+  <g fill="none" stroke="#2f5aa8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M100 104c-14 0-18 6-18 18v12c0 10-4 16-14 16 10 0 14 6 14 16v12c0 12 4 18 18 18" />
+    <path d="M156 104c14 0 18 6 18 18v12c0 10 4 16 14 16-10 0-14 6-14 16v12c0 12-4 18-18 18" />
+    <path d="M112 128h20M112 150h32M112 172h32" />
+  </g>
+</svg>

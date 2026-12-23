@@ -6,9 +6,7 @@
 import { LoaderCircle } from 'lucide-react';
 import type { CompileReport } from '../../shared/api.ts';
 import type { Activity } from '../state/useWorkspace.ts';
-
-/** Choices for the delay, in milliseconds. */
-const DELAYS = [1000, 2000, 3000, 5000, 10_000];
+import { DelaySelect } from './DelaySelect.tsx';
 
 interface StatusBarProps {
   activity: Activity;
@@ -33,8 +31,6 @@ export function StatusBar({
   compileDelayMs,
   onChangeDelay,
 }: StatusBarProps) {
-  // A value from a settings file edited by hand must also be in the list.
-  const delays = [...new Set([...DELAYS, compileDelayMs])].sort((a, b) => a - b);
   return (
     <footer className="flex h-7 shrink-0 items-center gap-4 border-t bg-muted px-3 text-xs text-muted-foreground">
       <span role="status" className="flex items-center gap-1.5">
@@ -46,17 +42,7 @@ export function StatusBar({
       {unsaved && <span>Unsaved changes</span>}
       <label className="ml-auto flex items-center gap-1.5">
         Compile after
-        <select
-          value={compileDelayMs}
-          onChange={(event) => onChangeDelay(Number(event.target.value))}
-          className="rounded-xs border border-input bg-background px-1 text-foreground"
-        >
-          {delays.map((delay) => (
-            <option key={delay} value={delay}>
-              {delay / 1000} s
-            </option>
-          ))}
-        </select>
+        <DelaySelect value={compileDelayMs} onChange={onChangeDelay} />
       </label>
     </footer>
   );

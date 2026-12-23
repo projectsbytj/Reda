@@ -2,15 +2,17 @@
  * The layout of the window: toolbar, file list, editor, PDF, error panel and status bar.
  */
 
-import { FolderOpen, Play, Settings, X } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { Play, Settings, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { EditorPane } from './components/EditorPane.tsx';
 import { EditorToolbar } from './components/EditorToolbar.tsx';
 import { FileList } from './components/FileList.tsx';
+import { FolderMenu } from './components/FolderMenu.tsx';
 import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
+import { WelcomePage } from './components/WelcomePage.tsx';
 import { Button } from './components/ui/button.tsx';
 import {
   ResizableHandle,
@@ -26,14 +28,27 @@ export function App() {
   const diagnostics = report?.diagnostics ?? [];
   const [showSettings, setShowSettings] = useState(false);
   const closeSettings = useCallback(() => setShowSettings(false), []);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key !== ',') return;
+      event.preventDefault();
+      setShowSettings(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+  const folderActions = {
+    onChoose: () => void workspace.chooseFolder(),
+    onRecent: (id: string) => void workspace.openRecent(id),
+    onSample: () => void workspace.openSample(),
+    onError: workspace.showError,
+  };
   const errors = diagnostics.filter(({ severity }) => severity === 'error');
 
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b px-2">
-        <Button variant="outline" size="sm" onClick={() => void workspace.chooseFolder()}>
-          <FolderOpen /> Open folder
-        </Button>
+        <FolderMenu {...folderActions} />
         <span className="truncate px-1">
           {project && <span className="text-muted-foreground">{project.name} / </span>}
           {openFile}
@@ -50,14 +65,23 @@ export function App() {
         <Button
           variant="ghost"
           size="icon"
-          title="Settings"
+          title="Settings (Ctrl+comma)"
           aria-label="Settings"
           onClick={() => setShowSettings(true)}
         >
           <Settings />
         </Button>
       </header>
-      {showSettings && <SettingsDialog onClose={closeSettings} onError={workspace.showError} />}
+      {showSettings && (
+        <SettingsDialog
+          theme={workspace.theme}
+          onChangeTheme={workspace.changeTheme}
+          compileDelayMs={workspace.compileDelayMs}
+          onChangeDelay={workspace.changeCompileDelay}
+          onClose={closeSettings}
+          onError={workspace.showError}
+        />
+      )}
 
       {notice && (
         <div role="alert" className="flex items-center gap-2 border-b bg-banner px-3 py-1.5">
@@ -93,15 +117,13 @@ export function App() {
       <div className="relative min-h-0 flex-1">
         {/* The panels exist from the start, hidden under this page, so the editor is ready
             when a folder opens. */}
-        {!project && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-background">
-            <h1 className="text-2xl font-semibold">Reda</h1>
-            <p className="text-muted-foreground">Open a folder with LaTeX documents to start.</p>
-            <Button onClick={() => void workspace.chooseFolder()}>
-              <FolderOpen /> Open folder
-            </Button>
-          </div>
-        )}
+        {!project &&
+          (workspace.isStarting ? (
+            // The last folder is being opened, so the welcome page would only flash.
+            <div className="absolute inset-0 z-10 bg-background" />
+          ) : (
+            <WelcomePage {...folderActions} />
+          ))}
         <ResizablePanelGroup orientation="horizontal" inert={!project}>
           <ResizablePanel defaultSize="16" minSize={120}>
             <FileList

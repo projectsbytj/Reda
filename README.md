@@ -18,6 +18,16 @@ documents.
 
 Your documents stay ordinary `.tex` files. Build files go in a hidden `.build` folder next to them.
 
+## First start
+
+Without a folder open, Reda shows a welcome page. "Try the sample document" puts a small document in
+`Reda sample` in your documents folder. It is your own copy, and Reda never replaces it. Reda opens
+the last folder again when it starts. The arrow beside "Open folder" lists the eight folders that
+were open most recently.
+
+The gear at the top right (Ctrl+comma) opens the settings: light or dark colors, the pause before a
+compile, and a list of all keyboard shortcuts.
+
 ## Images
 
 Paste a screenshot, or drag a PNG, JPG or PDF file into the text. Reda saves a copy in the folder
@@ -93,6 +103,7 @@ for example `npm.cmd run dev`. Or allow scripts for your own account, once:
 | `npm run check`                         | Runs every check: formatting, lint, types and tests                       |
 | `npm run format`                        | Fixes the formatting of all files                                         |
 | `npm run tectonic -- samples/hello.tex` | Compiles a document without the app; the PDF goes in `.build/`            |
+| `npm run make-icons`                    | Makes the icon files again after a change to the drawings in `resources`  |
 | `npm run capture-logs`                  | Records the compiler logs that the tests use; run after a Tectonic update |
 | `npm run build`                         | Builds the app's code into `packages/app/out/`                            |
 | `npm run package:dir`                   | Makes an unpacked test copy of the finished app in `packages/app/dist/`   |

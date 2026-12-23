@@ -206,6 +206,23 @@ export class LatexEditor {
             return true;
           },
         },
+        // The visual view has its own rules for the first two, which come before these.
+        ...(
+          [
+            ['Mod-b', { kind: 'style', style: 'bold' }],
+            ['Mod-i', { kind: 'style', style: 'italic' }],
+            ['Mod-Shift-m', { kind: 'formula', display: false }],
+            ['Mod-Shift-e', { kind: 'formula', display: true }],
+          ] satisfies [string, FormatCommand][]
+        ).map(([key, command]) => ({
+          key,
+          preventDefault: true,
+          run: () => {
+            if (!events.isDocument()) return false;
+            this.format(command);
+            return true;
+          },
+        })),
       ]),
       EditorView.domEventHandlers({
         keydown: (event) => {
@@ -283,13 +300,12 @@ export class LatexEditor {
     this.#view.focus();
   }
 
-  /** Runs a formatting button of the visual view. */
+  /** Runs a formatting button or shortcut. */
   format(command: FormatCommand): void {
-    if (this.#mode !== 'visual') return;
     const view = this.#view;
-    const nodes = visualNodes(view.state);
-    const { from, to } = view.state.selection.main;
     const { text } = this;
+    const nodes = this.#mode === 'visual' ? visualNodes(view.state) : scanLatex(text);
+    const { from, to } = view.state.selection.main;
     const edit =
       command.kind === 'heading'
         ? setHeading(text, nodes, from, command.level)
@@ -300,8 +316,13 @@ export class LatexEditor {
             : insertFormula(text, nodes, { from, to }, command.display);
     view.focus();
     if (!edit) return;
+    // The braces keep an empty equation visible in the visual view. In code they are in the way.
+    if (command.kind === 'formula' && this.#mode === 'code') {
+      for (const change of edit.changes) change.insert = change.insert.replace('{}', '');
+    }
     view.dispatch(toTransaction(edit, 'input'));
-    if (command.kind === 'formula') openFormulaAt(view, view.state.selection.main.head);
+    if (command.kind === 'formula' && this.#mode === 'visual')
+      openFormulaAt(view, view.state.selection.main.head);
   }
 
   /**

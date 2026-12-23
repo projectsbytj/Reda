@@ -9,6 +9,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  nativeTheme,
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
@@ -16,7 +17,9 @@ import { findDoi, ProjectFileError, type CompilerAdapter } from '@reda/core';
 import { IpcChannel, type IpcAnswer, type Project } from '../shared/api.ts';
 import { aiAppConfig, shareFolder, showClaudeBundle } from './aiSetup.ts';
 import { ProjectSession } from './projectSession.ts';
-import { readSettings, updateSettings } from './settings.ts';
+import { findRecent, listRecent, rememberFolder } from './recentFolders.ts';
+import { prepareSample } from './sample.ts';
+import { isTheme, readSettings, updateSettings } from './settings.ts';
 
 let session: ProjectSession | null = null;
 
@@ -68,7 +71,7 @@ async function openFolder(
   next.watch((change) => {
     if (!page.isDestroyed()) page.send(IpcChannel.projectChange, change);
   });
-  await updateSettings({ lastFolder: folder });
+  await rememberFolder(next.folder);
   // Editing must also work when this fails; then only AI apps do not see the new folder.
   await shareFolder(next.folder, tectonicPath).catch((error: unknown) => {
     console.error('Sharing the folder with AI apps', error);
@@ -106,6 +109,16 @@ export function registerIpcHandlers(options: IpcOptions): void {
     });
     return choice.filePaths[0] ? openFolder(choice.filePaths[0], options, event.sender) : null;
   });
+
+  handle(IpcChannel.recentFolders, listRecent);
+
+  handle(IpcChannel.openRecent, async (event, id) =>
+    openFolder(await findRecent(text(id)), options, event.sender),
+  );
+
+  handle(IpcChannel.openSample, async (event) =>
+    openFolder(await prepareSample(), options, event.sender),
+  );
 
   handle(IpcChannel.reopenLastFolder, async (event) => {
     const { lastFolder } = await readSettings();
@@ -151,13 +164,20 @@ export function registerIpcHandlers(options: IpcOptions): void {
   );
 
   handle(IpcChannel.getSettings, async () => {
-    const { compileDelayMs } = await readSettings();
-    return { compileDelayMs };
+    const { compileDelayMs, theme } = await readSettings();
+    return { compileDelayMs, theme };
   });
 
   handle(IpcChannel.saveSettings, async (_event, settings) => {
-    const delay = number((settings as { compileDelayMs?: unknown } | null)?.compileDelayMs);
-    await updateSettings({ compileDelayMs: delay });
+    const { compileDelayMs, theme } = Object(settings) as Record<string, unknown>;
+    const delay = compileDelayMs === undefined ? null : number(compileDelayMs);
+    if (theme !== undefined && !isTheme(theme)) throw new TypeError('Expected a theme');
+    // The page follows this without knowing about it, and so do the system's own dialogs.
+    if (theme) nativeTheme.themeSource = theme;
+    await updateSettings(() => ({
+      ...(delay !== null && { compileDelayMs: delay }),
+      ...(theme && { theme }),
+    }));
   });
 
   handle(IpcChannel.getAiAppConfig, async () => aiAppConfig());

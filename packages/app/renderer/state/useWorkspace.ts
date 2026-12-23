@@ -14,7 +14,7 @@ import {
   type PdfArea,
   type TextContext,
 } from '@reda/core/browser';
-import type { CompileReport, Project, ProjectChange } from '../../shared/api.ts';
+import type { CompileReport, Project, ProjectChange, Theme } from '../../shared/api.ts';
 import {
   LatexEditor,
   type EditorMode,
@@ -68,6 +68,8 @@ export function useWorkspace() {
   const [mode, setMode] = useState<EditorMode>('code');
   const [context, setContext] = useState<TextContext | null>(null);
   const [pdfTarget, setPdfTarget] = useState<PdfArea | null>(null);
+  const [theme, setTheme] = useState<Theme>('system');
+  const [isStarting, setIsStarting] = useState(true);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
   const editor = useRef<LatexEditor | null>(null);
@@ -216,16 +218,28 @@ export function useWorkspace() {
     [markUnsaved, open],
   );
 
-  /** Lets the user choose a folder. */
-  const chooseFolder = useCallback(async () => {
-    try {
-      // Saved first: once the other folder is open, this file cannot be saved anymore.
-      await save();
-      await enterProject(await window.reda.chooseFolder());
-    } catch (error) {
-      showError(error);
-    }
-  }, [enterProject, save, showError]);
+  /** Opens another folder. The request returns null if the user cancels it. */
+  const openProject = useCallback(
+    async (request: () => Promise<Project | null>) => {
+      try {
+        // Saved first: once the other folder is open, this file cannot be saved anymore.
+        await save();
+        await enterProject(await request());
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [enterProject, save, showError],
+  );
+  const chooseFolder = useCallback(
+    () => openProject(() => window.reda.chooseFolder()),
+    [openProject],
+  );
+  const openRecent = useCallback(
+    (id: string) => openProject(() => window.reda.openRecent(id)),
+    [openProject],
+  );
+  const openSample = useCallback(() => openProject(() => window.reda.openSample()), [openProject]);
 
   /** Reacts to changes in the project folder, for example edits made by an AI assistant. */
   const handleChange = useCallback(async ({ files, changed }: ProjectChange) => {
@@ -432,6 +446,14 @@ export function useWorkspace() {
       .catch((error: unknown) => setNotice(messageOf(error)));
   }, []);
 
+  /** Changes and remembers the colours. */
+  const changeTheme = useCallback((next: Theme) => {
+    setTheme(next);
+    window.reda
+      .saveSettings({ theme: next })
+      .catch((error: unknown) => setNotice(messageOf(error)));
+  }, []);
+
   // The actions above need these, but must not be created again for every change.
   useEffect(() => {
     pdfRootRef.current = pdf?.rootFile ?? null;
@@ -447,10 +469,13 @@ export function useWorkspace() {
     const stopClose = window.reda.onBeforeClose(save);
     // The editor handles Ctrl+S itself; this is for when the PDF or an equation has the focus.
     const onKeyDown = (event: KeyboardEvent) => {
-      const isSave = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's';
-      if (!isSave || event.defaultPrevented) return;
+      const isShortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+      if (!isShortcut || event.defaultPrevented) return;
+      const key = event.key.toLowerCase();
+      if (key !== 's' && key !== 'o') return;
       event.preventDefault();
-      scheduler.current?.compileNow();
+      if (key === 's') scheduler.current?.compileNow();
+      else if (!event.repeat) void chooseFolder();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -459,7 +484,7 @@ export function useWorkspace() {
       stopClose();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [handleChange, save, showError]);
+  }, [chooseFolder, handleChange, save, showError]);
 
   // At the start: load the settings and continue where the user stopped.
   useEffect(() => {
@@ -468,10 +493,15 @@ export function useWorkspace() {
       const settings = await window.reda.getSettings();
       if (!active) return;
       setCompileDelayMs(settings.compileDelayMs);
+      setTheme(settings.theme);
       scheduler.current?.setDelay(settings.compileDelayMs);
       const last = await window.reda.reopenLastFolder();
       if (active) await enterProject(last);
-    })().catch((error: unknown) => setNotice(messageOf(error)));
+    })()
+      .catch((error: unknown) => setNotice(messageOf(error)))
+      .finally(() => {
+        if (active) setIsStarting(false);
+      });
     return () => {
       active = false;
     };
@@ -495,13 +525,18 @@ export function useWorkspace() {
     showInPdf,
     showSource,
     compileDelayMs,
+    theme,
+    isStarting,
     open,
     chooseFolder,
+    openRecent,
+    openSample,
     attachEditor,
     goTo,
     applyFix,
     copyForAi,
     changeCompileDelay,
+    changeTheme,
     resolveConflict,
     showError,
     compileNow: useCallback(() => scheduler.current?.compileNow(), []),

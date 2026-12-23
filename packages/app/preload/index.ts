@@ -26,6 +26,9 @@ function listen<T>(channel: string, listener: (value: T) => void): () => void {
 
 const api: RedaApi = {
   chooseFolder: () => request(IpcChannel.chooseFolder),
+  recentFolders: () => request(IpcChannel.recentFolders),
+  openRecent: (id) => request(IpcChannel.openRecent, id),
+  openSample: () => request(IpcChannel.openSample),
   reopenLastFolder: () => request(IpcChannel.reopenLastFolder),
   readFile: (file) => request(IpcChannel.readFile, file),
   saveFile: (file, text, overwrite) => request(IpcChannel.saveFile, file, text, overwrite),

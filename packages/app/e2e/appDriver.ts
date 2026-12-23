@@ -35,6 +35,20 @@ export class AppDriver {
 
   /** Starts the app with these files open; the keys are file names. */
   static async start(files: Record<string, string>): Promise<AppDriver> {
+    const driver = await AppDriver.launch(files, (project) => ({ lastFolder: project }));
+    await driver.compiled();
+    return driver;
+  }
+
+  /**
+   * Starts the app with other remembered settings, and does not wait for a document.
+   *
+   * @param settingsFor Gets the full path of the project folder.
+   */
+  static async launch(
+    files: Record<string, string>,
+    settingsFor: (project: string) => object,
+  ): Promise<AppDriver> {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'reda app test '));
     const settings = path.join(folder, 'settings');
     const project = path.join(folder, 'project');
@@ -45,14 +59,28 @@ export class AppDriver {
       fs.writeFileSync(path.join(project, name), text);
     }
     // The app reopens the last folder, so no test has to use the system's folder dialog.
-    fs.writeFileSync(path.join(settings, 'settings.json'), JSON.stringify({ lastFolder: project }));
+    fs.writeFileSync(path.join(settings, 'settings.json'), JSON.stringify(settingsFor(project)));
     const app = await _electron.launch({
       executablePath: electronPath,
       args: [appFolder, `--user-data-dir=${settings}`],
+      // Playwright would otherwise force light colours.
+      colorScheme: null,
     });
-    const driver = new AppDriver(app, await app.firstWindow(), folder);
-    await driver.compiled();
-    return driver;
+    // The sample document goes in the documents folder, which must not be the user's own.
+    await app.evaluate(({ app: main }, documents) => main.setPath('documents', documents), folder);
+    return new AppDriver(app, await app.firstWindow(), folder);
+  }
+
+  /** The temporary folder that contains the project folder and stands in for the documents. */
+  get folder(): string {
+    return this.#folder;
+  }
+
+  /** Reads the settings that the app has saved. */
+  settings(): Record<string, unknown> {
+    return JSON.parse(
+      fs.readFileSync(path.join(this.#folder, 'settings', 'settings.json'), 'utf8'),
+    ) as Record<string, unknown>;
   }
 
   /** The file that tells the MCP server which folder is open. */

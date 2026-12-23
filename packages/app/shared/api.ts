@@ -47,16 +47,36 @@ export interface CompileReport {
   offline: boolean;
 }
 
+/** A folder that was open before. The interface only gets text to show, and an id. */
+export interface RecentFolder {
+  id: string;
+  /** Name of the folder. */
+  name: string;
+  /** The folder that contains it, to tell two folders with the same name apart. */
+  location: string;
+}
+
+/** Light or dark colours, or whatever the computer uses. */
+export const THEMES = ['system', 'light', 'dark'] as const;
+export type Theme = (typeof THEMES)[number];
+
 /** Choices that are remembered between sessions. */
 export interface Settings {
   /** Time between the last keystroke and the compile. */
   compileDelayMs: number;
+  theme: Theme;
 }
 
 /** Everything the interface may ask the system to do, available as window.reda. */
 export interface RedaApi {
   /** Lets the user choose a folder; returns null if they cancel. */
   chooseFolder(): Promise<Project | null>;
+  /** Lists the folders that were open before, the newest first. */
+  recentFolders(): Promise<RecentFolder[]>;
+  /** Opens one of them. */
+  openRecent(id: string): Promise<Project>;
+  /** Opens the sample document. The first time, a copy is placed in the user's documents. */
+  openSample(): Promise<Project>;
   /** Opens the folder of the previous session; returns null if there is none. */
   reopenLastFolder(): Promise<Project | null>;
   readFile(file: string): Promise<string>;
@@ -89,7 +109,8 @@ export interface RedaApi {
   /** Finds where a source line is in the PDF of a main document. */
   pdfAreaOf(rootFile: string, file: string, line: number): Promise<PdfArea | null>;
   getSettings(): Promise<Settings>;
-  saveSettings(settings: Settings): Promise<void>;
+  /** Changes some settings and keeps the others. */
+  saveSettings(settings: Partial<Settings>): Promise<void>;
   /** Returns the MCP settings, as JSON, that connect an AI app to Reda. */
   getAiAppConfig(): Promise<string>;
   /** Shows the extension for Claude Desktop in the file manager. */
@@ -105,6 +126,9 @@ export interface RedaApi {
 /** Message names used between the processes, kept here so both sides match. */
 export const IpcChannel = {
   chooseFolder: 'project:choose-folder',
+  recentFolders: 'project:recent',
+  openRecent: 'project:open-recent',
+  openSample: 'project:open-sample',
   reopenLastFolder: 'project:reopen-last',
   readFile: 'file:read',
   saveFile: 'file:save',
