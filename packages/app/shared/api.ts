@@ -68,6 +68,11 @@ export interface RedaApi {
   changedText(file: string): Promise<string | null>;
   /** Tells the system that the editor now shows the other program's version. */
   acceptChange(file: string, text: string): Promise<void>;
+  /**
+   * Saves an image for the document that the file belongs to, and returns the path to write
+   * in that document.
+   */
+  saveImage(file: string, name: string, data: Uint8Array): Promise<string>;
   /** Compiles the document that the file belongs to. */
   compile(file: string): Promise<CompileReport>;
   /**
@@ -99,6 +104,7 @@ export const IpcChannel = {
   saveFile: 'file:save',
   changedText: 'file:changed-text',
   acceptChange: 'file:accept-change',
+  saveImage: 'image:save',
   projectChange: 'project:change',
   compile: 'compile:run',
   compileProgress: 'compile:progress',

@@ -5,26 +5,16 @@
  * report the same problems.
  */
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { compileDocument, type CompiledDocument } from '../compileDocument.ts';
 import type { CompilerAdapter, CompileRequest } from '../compiler/compilerAdapter.ts';
 import { listProjectFiles, ProjectFileError, resolveInside } from './projectFiles.ts';
-import { chooseStartFile, findRootDocument, isMainDocument } from './rootDocument.ts';
+import { chooseStartFile, findRootDocument, isMainDocument, readOrNull } from './rootDocument.ts';
 
 /** A compile whose file names are relative to the project folder. */
 export interface ProjectCompile extends CompiledDocument {
   /** The main document that was compiled; it can differ from the requested file. */
   rootFile: string;
-}
-
-/** Returns a file's text, or null if it cannot be read. */
-function readOrNull(file: string): string | null {
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return null;
-  }
 }
 
 /** Turns a full path into one relative to the project, with "/" on every system. */

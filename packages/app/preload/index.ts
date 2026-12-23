@@ -31,6 +31,7 @@ const api: RedaApi = {
   saveFile: (file, text, overwrite) => request(IpcChannel.saveFile, file, text, overwrite),
   changedText: (file) => request(IpcChannel.changedText, file),
   acceptChange: (file, text) => request(IpcChannel.acceptChange, file, text),
+  saveImage: (file, name, data) => request(IpcChannel.saveImage, file, name, data),
   compile: (file) => request(IpcChannel.compile, file),
   sourceAt: (rootFile, page, x, y) => request(IpcChannel.sourceAt, rootFile, page, x, y),
   pdfAreaOf: (rootFile, file, line) => request(IpcChannel.pdfAreaOf, rootFile, file, line),

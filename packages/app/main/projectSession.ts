@@ -16,6 +16,7 @@ import {
   readSyncTex,
   relativeToProject,
   resolveInside,
+  saveImage,
   TrackedFiles,
   watchProject,
   type CompilerAdapter,
@@ -82,6 +83,11 @@ export class ProjectSession {
   /** Records that the editor now shows the other program's version. */
   async acceptChange(file: string, text: string): Promise<void> {
     this.#tracked.accept(this.#openedPath(file), text);
+  }
+
+  /** Saves an image for the document that a file belongs to; see saveImage in core. */
+  async saveImage(file: string, name: string, data: Uint8Array): Promise<string> {
+    return saveImage(this.#root, file, name, data);
   }
 
   /** Reports changes in the folder until the project is closed. */

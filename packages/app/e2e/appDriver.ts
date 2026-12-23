@@ -113,6 +113,45 @@ export class AppDriver {
     await this.page.keyboard.type(typed);
   }
 
+  /**
+   * Pastes an image file at the cursor, without touching the user's clipboard.
+   *
+   * @param text Text that is on the clipboard together with the image.
+   */
+  async pasteImage(name: string, base64: string, text = ''): Promise<void> {
+    const data = await this.#imageData(name, base64, text);
+    // Playwright's own dispatchEvent creates a paste event without contents.
+    await data.evaluate((clipboardData) => {
+      const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+      document.querySelector('.cm-content')?.dispatchEvent(event);
+    });
+  }
+
+  /** Drops an image file on the line that contains a text. */
+  async dropImage(name: string, base64: string, line: string): Promise<void> {
+    const target = this.page.locator('.cm-line', { hasText: line });
+    const box = (await target.boundingBox())!;
+    await target.dispatchEvent('drop', {
+      dataTransfer: await this.#imageData(name, base64),
+      clientX: Math.round(box.x + 10),
+      clientY: Math.round(box.y + box.height / 2),
+    });
+  }
+
+  /** Creates what the browser hands over when a user pastes or drops an image. */
+  #imageData(name: string, base64: string, text = '') {
+    return this.page.evaluateHandle(
+      (image) => {
+        const bytes = Uint8Array.from(atob(image.base64), (char) => char.charCodeAt(0));
+        const data = new DataTransfer();
+        data.items.add(new File([bytes], image.name, { type: 'image/png' }));
+        if (image.text) data.setData('text/plain', image.text);
+        return data;
+      },
+      { name, base64, text },
+    );
+  }
+
   /** Switches to the visual or the code view. */
   async view(name: 'Visual' | 'Code'): Promise<void> {
     await this.page.getByRole('button', { name, exact: true }).click();

@@ -15,7 +15,9 @@ import { basicSetup, EditorView, minimalSetup } from 'codemirror';
 import {
   contextAt,
   findWord,
+  insertFigure,
   insertFormula,
+  scanLatex,
   setHeading,
   toggleList,
   toggleStyle,
@@ -54,6 +56,8 @@ export interface EditorEvents {
   onShowInPdf: () => void;
   /** The user pressed the keys for the other view. */
   onSwitchMode: () => void;
+  /** The user pasted or dropped images. */
+  onImages: (images: File[]) => void;
   /** The formatting at the cursor changed; null in the code view. */
   onContext: (context: TextContext | null) => void;
 }
@@ -122,6 +126,13 @@ const extensionsOf: Record<EditorMode, Extension> = {
   visual: [visualView(), minimalSetup, keymap.of(searchKeymap)],
 };
 
+/** The images in pasted or dropped data. PDF drawings count too. */
+function imagesIn(data: DataTransfer | null): File[] {
+  return [...(data?.files ?? [])].filter(
+    ({ type }) => type.startsWith('image/') || type === 'application/pdf',
+  );
+}
+
 /** Removes the `backticks` from a title, for places that cannot show code. */
 const plain = (text: string) => text.replaceAll('`', '');
 
@@ -162,6 +173,25 @@ export class LatexEditor {
           },
         },
       ]),
+      EditorView.domEventHandlers({
+        paste: (event) => {
+          const images = imagesIn(event.clipboardData);
+          // Word and Excel add a picture of the copied text. The text itself is wanted then.
+          if (images.length === 0 || event.clipboardData?.getData('text/plain')) return false;
+          event.preventDefault();
+          events.onImages(images);
+          return true;
+        },
+        drop: (event, view) => {
+          const images = imagesIn(event.dataTransfer);
+          if (images.length === 0) return false;
+          event.preventDefault();
+          const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY });
+          if (anchor !== null) view.dispatch({ selection: { anchor } });
+          events.onImages(images);
+          return true;
+        },
+      }),
       theme,
       EditorView.lineWrapping,
       EditorView.updateListener.of((update) => {
@@ -217,6 +247,24 @@ export class LatexEditor {
     if (!edit) return;
     view.dispatch(toTransaction(edit, 'input'));
     if (command.kind === 'formula') openFormulaAt(view, view.state.selection.main.head);
+  }
+
+  /**
+   * Inserts a figure near the cursor and puts the cursor in its caption.
+   *
+   * @param image Path of the image, as LaTeX needs it.
+   * @returns False when the document has no place for a figure yet.
+   */
+  insertFigure(image: string): boolean {
+    const view = this.#view;
+    const { text } = this;
+    const edit = insertFigure(text, scanLatex(text), view.state.selection.main, image);
+    if (!edit) return false;
+    view.dispatch(toTransaction(edit, 'input.paste'));
+    view.focus();
+    // The visual view shows a figure as a box. Open it, so the caption can be typed.
+    if (this.#mode === 'visual') revealCodeAt(view, view.state.selection.main.head);
+    return true;
   }
 
   /** Shows another document. A new state also clears the undo history of the old one. */

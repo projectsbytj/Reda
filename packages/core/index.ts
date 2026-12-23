@@ -28,6 +28,7 @@ export {
 } from './project/compileProjectFile.ts';
 export { createFile } from './project/createFile.ts';
 export { replaceText } from './project/replaceText.ts';
+export { saveImage } from './project/saveImage.ts';
 export { TrackedFiles } from './project/trackedFiles.ts';
 export { watchProject } from './project/watchProject.ts';
 export type { AiProvider } from './ai/aiProvider.ts';

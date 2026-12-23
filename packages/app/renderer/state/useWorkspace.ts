@@ -302,6 +302,32 @@ export function useWorkspace() {
   /** Runs a formatting button. */
   const format = useCallback((command: FormatCommand) => editor.current?.format(command), []);
 
+  /** Saves pasted or dropped images in the project and shows them as figures. */
+  const insertImages = useCallback(
+    async (images: File[]) => {
+      const file = openFileRef.current;
+      if (!file) return;
+      if (!canBeVisual(file)) {
+        setNotice('Open a .tex file to insert an image.');
+        return;
+      }
+      try {
+        for (const image of images) {
+          const data = new Uint8Array(await image.arrayBuffer());
+          const saved = await window.reda.saveImage(file, image.name, data);
+          // Another file may have been opened while a large image was being saved.
+          if (openFileRef.current !== file || !editor.current?.insertFigure(saved)) {
+            setNotice(`The image was saved as ${saved}, but there was no place to insert it.`);
+            return;
+          }
+        }
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [showError],
+  );
+
   /** Creates the editor in an element of the page. Returns a function that removes it. */
   const attachEditor = useCallback(
     (parent: HTMLElement) => {
@@ -314,6 +340,7 @@ export function useWorkspace() {
         onSave: () => scheduler.current?.compileNow(),
         onShowInPdf: () => void showInPdf(),
         onSwitchMode: () => changeMode(modeRef.current === 'code' ? 'visual' : 'code'),
+        onImages: (images) => void insertImages(images),
         onContext: setContext,
       });
       editor.current = created;
@@ -322,7 +349,7 @@ export function useWorkspace() {
         editor.current = null;
       };
     },
-    [changeMode, markUnsaved, showInPdf],
+    [changeMode, insertImages, markUnsaved, showInPdf],
   );
 
   /** Opens the file of a problem and puts the cursor on its line. */

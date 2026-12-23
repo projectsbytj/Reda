@@ -122,3 +122,9 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 - **"Near the top of the document" was unclear.** The hint for a missing package also fitted a line
   above `\documentclass`, where LaTeX refuses it. The hints now name both limits, and that mistake has
   its own explanation.
+
+## Phase 4 (2026-12-22, Windows 11)
+
+- **Images:** the app tests paste and drop with artificial events, so that they leave the clipboard of
+  the person at the computer alone. **Not tested yet:** a real screenshot, a file copied in the file
+  manager, and Ubuntu.

@@ -49,6 +49,12 @@ function number(value: unknown): number {
   return value;
 }
 
+/** Checks that an argument from the interface is the contents of a file. */
+function bytes(value: unknown): Uint8Array {
+  if (!(value instanceof Uint8Array)) throw new TypeError('Expected bytes');
+  return value;
+}
+
 /** Replaces the open project and remembers it for the next start. */
 async function openFolder(
   folder: string,
@@ -118,6 +124,10 @@ export function registerIpcHandlers(options: IpcOptions): void {
 
   handle(IpcChannel.acceptChange, async (_event, file, content) =>
     currentSession().acceptChange(text(file), text(content)),
+  );
+
+  handle(IpcChannel.saveImage, async (_event, file, name, data) =>
+    currentSession().saveImage(text(file), text(name), bytes(data)),
   );
 
   handle(IpcChannel.compile, async (event, file) =>

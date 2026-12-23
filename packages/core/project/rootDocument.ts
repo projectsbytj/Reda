@@ -6,10 +6,20 @@
  * compiled instead.
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 
 /** Returns a file's text, or null if it cannot be read. */
 type ReadFile = (file: string) => string | null;
+
+/** Returns a file's text, or null if it cannot be read. */
+export function readOrNull(file: string): string | null {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
 
 /** True when the text is a complete document and not just a part of one. */
 export function isMainDocument(text: string): boolean {

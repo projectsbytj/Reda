@@ -18,6 +18,12 @@ documents.
 
 Your documents stay ordinary `.tex` files. Build files go in a hidden `.build` folder next to them.
 
+## Images
+
+Paste a screenshot, or drag a PNG, JPG or PDF file into the text. Reda saves a copy in the folder
+`figures` next to your document, inserts a figure and puts the cursor in its caption. The figure goes
+after the paragraph with the cursor. LaTeX decides where it appears in the PDF.
+
 ## The visual view
 
 Click **Visual** above the editor, or press Ctrl+Alt+V.

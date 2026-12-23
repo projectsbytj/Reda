@@ -176,3 +176,19 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 | Package  | Version | License | Used for                      |
 | -------- | ------- | ------- | ----------------------------- |
 | mathlive | 0.111.4 | MIT     | Drawing and editing equations |
+
+## Phase 4
+
+- **A pasted image becomes a file in `figures`, next to the main document**, because LaTeX looks up
+  paths from there, also for files that are included from other folders.
+- **File names get only small letters, digits and hyphens.** Spaces and accents cause trouble in LaTeX
+  or on another computer. Screenshots have no name of their own and become `figure-1`, `figure-2`.
+- **An existing image is never replaced.** The label comes from the name, so a name is also not used
+  twice with different endings.
+- **The figure goes after the paragraph, list or table with the cursor**, never inside it.
+- **`\usepackage{graphicx}` is added when it is missing**, but only if the open file has the
+  `\documentclass`. For an included file, the error panel explains what to add.
+- **Text wins when the clipboard has both text and an image.** Word and Excel add a picture of the text
+  that was copied.
+- **PNG, JPG and PDF only**, recognised by their contents. Tectonic cannot read the other types.
+- **Dropping an image file works the same way.** It uses the same code, and the backlog asks for it.
