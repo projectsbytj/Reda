@@ -200,3 +200,13 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 - **Inside other code, such as a table or a listing, cells are pasted as text**, because a table cannot
   be inserted there.
 - **Colours, bold text and merged cells are not copied.** The plain text does not contain them.
+- **A pasted DOI stays in the text until its source is found.** Without internet, nothing is lost, and
+  the user can keep typing in the meantime.
+- **Reda writes the BibTeX itself, from the facts that doi.org has** (CSL JSON). The BibTeX that
+  doi.org offers depends on the publisher and often has characters that stop the bibliography.
+- **Titles are in double braces**, because many styles would remove their capitals, also from names.
+- **Keys are the first author and the year**, such as `watson1953`. A source that is in the list
+  already is not added twice; its DOI is compared.
+- **Only the end of the `.bib` file is written**, so entries of the user cannot get lost.
+- **For an included file, a biblatex document or a list written by hand, Reda explains what to add**
+  instead of changing a file that is not on screen.

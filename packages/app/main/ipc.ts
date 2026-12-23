@@ -12,7 +12,7 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
-import { ProjectFileError, type CompilerAdapter } from '@reda/core';
+import { findDoi, ProjectFileError, type CompilerAdapter } from '@reda/core';
 import { IpcChannel, type IpcAnswer, type Project } from '../shared/api.ts';
 import { aiAppConfig, shareFolder, showClaudeBundle } from './aiSetup.ts';
 import { ProjectSession } from './projectSession.ts';
@@ -129,6 +129,12 @@ export function registerIpcHandlers(options: IpcOptions): void {
   handle(IpcChannel.saveImage, async (_event, file, name, data) =>
     currentSession().saveImage(text(file), text(name), bytes(data)),
   );
+
+  handle(IpcChannel.addCitation, async (_event, file, doi) => {
+    const checked = findDoi(text(doi));
+    if (!checked) throw new ProjectFileError('This is not a DOI.');
+    return currentSession().addCitation(text(file), checked);
+  });
 
   handle(IpcChannel.compile, async (event, file) =>
     currentSession().compile(text(file), (progress) => {

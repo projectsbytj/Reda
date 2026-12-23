@@ -134,6 +134,17 @@ export class AppDriver {
     await this.#paste(data);
   }
 
+  /** Pastes normal text at the cursor. */
+  async pasteText(text: string): Promise<void> {
+    await this.#paste(
+      await this.page.evaluateHandle((plain) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', plain);
+        return data;
+      }, text),
+    );
+  }
+
   async #paste(data: JSHandle<DataTransfer>): Promise<void> {
     // Playwright's own dispatchEvent creates a paste event without contents.
     await data.evaluate((clipboardData) => {

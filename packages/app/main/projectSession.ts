@@ -7,7 +7,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { net } from 'electron';
 import {
+  addCitation,
   BUILD_FOLDER,
   compileProjectFile,
   listDocuments,
@@ -19,6 +21,7 @@ import {
   saveImage,
   TrackedFiles,
   watchProject,
+  type AddedCitation,
   type CompilerAdapter,
   type CompileProgress,
   type PdfArea,
@@ -88,6 +91,12 @@ export class ProjectSession {
   /** Saves an image for the document that a file belongs to; see saveImage in core. */
   async saveImage(file: string, name: string, data: Uint8Array): Promise<string> {
     return saveImage(this.#root, file, name, data);
+  }
+
+  /** Adds a source to the references of a document; see addCitation in core. */
+  async addCitation(file: string, doi: string): Promise<AddedCitation> {
+    // Electron's own fetch uses the proxy settings of the computer, unlike that of Node.js.
+    return addCitation(this.#root, file, doi, (url, options) => net.fetch(url, options));
   }
 
   /** Reports changes in the folder until the project is closed. */

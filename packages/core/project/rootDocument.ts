@@ -76,19 +76,22 @@ export function chooseStartFile(projectFiles: readonly string[], read: ReadFile)
 }
 
 /** True when `main` includes `file`, directly or through other files. */
-function includesFile(main: string, file: string, read: ReadFile): boolean {
+const includesFile = (main: string, file: string, read: ReadFile) =>
+  documentFiles(main, read).includes(file);
+
+/** Lists the files of a document as full paths: the main document and all it includes. */
+export function documentFiles(main: string, read: ReadFile): string[] {
   // LaTeX looks up every path from the main document's folder, also in included files.
   const folder = path.dirname(main);
   const visited = new Set<string>();
   const waiting = [main];
   while (waiting.length > 0) {
     const current = waiting.pop()!;
-    if (current === file) return true;
     if (visited.has(current)) continue; // files that include each other would loop forever
     visited.add(current);
     waiting.push(...includedFiles(read(current) ?? '', folder));
   }
-  return false;
+  return [...visited];
 }
 
 /** Lists the files that a text includes, as full paths. */

@@ -31,6 +31,15 @@ after the paragraph with the cursor and puts the cursor in its caption. The firs
 heading, unless it only has numbers, and columns of numbers are aligned to the right. Paste with
 Ctrl+Shift+V to get the cells as plain text instead.
 
+## Citations
+
+Paste a DOI, such as `10.1038/171737a0` or its `https://doi.org/` address. Reda looks up the source,
+adds it to your `.bib` file and replaces the DOI with a citation. If the document has no list of
+references yet, Reda creates `references.bib` and shows the list at the end of the document. Inside
+`\cite{}`, only the name of the source is added. Ctrl+Shift+V pastes the DOI as text.
+
+This is the only time Reda sends anything from your document: the DOI itself, to doi.org.
+
 ## The visual view
 
 Click **Visual** above the editor, or press Ctrl+Alt+V.

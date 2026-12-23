@@ -132,8 +132,14 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   option of `\\`. Units such as `[mm]` are common there, so Reda puts the character in braces.
 - **Not tested yet:** cells copied from the real Excel, Google Sheets and LibreOffice. The tests use the
   format that these programs are known to write.
+- **doi.org needs 2 to 10 seconds** for an answer, and refuses several questions at the same moment
+  (error 429). Checked with nine DOIs: papers, books, a chapter, a preprint and software.
+- **Publishers call book chapters many things, even "other".** Reda looks at whether there is a book
+  around it instead.
 
 ### Known limits
 
 - A table with more rows than fit on a page is cut off in the PDF, because `table` cannot be split.
 - Long texts in cells are not wrapped, so a wide table can stick out into the margin.
+- With `natbib` and its style `plainnat`, a DOI with `_` can stop the compile, unless the document also
+  loads the package `url`.

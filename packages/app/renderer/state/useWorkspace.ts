@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AutoCompiler,
   DEFAULT_COMPILE_DELAY_MS,
+  bibliographyCode,
   formatForAi,
   type CompileProgress,
   type Diagnostic,
@@ -14,7 +15,12 @@ import {
   type TextContext,
 } from '@reda/core/browser';
 import type { CompileReport, Project, ProjectChange } from '../../shared/api.ts';
-import { LatexEditor, type EditorMode, type FormatCommand } from '../editor/latexEditor.ts';
+import {
+  LatexEditor,
+  type EditorMode,
+  type FormatCommand,
+  type ReplaceDoi,
+} from '../editor/latexEditor.ts';
 import type { PdfClick } from '../pdf/pdfDisplay.ts';
 
 /** What is happening right now, for the status bar. */
@@ -72,10 +78,18 @@ export function useWorkspace() {
   const unsavedRef = useRef(false);
   const savingRef = useRef<Promise<void>>(Promise.resolve());
   const diagnosticsRef = useRef<Diagnostic[]>([]);
+  /** A message that must stay when the next compile ends, which removes older problems. */
+  const lastingNoticeRef = useRef<string | null>(null);
 
   const markUnsaved = useCallback((value: boolean) => {
     unsavedRef.current = value;
     setUnsaved(value);
+  }, []);
+
+  /** Shows a message until the user closes it or opens another file. */
+  const showLasting = useCallback((message: string | null) => {
+    lastingNoticeRef.current = message;
+    setNotice(message);
   }, []);
 
   /** Shows an unexpected problem to the user. */
@@ -130,7 +144,7 @@ export function useWorkspace() {
       // Another project or document may have been opened in the meantime. Its own compile
       // follows, so this result is of no use anymore.
       if (openFileRef.current !== file) return;
-      setNotice(null);
+      setNotice(lastingNoticeRef.current);
       setReport(result);
       diagnosticsRef.current = result.diagnostics;
       showMarks();
@@ -169,7 +183,7 @@ export function useWorkspace() {
         editor.current?.setMode(canBeVisual(file) ? modeRef.current : 'code');
         editor.current?.load(text);
         markUnsaved(false);
-        setNotice(null);
+        showLasting(null);
         setConflict(null);
         showMarks();
         scheduler.current?.compileNow();
@@ -179,7 +193,7 @@ export function useWorkspace() {
         return false;
       }
     },
-    [markUnsaved, save, showError, showMarks],
+    [markUnsaved, save, showError, showLasting, showMarks],
   );
 
   /** Shows a newly opened project. */
@@ -317,7 +331,7 @@ export function useWorkspace() {
           const saved = await window.reda.saveImage(file, image.name, data);
           // Another file may have been opened while a large image was being saved.
           if (openFileRef.current !== file || !editor.current?.insertFigure(saved)) {
-            setNotice(`The image was saved as ${saved}, but there was no place to insert it.`);
+            showLasting(`The image was saved as ${saved}, but there was no place to insert it.`);
             return;
           }
         }
@@ -325,7 +339,32 @@ export function useWorkspace() {
         showError(error);
       }
     },
-    [showError],
+    [showError, showLasting],
+  );
+
+  /** Looks up a pasted DOI and replaces it with a citation. */
+  const cite = useCallback(
+    async (doi: string, replace: ReplaceDoi) => {
+      const file = openFileRef.current;
+      if (!file) return;
+      showLasting(`Looking up ${doi}...`);
+      try {
+        // The document on disk says which list of references it uses.
+        await save();
+        const { key, list, bibliography, missingIn } = await window.reda.addCitation(file, doi);
+        const isMain = missingIn === file;
+        if (openFileRef.current !== file || !replace(key, isMain ? bibliography : null)) {
+          showLasting(`The source is in ${list} now. To cite it, write \\cite{${key}}.`);
+        } else if (bibliography && !isMain) {
+          const code = bibliographyCode(bibliography).replace('\n', ' and ');
+          showLasting(`To show the references in the PDF, add ${code} at the end of ${missingIn}.`);
+        } else showLasting(null);
+      } catch (error) {
+        showLasting(null);
+        if (!(error instanceof ConflictError)) showLasting(messageOf(error));
+      }
+    },
+    [save, showLasting],
   );
 
   /** Creates the editor in an element of the page. Returns a function that removes it. */
@@ -341,6 +380,7 @@ export function useWorkspace() {
         onShowInPdf: () => void showInPdf(),
         onSwitchMode: () => changeMode(modeRef.current === 'code' ? 'visual' : 'code'),
         isDocument: () => canBeVisual(openFileRef.current),
+        onDoi: (doi, replace) => void cite(doi, replace),
         onImages: (images) => void insertImages(images),
         onContext: setContext,
       });
@@ -350,7 +390,7 @@ export function useWorkspace() {
         editor.current = null;
       };
     },
-    [changeMode, insertImages, markUnsaved, showInPdf],
+    [changeMode, cite, insertImages, markUnsaved, showInPdf],
   );
 
   /** Opens the file of a problem and puts the cursor on its line. */
@@ -465,7 +505,7 @@ export function useWorkspace() {
     resolveConflict,
     showError,
     compileNow: useCallback(() => scheduler.current?.compileNow(), []),
-    dismissNotice: useCallback(() => setNotice(null), []),
+    dismissNotice: useCallback(() => showLasting(null), [showLasting]),
   };
 }
 

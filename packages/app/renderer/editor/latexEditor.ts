@@ -13,19 +13,27 @@ import { keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { basicSetup, EditorView, minimalSetup } from 'codemirror';
 import {
+  citationPlace,
   contextAt,
+  escapeText,
+  findDoi,
   findWord,
+  insertCitation,
   insertFigure,
   insertFormula,
   insertTable,
   parseCells,
+  replaceVisible,
   scanLatex,
   setHeading,
+  textPosition,
   toggleList,
   toggleStyle,
+  type Bibliography,
   type Diagnostic,
   type ListName,
   type QuickFix,
+  type Range,
   type TextContext,
   type TextEdit,
   type TextStyle,
@@ -49,6 +57,12 @@ export type FormatCommand =
   | { kind: 'list'; name: ListName }
   | { kind: 'formula'; display: boolean };
 
+/**
+ * Replaces a pasted DOI with a citation. Returns false if the user has changed or removed it
+ * in the meantime.
+ */
+export type ReplaceDoi = (key: string, bibliography: Bibliography | null) => boolean;
+
 /** What the editor reports to the app. */
 export interface EditorEvents {
   /** The user changed the text. */
@@ -61,6 +75,8 @@ export interface EditorEvents {
   onSwitchMode: () => void;
   /** True when the open file is a document, so that it can have tables. */
   isDocument: () => boolean;
+  /** The user pasted a DOI. The text shows it until `replace` puts a citation there. */
+  onDoi: (doi: string, replace: ReplaceDoi) => void;
   /** The user pasted or dropped images. */
   onImages: (images: File[]) => void;
   /** The formatting at the cursor changed; null in the code view. */
@@ -160,6 +176,10 @@ export class LatexEditor {
   #context = '';
   /** True while text is loaded by the app, which is not an edit by the user. */
   #loading = false;
+  /** Pasted DOIs that are being looked up. They move along when the text changes. */
+  readonly #dois = new Set<Range>();
+  /** True while the keys for "paste as plain text" (Ctrl+Shift+V) are down. */
+  #isPlainPaste = false;
 
   constructor(parent: HTMLElement, events: EditorEvents) {
     this.#events = events;
@@ -188,7 +208,17 @@ export class LatexEditor {
         },
       ]),
       EditorView.domEventHandlers({
+        keydown: (event) => {
+          this.#isPlainPaste = event.shiftKey && event.key.toLowerCase() === 'v';
+          return false;
+        },
         paste: (event) => {
+          if (this.#isPlainPaste) return false;
+          const doi = findDoi(event.clipboardData?.getData('text/plain') ?? '');
+          if (doi && events.isDocument() && this.#insertDoi(doi)) {
+            event.preventDefault();
+            return true;
+          }
           const cells = cellsIn(event.clipboardData);
           if (cells && events.isDocument() && this.#insertTable(cells)) {
             event.preventDefault();
@@ -215,6 +245,12 @@ export class LatexEditor {
       EditorView.lineWrapping,
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.#loading) events.onEdit();
+        if (update.docChanged) {
+          for (const range of this.#dois) {
+            range.from = update.changes.mapPos(range.from, 1);
+            range.to = update.changes.mapPos(range.to, -1);
+          }
+        }
         this.#reportContext(update.state);
       }),
     ];
@@ -281,6 +317,37 @@ export class LatexEditor {
     return this.#insertBlock(edit);
   }
 
+  /** Inserts a DOI as text and asks for its citation. Returns false inside other code. */
+  #insertDoi(doi: string): boolean {
+    const view = this.#view;
+    const { text } = this;
+    const nodes = scanLatex(text);
+    const { from, to } = view.state.selection.main;
+    const place = citationPlace(text, nodes, from);
+    if (place === 'code') return false;
+    const isText = this.#mode === 'visual' && place === 'text';
+    const insert = isText ? escapeText(doi) : doi;
+    const edit = isText
+      ? replaceVisible(text, nodes, { from: textPosition(nodes, from), to }, insert)
+      : { changes: [{ from, to, insert }], cursor: from + insert.length };
+    view.dispatch(toTransaction(edit, 'input.paste'));
+
+    const end = view.state.selection.main.head;
+    const range: Range = { from: end - insert.length, to: end };
+    this.#dois.add(range);
+    this.#events.onDoi(doi, (key, bibliography) => {
+      // Not there anymore after another document was opened.
+      const isKnown = this.#dois.delete(range);
+      const now = this.text;
+      if (!isKnown || now.slice(range.from, range.to) !== insert) return false;
+      const { head } = view.state.selection.main;
+      const replaced = insertCitation(now, scanLatex(now), range, key, bibliography, head);
+      view.dispatch({ ...toTransaction(replaced, 'input.complete'), scrollIntoView: false });
+      return true;
+    });
+    return true;
+  }
+
   /** Inserts copied cells as a table near the cursor. Returns false if that is not possible. */
   #insertTable(cells: string[][]): boolean {
     const { text } = this;
@@ -306,6 +373,7 @@ export class LatexEditor {
 
   /** Shows another document. A new state also clears the undo history of the old one. */
   load(text: string): void {
+    this.#dois.clear();
     this.#loading = true;
     this.#view.setState(this.#createState(text));
     this.#loading = false;

@@ -9,6 +9,7 @@
  */
 
 import type {
+  AddedCitation,
   CompileProgress,
   Diagnostic,
   PdfArea,
@@ -73,6 +74,11 @@ export interface RedaApi {
    * in that document.
    */
   saveImage(file: string, name: string, data: Uint8Array): Promise<string>;
+  /**
+   * Looks up a DOI on the internet and adds the source to the list of references of the
+   * document that the file belongs to.
+   */
+  addCitation(file: string, doi: string): Promise<AddedCitation>;
   /** Compiles the document that the file belongs to. */
   compile(file: string): Promise<CompileReport>;
   /**
@@ -105,6 +111,7 @@ export const IpcChannel = {
   changedText: 'file:changed-text',
   acceptChange: 'file:accept-change',
   saveImage: 'image:save',
+  addCitation: 'citation:add',
   projectChange: 'project:change',
   compile: 'compile:run',
   compileProgress: 'compile:progress',
