@@ -14,6 +14,7 @@ import {
   type PlacementChoice,
 } from '@reda/core/browser';
 
+import { barButton, controlBar } from './controlBar.ts';
 import { figureHost, pictureWidth } from './figureWidget.ts';
 
 const WIDTHS = [
@@ -31,9 +32,6 @@ const PLACEMENTS: readonly [PlacementChoice, string][] = [
   ['top', 'Top of a page'],
   ['here', 'Exactly here'],
 ];
-
-/** Space between the bar and the picture, in CSS pixels. */
-const GAP = 6;
 
 export interface FigureControlsOptions {
   /** Returns the selected figure as it is now, or null if it is gone. */
@@ -63,18 +61,9 @@ export function createFigureControls(
   dom.setAttribute('role', 'toolbar');
   dom.setAttribute('aria-label', 'Figure');
 
-  const button = (label: string, title: string, onClick: () => void) => {
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.textContent = label;
-    element.title = title;
-    element.addEventListener('click', onClick);
-    return element;
-  };
-
   const widths = WIDTHS.map(([label, percent]) => ({
     percent,
-    element: button(label, `${percent} % of the text width`, () => onWidth(percent)),
+    element: barButton(label, `${percent} % of the text width`, () => onWidth(percent)),
   }));
 
   const field = document.createElement('input');
@@ -124,8 +113,8 @@ export function createFigureControls(
     ...widths.map(({ element }) => element),
     field,
     placement,
-    button('Replace image', 'Choose another image; the caption stays', onReplace),
-    button('Edit code', 'Show the LaTeX code of the figure', onEditCode),
+    barButton('Replace image', 'Choose another image; the caption stays', onReplace),
+    barButton('Edit code', 'Show the LaTeX code of the figure', onEditCode),
     note,
   );
 
@@ -157,10 +146,6 @@ export function createFigureControls(
   };
   show();
 
-  // Clicking a button must not take the focus, so that keys still go to the picture.
-  dom.addEventListener('mousedown', (event) => {
-    if (event.target instanceof HTMLButtonElement) event.preventDefault();
-  });
   dom.addEventListener('keydown', (event) => {
     const key = event.key.toLowerCase();
     const isShortcut = (event.ctrlKey || event.metaKey) && !event.altKey;
@@ -175,40 +160,12 @@ export function createFigureControls(
     event.stopPropagation();
   });
 
-  /** A click anywhere outside the editor closes the bar too. */
-  const onOutside = (event: PointerEvent) => {
-    if (!view.dom.contains(event.target as Node)) onClose();
-  };
-  document.addEventListener('pointerdown', onOutside);
-
-  return {
-    dom,
-    resize: false,
-    update: ({ docChanged }) => {
-      if (docChanged) show();
-    },
-    destroy: () => {
-      watched?.stop();
-      document.removeEventListener('pointerdown', onOutside);
-    },
-    // CodeMirror would put it beside the text; it belongs above the middle of the picture.
-    getCoords: () => {
-      const area = view.scrollDOM.getBoundingClientRect();
-      dom.style.maxWidth = `${area.width - 2 * GAP}px`;
-      const picture = view.contentDOM.querySelector('.v-picked .v-picture');
-      const box = (picture ?? view.contentDOM).getBoundingClientRect();
-      const { width, height } = dom.getBoundingClientRect();
-      const left = (box.left + box.right - width) / 2;
-      // When the top of the picture is not visible, the bar covers its visible part.
-      const top = Math.max(box.top - GAP, area.top + height + GAP);
-      return {
-        left: Math.max(area.left + GAP, Math.min(left, area.right - width - GAP)),
-        right: box.right,
-        top,
-        bottom: Math.max(box.bottom, box.top),
-      };
-    },
-  };
+  return controlBar(view, dom, {
+    target: '.v-picked .v-picture',
+    onClose,
+    onDocumentChange: show,
+    onDestroy: () => watched?.stop(),
+  });
 }
 
 /** Lets the user choose an image file. */

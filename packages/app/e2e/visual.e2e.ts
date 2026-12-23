@@ -49,6 +49,7 @@ describe('switching between the views', () => {
       '  c&=d',
       '\\end{align*}',
       '\\begin{tabular}{ll} 1 & 2 \\end{tabular}',
+      '\\begin{tabular}{lX} 3 & 4 \\end{tabular}',
       '  \\begin{figure}[!b]  \\centering\\includegraphics[ width = .5\\textwidth ]{nothing.png}',
       '\\caption{',
       '    A \\textbf{caption}',
@@ -156,7 +157,7 @@ describe('writing', () => {
 
   it('opens the code of unknown parts in place', async () => {
     const app = await start({
-      'main.tex': doc('Before.\n\\begin{tabular}{ll}\nA & B\n\\end{tabular}\nAfter.'),
+      'main.tex': doc('Before.\n\\begin{tabular}{lX}\nA & B\n\\end{tabular}\nAfter.'),
     });
     const { page } = app;
     await page.locator('.v-chip', { hasText: /tabular|Table/i }).click();

@@ -17,6 +17,7 @@ import {
   type StyleNode,
   type TextStyle,
 } from './scanLatex.ts';
+import type { TableNode } from './tableGrid.ts';
 
 export interface TextChange extends Range {
   insert: string;
@@ -128,7 +129,7 @@ function keepFiguresApart(
     return result + text.slice(at, to);
   };
   for (const figure of nodes) {
-    if (figure.kind !== 'figure') continue;
+    if (!isFloat(figure)) continue;
     if (changes.some((change) => contains(change, figure) && change.from < change.to)) continue;
     const before = changes.findLast(({ to }) => to <= figure.from);
     // A change that is not directly beside the figure cannot bring text next to it.
@@ -172,7 +173,7 @@ function wrapping(node: LatexNode): { open: Range; close: Range } | null {
     };
   }
   if (node.kind === 'list' || node.kind === 'block') return { open: node.begin, close: node.end };
-  if (node.kind === 'figure' && node.caption) {
+  if (isFloat(node) && node.caption) {
     return {
       open: { from: node.from, to: node.caption.from },
       close: { from: node.caption.to, to: node.to },
@@ -181,13 +182,18 @@ function wrapping(node: LatexNode): { open: Range; close: Range } | null {
   return null;
 }
 
+/** True for the parts with a caption: only the caption is text, and the rest is drawn. */
+export function isFloat(node: LatexNode): node is FigureNode | TableNode {
+  return node.kind === 'figure' || node.kind === 'table';
+}
+
 /** True for parts that are drawn as one thing, which can only be deleted completely. */
 function isAtom(node: LatexNode): boolean {
   return (
     node.kind === 'symbol' ||
     node.kind === 'chip' ||
     node.kind === 'math' ||
-    (node.kind === 'figure' && !node.caption)
+    (isFloat(node) && !node.caption)
   );
 }
 
@@ -195,9 +201,9 @@ function isAtom(node: LatexNode): boolean {
 export function captionAt(
   nodes: readonly LatexNode[],
   position: number,
-): { figure: FigureNode; caption: Range } | null {
+): { figure: FigureNode | TableNode; caption: Range } | null {
   for (const node of nodes) {
-    if (node.kind !== 'figure' || !node.caption) continue;
+    if (!isFloat(node) || !node.caption) continue;
     if (node.from <= position && position <= node.to)
       return { figure: node, caption: node.caption };
   }
@@ -205,7 +211,10 @@ export function captionAt(
 }
 
 /** True inside the code of a figure, but not in its caption or at its edges. */
-export function isFigureCode({ from, to, caption }: FigureNode, position: number): boolean {
+export function isFigureCode(
+  { from, to, caption }: FigureNode | TableNode,
+  position: number,
+): boolean {
   const isInCaption = caption && caption.from <= position && position <= caption.to;
   return from < position && position < to && !isInCaption;
 }
@@ -216,7 +225,7 @@ export function isCode(nodes: readonly LatexNode[], position: number): boolean {
     (node) =>
       (node.kind === 'comment' && node.from < position && position <= node.to) ||
       ((isAtom(node) || node.kind === 'frame') && node.from < position && position < node.to) ||
-      (node.kind === 'figure' && isFigureCode(node, position)),
+      (isFloat(node) && isFigureCode(node, position)),
   );
 }
 
@@ -323,11 +332,11 @@ function backspaceEdit(
     });
     if (!before || before.kind === 'comment') break;
     if (before.kind === 'frame') return null;
-    if (isAtom(before) && before.kind !== 'figure') {
+    if (isAtom(before) && !isFloat(before)) {
       return { changes: [remove(before.from, before.to)], cursor: before.from };
     }
     if (before.kind === 'list' || before.kind === 'block') return moveBack(text, nodes, at);
-    if (before.kind === 'figure') {
+    if (isFloat(before)) {
       const { caption, to } = before;
       // Before the caption there is only the picture, which the editor selects first.
       if (!caption || at !== to) return null;
@@ -398,7 +407,7 @@ function moveBack(
     });
     if (!before) return { changes: [], cursor: at };
     const { open, close } = wrapping(before)!;
-    if (before.kind === 'heading' || before.kind === 'style' || before.kind === 'figure') {
+    if (before.kind === 'heading' || before.kind === 'style' || isFloat(before)) {
       return { changes: [], cursor: close.from };
     }
     const next = at === close.to ? close.from : open.from;
@@ -488,14 +497,14 @@ function enterEdit(text: string, nodes: readonly LatexNode[], position: number):
 }
 
 /** Goes to the paragraph after a figure, and starts one if there is none. */
-function leaveFigure(text: string, nodes: readonly LatexNode[], { to }: FigureNode): TextEdit {
+function leaveFigure(text: string, nodes: readonly LatexNode[], { to }: Range): TextEdit {
   const space = /^\s*/.exec(text.slice(to))![0];
   const next = to + space.length;
   const breaks = space.split('\n').length - 1;
   const isText = !nodes.some(
     (node) =>
       node.from === next &&
-      (['frame', 'heading', 'list', 'block', 'figure', 'comment'].includes(node.kind) ||
+      (['frame', 'heading', 'list', 'block', 'figure', 'table', 'comment'].includes(node.kind) ||
         (node.kind === 'math' && node.display) ||
         (node.kind === 'chip' && node.tone === 'code')),
   );
@@ -653,7 +662,7 @@ function toggleStyleEdit(
     if (node.kind === 'comment' || node.kind === 'frame') blocked.push(node);
     if (node.kind === 'math' && node.display) blocked.push(node);
     if (node.kind === 'chip' && text.slice(node.from, node.to).includes('\n')) blocked.push(node);
-    if (node.kind === 'figure' && !node.caption) blocked.push(node);
+    if (isFloat(node) && !node.caption) blocked.push(node);
   }
   for (const match of text.slice(range.from, range.to).matchAll(/\n/g)) {
     blocked.push({ from: range.from + match.index, to: range.from + match.index + 1 });
@@ -768,7 +777,7 @@ function toggleListEdit(
   const isPlain = !nodes.some(
     (node) =>
       overlaps(node, range) &&
-      (['frame', 'heading', 'list', 'comment', 'figure'].includes(node.kind) ||
+      (['frame', 'heading', 'list', 'comment', 'figure', 'table'].includes(node.kind) ||
         (node.kind === 'block' && !contains({ from: node.begin.to, to: node.end.from }, range))),
   );
   if (!isPlain || isCode(nodes, selection.from)) return null;

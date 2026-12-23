@@ -48,7 +48,7 @@ export function parseCells(copied: string): string[][] | null {
 }
 
 /** Writes one cell as LaTeX. */
-function cellToLatex(value: string): string {
+export function cellToLatex(value: string): string {
   // A hyphen is too short for a minus sign.
   if (NUMBER.test(value)) return pasteText(value).replace(/^[-−]\s?/, '$-$');
   // Straight quotes have no direction in LaTeX. After a number they mean inches.

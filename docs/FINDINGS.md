@@ -231,3 +231,11 @@ Measured on the development laptop, outside the window:
 - **Three libraries inside `isomorphic-git` have no license file.** Their texts are in
   `THIRD_PARTY_NOTICES.md`.
 - **Not tested yet:** Ubuntu, and a project in a folder that OneDrive or another program synchronises.
+
+## Table cards (2026-12-23, Windows 11)
+
+- **CodeMirror reported hidden code as typed text in one place.** In an empty caption with a drawn block
+  directly below it, it compares the page with a range that is one line break longer, so the end no longer
+  matches. One letter then arrived together with all the hidden code behind it, and was written a second
+  time. Figures with the caption above the image had this mistake too. `withoutHiddenRest` in
+  `visualView.ts` removes the part that is the same.

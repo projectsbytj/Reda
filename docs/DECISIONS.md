@@ -333,6 +333,18 @@ In the visual view a figure shows its real picture, its caption and controls, as
 - **The citation styles are those of BibTeX.** All five were tested with Tectonic. biblatex has its own
   ones and stays custom.
 
+## Table cards (2026-12-23)
+
+- **Only tables that a plain grid shows correctly become cards.** Joined cells, lines over some columns,
+  comments and unknown columns stay a box with code, so no edit can lose anything.
+- **The open cell is a normal input field**, because selecting, correcting and accents work there without
+  extra code. What is typed goes into the document at once, so the PDF follows.
+- **A cell is only written if the table is still intact.** Half a command such as `\textbf{` would swallow
+  the rest of the table, so it waits until the bracket is closed.
+- **Lines belong to a place, not to a row.** Moving a row leaves the line below the heading where it is.
+- **Several pages use `longtable`**, with the heading repeated on each page. The code then has the heading
+  twice, and Reda changes both.
+
 ## Version history (2026-12-23)
 
 The user asked for revision control with Git inside Reda, without GitHub. A backup to GitHub can follow.

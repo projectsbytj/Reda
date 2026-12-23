@@ -263,8 +263,8 @@ export function addCaption(text: string, { image }: FigureNode): TextEdit {
   };
 }
 
-/** Deletes a figure, with the cursor where it was. The image file stays. */
-export function removeFigure(text: string, { from, to }: FigureNode): TextEdit {
+/** Deletes a figure or table, with the cursor where it was. The image file stays. */
+export function removeFigure(text: string, { from, to }: Range): TextEdit {
   const before = /\s*$/.exec(text.slice(0, from))![0];
   const after = /^\s*/.exec(text.slice(to))![0];
   const range = { from: from - before.length, to: to + after.length };

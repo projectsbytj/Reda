@@ -518,6 +518,132 @@
   outline: 2px solid var(--ring);
 }
 
+.table-controls {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.table-controls > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.table-controls > div > span {
+  width: 5em;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.table-controls button:disabled {
+  opacity: 0.45;
+}
+
+.v-table {
+  padding: 0.4em 0 0.6em;
+}
+
+/* A table that is too wide for the window scrolls by itself. */
+.v-table-frame {
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.v-table table {
+  border-collapse: collapse;
+  line-height: 1.4;
+}
+
+.v-table.v-center table {
+  margin: 0 auto;
+}
+
+.v-table.v-picked table {
+  outline: 1px solid var(--ring);
+}
+
+.v-table td {
+  position: relative;
+  min-width: 3.5em;
+  height: 1.9em;
+  padding: 0.15em 0.6em;
+  cursor: text;
+  white-space: pre;
+}
+
+.v-table td.v-wide {
+  max-width: 18em;
+  white-space: pre-wrap;
+}
+
+.v-table td:hover {
+  background: var(--accent);
+}
+
+/* The cells have no lines in the PDF then, so the faint ones only show where to click. */
+.v-table.v-picked td {
+  box-shadow: inset 0 0 0 0.5px var(--border);
+}
+
+.v-table tr[data-above='thin'] > td {
+  border-top: 1px solid currentcolor;
+}
+
+.v-table tr[data-above='thick'] > td {
+  border-top: 2px solid currentcolor;
+}
+
+.v-table tr[data-below='thin'] > td {
+  border-bottom: 1px solid currentcolor;
+}
+
+.v-table tr[data-below='thick'] > td {
+  border-bottom: 2px solid currentcolor;
+}
+
+.v-table td[data-left='true'] {
+  border-left: 1px solid currentcolor;
+}
+
+.v-table td[data-right='true'] {
+  border-right: 1px solid currentcolor;
+}
+
+.v-table td.v-cell-open {
+  padding: 0;
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.v-table td input {
+  /* As wide as its text, so the table looks the same while typing. */
+  field-sizing: content;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 3.5em;
+  padding: 0.15em 0.6em;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.v-table td input.v-cell-code {
+  font-family: var(--font-code);
+  font-size: 0.85em;
+}
+
+.v-table td input[aria-invalid='true'] {
+  color: var(--destructive);
+}
+
+.v-table-note {
+  color: var(--muted-foreground);
+  font-family: var(--font-code);
+  font-size: 0.75em;
+}
+
 .formula-editor {
   display: flex;
   flex-direction: column;

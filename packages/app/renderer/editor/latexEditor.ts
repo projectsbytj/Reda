@@ -457,7 +457,9 @@ export class LatexEditor {
     // Inside code, such as another table or a listing, the user wants the text itself.
     const isInCode = nodes.some(
       ({ kind, from, to }) =>
-        (kind === 'chip' || kind === 'figure') && from < main.head && main.head < to,
+        (kind === 'chip' || kind === 'figure' || kind === 'table') &&
+        from < main.head &&
+        main.head < to,
     );
     return !isInCode && this.#insertBlock(insertTable(text, nodes, main, cells));
   }
@@ -468,8 +470,6 @@ export class LatexEditor {
     const view = this.#view;
     view.dispatch(toTransaction(edit, 'input.paste'));
     view.focus();
-    // The visual view shows a table as a box. Open it, so the caption can be typed.
-    if (this.#mode === 'visual') revealCodeAt(view, view.state.selection.main.head);
     return true;
   }
 

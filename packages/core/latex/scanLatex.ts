@@ -7,6 +7,8 @@
  * document is ever too unusual to open.
  */
 
+import { readTable, type TableNode } from './tableGrid.ts';
+
 /** A part of the text, from a position up to but not including another. */
 export interface Range {
   from: number;
@@ -132,6 +134,7 @@ export type LatexNode =
   | ChipNode
   | CommentNode
   | FigureNode
+  | TableNode
   | FrameNode;
 
 const STYLES = new Map<string, TextStyle>([
@@ -513,6 +516,14 @@ class Scanner {
         this.#nodes.push(figure);
         if (figure.caption) this.#scan(figure.caption.from, figure.caption.to, null, depth);
         return figure.to;
+      }
+    }
+    if (name === 'table' || name === 'tabular' || name === 'longtable') {
+      const table = readTable(this.#text, name, from, beginTo, close);
+      if (table) {
+        this.#nodes.push(table);
+        if (table.caption) this.#scan(table.caption.from, table.caption.to, null, depth);
+        return table.to;
       }
     }
     return this.#chip(from, close.to, this.#environmentLabel(name, plain, beginTo, close.from));

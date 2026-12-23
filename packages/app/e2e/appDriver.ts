@@ -185,7 +185,9 @@ export class AppDriver {
     // Playwright's own dispatchEvent creates a paste event without contents.
     await data.evaluate((clipboardData) => {
       const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
-      document.querySelector('.cm-content')?.dispatchEvent(event);
+      const { activeElement } = document;
+      const isField = activeElement instanceof HTMLInputElement;
+      (isField ? activeElement : document.querySelector('.cm-content'))?.dispatchEvent(event);
     });
   }
 

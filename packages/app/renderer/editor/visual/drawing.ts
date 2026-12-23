@@ -6,8 +6,9 @@
  */
 
 import type { EditorState, Range as DecorationRange } from '@codemirror/state';
-import { Decoration, type DecorationSet } from '@codemirror/view';
+import { Decoration, type DecorationSet, type WidgetType } from '@codemirror/view';
 import {
+  cellCode,
   describeFormula,
   documentTitle,
   figureHeightLimit,
@@ -19,9 +20,11 @@ import {
   type Macro,
   type MathNode,
   type Range,
+  type TableNode,
 } from '@reda/core/browser';
 import { FigureWidget } from './figureWidget.ts';
 import { drawFormula } from './mathRendering.ts';
+import { TableWidget, type CellPlace } from './tableWidget.ts';
 import { FormulaWidget, TextWidget } from './widgets.ts';
 
 export interface Drawing {
@@ -46,7 +49,8 @@ const CLASS_OF_BLOCK: Record<string, string> = {
  * Draws a document.
  *
  * @param open Code that the user opened, which is shown as it is.
- * @param picked Start of the figure whose controls are open.
+ * @param picked Start of the figure or table whose controls are open.
+ * @param cell The open cell of that table.
  */
 export function drawDocument(
   state: EditorState,
@@ -54,6 +58,7 @@ export function drawDocument(
   macros: Record<string, Macro>,
   open: Range | null,
   picked: number | null,
+  cell: CellPlace | null,
 ): Drawing {
   const { doc } = state;
   const text = doc.toString();
@@ -158,17 +163,52 @@ export function drawDocument(
     );
   };
 
-  /** Draws the picture of a figure. The caption stays text, and the code around it is hidden. */
   const drawFigure = (node: FigureNode) => {
-    const { image, caption } = node;
     const widget = new FigureWidget({
       path: figureImage(text, node),
       size: figureSize(node),
       heightLimit: figureHeightLimit(node),
       isCentered: node.isCentered,
       isPicked: node.from === picked,
-      hasCaption: caption !== null,
+      hasCaption: node.caption !== null,
     });
+    drawFloat(node, widget, node.image.from);
+  };
+
+  let tables = 0;
+  const drawTable = (node: TableNode) => {
+    const { grid, caption } = node;
+    const isPicked = node.from === picked;
+    const widget = new TableWidget({
+      index: tables++,
+      columns: grid.columns.map((type) => ({
+        align: type === 'r' ? 'right' : type === 'c' ? 'center' : 'left',
+        isWide: type.length > 1,
+      })),
+      borders: grid.borders.map((border) => border.includes('|')),
+      rows: grid.rows.map((_, row) =>
+        grid.columns.map((_, column) => cellCode(text, grid, row, column)),
+      ),
+      lines: grid.rules.map((codes) =>
+        codes.some((code) => /^\\(?:top|bottom)rule/.test(code))
+          ? 'thick'
+          : codes.some((code) => /^\\(?:midrule|hline)/.test(code))
+            ? 'thin'
+            : 'none',
+      ),
+      cell: isPicked ? cell : null,
+      isPicked,
+      isCentered: node.isCentered,
+      isLong: node.isLong,
+      hasCaption: caption !== null,
+      macros,
+    });
+    drawFloat(node, widget, node.gridFrom);
+  };
+
+  /** Draws something with a caption. The caption stays text, and the code around it is hidden. */
+  const drawFloat = (node: FigureNode | TableNode, widget: WidgetType, widgetFrom: number) => {
+    const { caption } = node;
     const from = doc.lineAt(node.from).from;
     const { to } = doc.lineAt(node.to);
     if (!caption) {
@@ -188,7 +228,7 @@ export function drawDocument(
       hidden.push(SKIP.range(code.from, code.to));
       decorations.push(HIDE.range(code.from, code.to));
     }
-    const isAbove = image.from < caption.from;
+    const isAbove = widgetFrom < caption.from;
     decorations.push(
       isAbove
         ? Decoration.widget({ widget, block: true, side: -1 }).range(from)
@@ -239,6 +279,9 @@ export function drawDocument(
         break;
       case 'figure':
         drawFigure(node);
+        break;
+      case 'table':
+        drawTable(node);
         break;
       case 'math':
         drawMath(node);

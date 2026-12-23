@@ -33,4 +33,5 @@ export * from './latex/documentTitle.ts';
 export * from './latex/figure.ts';
 export * from './latex/formula.ts';
 export * from './latex/table.ts';
+export * from './latex/tableGrid.ts';
 export * from './synctex/pdfPlace.ts';

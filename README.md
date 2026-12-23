@@ -106,6 +106,17 @@ after the paragraph with the cursor and puts the cursor in its caption. The firs
 heading, unless it only has numbers, and columns of numbers are aligned to the right. Paste with
 Ctrl+Shift+V to get the cells as plain text instead.
 
+In the visual view, a table looks like it does in the PDF. Click a cell and type.
+
+- Tab goes to the next cell. In the last cell it adds a row. Enter and the arrow keys move too, and
+  Escape closes the table.
+- The bar above the table adds, moves and removes rows and columns, aligns a column and gives the
+  table a heading. "Several pages" lets a long table continue on the next page, with its heading
+  again.
+- Cells with a formula or other LaTeX show their code while you edit them.
+- Copied cells go into the table from the open cell on, and the table grows if it has to.
+- A table with joined cells, colors or other unusual code stays a box with its code.
+
 ## Citations
 
 Paste a DOI, such as `10.1038/171737a0` or its `https://doi.org/` address. Reda looks up the source,
@@ -125,7 +136,7 @@ Click **Visual** above the editor, or press Ctrl+Alt+V.
   one place to the other.
 - Click an equation to edit it. Type `/` for a fraction, `^` for a superscript, `_` for a subscript
   and names such as `alpha` or `sqrt`. The keyboard symbol opens a panel with more symbols.
-- Everything else, such as tables and your own commands, is a small box. Click it to edit
+- Everything else, such as unusual tables and your own commands, is a small box. Click it to edit
   its LaTeX code, and press Escape to close it.
 
 Double-click in the PDF to go to that word in the editor. "Show in PDF" (Ctrl+Alt+J) goes the other
