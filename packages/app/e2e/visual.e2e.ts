@@ -70,6 +70,10 @@ describe('switching between the views', () => {
       await page.keyboard.press('Escape');
       await page.locator('math-field').waitFor({ state: 'detached' });
       await page.locator('.v-chip', { hasText: 'Title' }).click();
+      await page.getByRole('region', { name: 'Document settings' }).waitFor();
+      await page.keyboard.press('Escape');
+      await page.getByRole('region', { name: 'Document settings' }).waitFor({ state: 'hidden' });
+      await page.locator('.v-chip', { hasText: 'Table' }).click();
       await page.locator('.v-code').first().waitFor();
       await page.keyboard.press('Escape');
       for (const key of ['Control+Home', 'ArrowDown', 'ArrowRight', 'Control+End', 'ArrowUp']) {

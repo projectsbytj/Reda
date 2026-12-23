@@ -4,7 +4,7 @@
  */
 
 import { Code, X } from 'lucide-react';
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   NO_DATE,
   readLength,
@@ -216,6 +216,9 @@ export function DocumentSettingsPanel({
   onClose,
 }: DocumentSettingsPanelProps) {
   const settings = useMemo(() => readSettingsOf(text), [text]);
+  const section = useRef<HTMLElement>(null);
+  // So that the keyboard works at once, and Escape closes the panel.
+  useEffect(() => section.current?.querySelector<HTMLElement>('input, button')?.focus(), []);
   const set = (name: SettingName) => (value: string) => onChange(name, value);
   // LaTeX makes no difference between these, so the lists do not either.
   const plain = (setting: Setting, standard: string) =>
@@ -223,6 +226,7 @@ export function DocumentSettingsPanel({
 
   return (
     <section
+      ref={section}
       aria-label="Document settings"
       className="max-h-[55%] shrink-0 overflow-y-auto border-b bg-muted/40 px-3 py-2"
       onKeyDown={(event) => {

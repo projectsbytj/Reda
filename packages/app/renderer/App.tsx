@@ -210,7 +210,7 @@ export function App() {
                     onFormat={workspace.format}
                     showsSettings={workspace.showsDocumentSettings}
                     onSettings={() =>
-                      workspace.setShowsDocumentSettings(!workspace.showsDocumentSettings)
+                      workspace.toggleDocumentSettings(!workspace.showsDocumentSettings)
                     }
                     onShowInPdf={workspace.pdf ? () => void workspace.showInPdf() : null}
                   />
@@ -222,7 +222,7 @@ export function App() {
                       onChange={workspace.changeDocumentSetting}
                       onOpenRoot={(file) => void workspace.open(file)}
                       onEditCode={workspace.showSettingsCode}
-                      onClose={() => workspace.setShowsDocumentSettings(false)}
+                      onClose={() => workspace.toggleDocumentSettings(false)}
                     />
                   )}
                   <EditorPane attach={workspace.attachEditor} />

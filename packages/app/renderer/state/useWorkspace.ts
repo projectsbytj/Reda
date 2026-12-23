@@ -443,6 +443,12 @@ export function useWorkspace() {
     scheduler.current?.compileNow();
   }, []);
 
+  /** Opens or closes the panel with the settings. After closing, typing goes on in the text. */
+  const toggleDocumentSettings = useCallback((isShown: boolean) => {
+    setShowsDocumentSettings(isShown);
+    if (!isShown) editor.current?.focus();
+  }, []);
+
   /** Saves pasted or dropped images in the project and shows them as figures. */
   const insertImages = useCallback(
     async (images: File[]) => {
@@ -683,7 +689,7 @@ export function useWorkspace() {
     format,
     documentText,
     showsDocumentSettings,
-    setShowsDocumentSettings,
+    toggleDocumentSettings,
     changeDocumentSetting,
     showSettingsCode: useCallback(() => editor.current?.showSettingsCode(), []),
     showInPdf,
