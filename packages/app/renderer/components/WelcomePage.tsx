@@ -23,8 +23,8 @@ export function WelcomePage({ onChoose, onRecent, onSample, onError }: WelcomePa
   }, [onError]);
 
   return (
-    <div className="absolute inset-0 z-10 flex items-center justify-center overflow-auto bg-background p-6">
-      <div className="w-full max-w-md">
+    <div className="absolute inset-x-2 inset-y-0 z-10 flex items-center justify-center overflow-auto border-2 bg-background p-6">
+      <div className="w-full max-w-lg">
         <div className="flex items-center gap-4">
           <img src={icon} alt="" className="size-16" />
           <div>

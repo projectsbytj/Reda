@@ -88,7 +88,7 @@ const theme = EditorView.theme({
   '&': { height: '100%', color: 'var(--foreground)', backgroundColor: 'var(--background)' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': {
-    fontFamily: "'Cascadia Code', 'JetBrains Mono', 'Ubuntu Mono', Consolas, monospace",
+    fontFamily: 'var(--font-code)',
     fontSize: '14px',
     lineHeight: '1.6',
   },
@@ -103,6 +103,7 @@ const theme = EditorView.theme({
   },
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground':
     { backgroundColor: 'var(--selection)' },
+  '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--selection)' },
   '.cm-panels, .cm-tooltip': {
     color: 'var(--foreground)',
     backgroundColor: 'var(--muted)',

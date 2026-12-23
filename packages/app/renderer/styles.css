@@ -1,6 +1,10 @@
 /*
  * Colours and base styles.
  *
+ * The colours are those of Rosé Pine (MIT, see THIRD_PARTY_NOTICES.md): its "Dawn" palette in
+ * light mode and "Main" in dark mode. Some text colours are a little darker or lighter than the
+ * originals, so that all text has a contrast of at least 4.5 to 1.
+ *
  * All colours are variables with a light and a dark value, following the system setting.
  * The names are those of shadcn/ui, so its components work without changes.
  */
@@ -8,68 +12,79 @@
 @import 'tailwindcss';
 
 :root {
-  --radius: 0.5rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.2 0 0);
-  --primary: oklch(0.45 0.12 255);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0 0);
-  --secondary-foreground: oklch(0.25 0 0);
-  --muted: oklch(0.96 0.002 255);
-  --muted-foreground: oklch(0.48 0.01 255);
-  --accent: oklch(0.94 0.01 255);
-  --accent-foreground: oklch(0.2 0 0);
-  --destructive: oklch(0.53 0.2 27);
-  --border: oklch(0.9 0.003 255);
-  --input: oklch(0.9 0.003 255);
-  --ring: oklch(0.6 0.1 255);
-  --warning: oklch(0.55 0.12 75);
-  --banner: oklch(0.95 0.05 80);
-  --banner-foreground: oklch(0.38 0.08 70);
-  --pdf-desk: oklch(0.92 0.003 255);
-  --selection: oklch(0.87 0.05 255);
+  /* Square corners everywhere. Use this variable for new elements too. */
+  --radius: 0px;
+  /* The font of the interface and of all code; it ships with Reda (see main.tsx). */
+  --font-code:
+    'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Code', Consolas, 'Ubuntu Mono', monospace;
 
-  --code-command: oklch(0.45 0.15 260);
-  --code-argument: oklch(0.42 0.1 160);
-  --code-comment: oklch(0.55 0.01 255);
-  --code-math: oklch(0.48 0.14 320);
-  --code-bracket: oklch(0.5 0.02 255);
+  /* Behind the panels, and around the pages of the PDF. */
+  --desk: #ede7e1;
+  --background: #faf4ed;
+  --foreground: #575279;
+  --primary: #79668e;
+  --primary-foreground: #ffffff;
+  --secondary: #f2e9e1;
+  --secondary-foreground: #464261;
+  --muted: #f2e9e1;
+  --muted-foreground: #625e77;
+  --accent: #e9dfd8;
+  --accent-foreground: #464261;
+  --destructive: #945164;
+  --border: #d9d0cb;
+  --input: #cecacd;
+  --ring: #79668e;
+  --warning: #885b1e;
+  --banner: #f8e6cc;
+  --banner-foreground: #75490f;
+  --pdf-desk: var(--desk);
+  --selection: #dfdad9;
+
+  --code-command: #746188;
+  --code-argument: #286983;
+  --code-comment: #686572;
+  --code-math: #945754;
+  --code-bracket: #67647f;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: oklch(0.2 0.004 255);
-    --foreground: oklch(0.92 0 0);
-    --primary: oklch(0.72 0.11 255);
-    --primary-foreground: oklch(0.18 0.02 255);
-    --secondary: oklch(0.28 0.005 255);
-    --secondary-foreground: oklch(0.95 0 0);
-    --muted: oklch(0.24 0.004 255);
-    --muted-foreground: oklch(0.7 0.01 255);
-    --accent: oklch(0.31 0.01 255);
-    --accent-foreground: oklch(0.96 0 0);
-    --destructive: oklch(0.7 0.17 25);
-    --border: oklch(0.33 0.005 255);
-    --input: oklch(0.38 0.005 255);
-    --ring: oklch(0.6 0.09 255);
-    --warning: oklch(0.79 0.13 80);
-    --banner: oklch(0.34 0.05 75);
-    --banner-foreground: oklch(0.91 0.06 85);
-    --pdf-desk: oklch(0.15 0.003 255);
-    --selection: oklch(0.38 0.06 255);
+    --desk: #12101b;
+    --background: #191724;
+    --foreground: #e0def4;
+    --primary: #c4a7e7;
+    --primary-foreground: #191724;
+    --secondary: #26233a;
+    --secondary-foreground: #e0def4;
+    --muted: #26233a;
+    --muted-foreground: #9893b3;
+    --accent: #2d2a43;
+    --accent-foreground: #e0def4;
+    --destructive: #eb6f92;
+    --border: #403d52;
+    --input: #524f67;
+    --ring: #c4a7e7;
+    --warning: #f6c177;
+    --banner: #3a2f38;
+    --banner-foreground: #f6c177;
+    --selection: #403d52;
 
-    --code-command: oklch(0.76 0.11 255);
-    --code-argument: oklch(0.8 0.09 160);
-    --code-comment: oklch(0.6 0.01 255);
-    --code-math: oklch(0.78 0.11 320);
-    --code-bracket: oklch(0.68 0.02 255);
+    --code-command: #c4a7e7;
+    --code-argument: #9ccfd8;
+    --code-comment: #8f8ca4;
+    --code-math: #ebbcba;
+    --code-bracket: #908caa;
   }
 }
 
 /* Makes the colours available as Tailwind classes, e.g. bg-background. */
 @theme inline {
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-xs: calc(var(--radius) - 6px);
+  --radius-md: var(--radius);
+  --radius-xs: var(--radius);
+  --font-mono: var(--font-code);
+  /* The font is wide, so normal text is a little smaller than Tailwind's 14px. */
+  --text-sm: 13px;
+  --color-desk: var(--desk);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
@@ -95,6 +110,11 @@
     border-color: var(--border);
   }
 
+  :root {
+    accent-color: var(--primary);
+    scrollbar-color: var(--input) transparent;
+  }
+
   html,
   body,
   #root {
@@ -103,10 +123,12 @@
   }
 
   body {
-    background: var(--background);
+    background: var(--desk);
     color: var(--foreground);
-    font-family: system-ui, sans-serif;
-    font-size: 14px;
+    font-family: var(--font-code);
+    font-size: 13px;
+    /* The font can join characters such as -- into one sign, which would hide what is typed. */
+    font-variant-ligatures: none;
   }
 }
 
@@ -137,7 +159,7 @@
 /* Marks the place that "Show in PDF" jumped to. */
 .pdf-highlight {
   position: absolute;
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: oklch(0.85 0.16 90 / 0.45);
   pointer-events: none;
   animation: pdf-highlight 2.5s ease-in forwards;
@@ -160,6 +182,7 @@
  */
 .cm-visual .cm-scroller {
   font-family: 'Cambria', 'Georgia', 'Liberation Serif', 'DejaVu Serif', serif;
+  font-variant-ligatures: normal;
   font-size: 16px;
   line-height: 1.65;
 }
@@ -188,7 +211,8 @@
 
 .v-mono,
 .v-code {
-  font-family: 'Cascadia Code', 'JetBrains Mono', 'Ubuntu Mono', Consolas, monospace;
+  font-family: var(--font-code);
+  font-variant-ligatures: none;
   font-size: 0.85em;
 }
 
@@ -203,7 +227,7 @@
 
 .v-comment {
   color: var(--code-comment);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-code);
   font-size: 0.85em;
 }
 
@@ -277,9 +301,9 @@
   display: inline-block;
   max-width: 100%;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--radius);
   padding: 0 0.45em;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-code);
   font-size: 0.8em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -303,7 +327,7 @@
 }
 
 .v-formula {
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 
 .v-formula-block {
@@ -331,7 +355,7 @@
 
 .formula-editor math-field {
   border: 1px solid var(--input);
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 6px 8px;
   background: var(--background);
   color: var(--foreground);
@@ -351,7 +375,7 @@
 
 .formula-editor-buttons button {
   border: 1px solid var(--input);
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 2px 10px;
   background: var(--background);
   font-size: 12px;

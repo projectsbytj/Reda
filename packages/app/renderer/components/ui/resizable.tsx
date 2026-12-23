@@ -19,14 +19,14 @@ export function ResizablePanelGroup({ className, ...props }: GroupProps) {
 
 export { Panel as ResizablePanel };
 
-/** The border between two panels. Its clickable area is wider than the visible line. */
+/** The gap between two panels, which can be dragged. It lights up under the mouse. */
 export function ResizableHandle({ className, ...props }: SeparatorProps) {
   return (
     <Separator
       className={cn(
-        'relative shrink-0 bg-border outline-none after:absolute hover:bg-ring focus-visible:bg-ring',
-        'aria-[orientation=vertical]:w-px aria-[orientation=vertical]:after:inset-y-0 aria-[orientation=vertical]:after:-inset-x-1',
-        'aria-[orientation=horizontal]:h-px aria-[orientation=horizontal]:after:inset-x-0 aria-[orientation=horizontal]:after:-inset-y-1',
+        'shrink-0 bg-clip-content outline-none transition-colors hover:bg-ring focus-visible:bg-ring',
+        'aria-[orientation=vertical]:w-2 aria-[orientation=vertical]:px-[3px]',
+        'aria-[orientation=horizontal]:h-2 aria-[orientation=horizontal]:py-[3px]',
         className,
       )}
       {...props}

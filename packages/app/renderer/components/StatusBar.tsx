@@ -37,7 +37,7 @@ export function StatusBar({
   onChangeDelay,
 }: StatusBarProps) {
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-4 border-t bg-muted px-3 text-xs text-muted-foreground">
+    <footer className="flex h-7 shrink-0 items-center gap-4 px-3 text-xs text-muted-foreground">
       <span role="status" className="flex items-center gap-1.5">
         {activity.phase !== 'idle' && <LoaderCircle className="size-3.5 animate-spin" />}
         {activity.phase === 'compiling' && 'Compiling...'}

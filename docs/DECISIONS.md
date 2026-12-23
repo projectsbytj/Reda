@@ -248,3 +248,26 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 | Package          | Version | License | Used for                            |
 | ---------------- | ------- | ------- | ----------------------------------- |
 | electron-updater | 6.8.11  | MIT     | Finding and installing new versions |
+
+## Look (2026-12-23)
+
+The user likes the gentle look of the Omarchy operating system, and chose Rosé Pine from mockups of
+three of its themes.
+
+- **Rosé Pine colours: "Main" in dark mode and "Dawn" in light mode.** Omarchy itself only has the light
+  one. The accent is the purple of the palette, where Omarchy uses teal.
+- **All text has a contrast of at least 4.5 to 1.** For that, some text colours are a little darker or
+  lighter than in the palette. Change a colour only after checking this again.
+- **JetBrains Mono for the interface and the code**, as in Omarchy. It ships with Reda, so it looks the
+  same on every computer and works offline. Its joined characters are off, because `--` and `---` must
+  stay readable in LaTeX.
+- **The text of the visual view keeps its serif font**, so it still looks like a document.
+- **Square corners, and every panel is a tile with its own border.** The tile that the user works in has
+  the accent colour. New elements should use `var(--radius)` or Tailwind's `rounded-md`, both 0.
+- **The page of the PDF stays white in dark mode**, because it shows what will be printed.
+- **The icon has the same colours:** three balanced stones. The `.tex` icon uses darker ones, so that they
+  stand out on white paper.
+
+| Package                             | Version | License | Used for                           |
+| ----------------------------------- | ------- | ------- | ---------------------------------- |
+| @fontsource-variable/jetbrains-mono | 5.3.1   | OFL-1.1 | Font of the interface and the code |

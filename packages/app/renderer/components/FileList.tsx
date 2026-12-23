@@ -8,7 +8,7 @@ import { FileText } from 'lucide-react';
 interface FileListProps {
   files: string[];
   openFile: string | null;
-  /** Files with an error, which get a red dot. */
+  /** Files with an error, which get a red mark. */
   filesWithErrors: ReadonlySet<string>;
   onOpen: (file: string) => void;
 }
@@ -45,7 +45,7 @@ export function FileList({ files, openFile, filesWithErrors, onOpen }: FileListP
                   <span
                     role="img"
                     aria-label="has errors"
-                    className="ml-auto size-2 shrink-0 rounded-full bg-destructive"
+                    className="ml-auto size-2 shrink-0 bg-destructive"
                   />
                 )}
               </button>

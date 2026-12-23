@@ -66,7 +66,7 @@ export function EditorToolbar({
     <div
       role="toolbar"
       aria-label="Editor"
-      className="flex min-h-9 shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1"
+      className="flex min-h-9 shrink-0 flex-wrap items-center gap-0.5 border-b px-2 py-1"
     >
       <div role="group" aria-label="View" className="mr-1 flex rounded-md border border-input">
         {(['visual', 'code'] as const).map((choice) => (

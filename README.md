@@ -28,6 +28,9 @@ were open most recently.
 The gear at the top right (Ctrl+comma) opens the settings: light or dark colors, the pause before a
 compile, and a list of all keyboard shortcuts.
 
+The colors are based on [Rosé Pine](https://rosepinetheme.com), and the font is
+[JetBrains Mono](https://www.jetbrains.com/lp/mono/). Both are included.
+
 ## Opening files and updates
 
 The installed Reda opens `.tex` files with a double-click. It opens the folder of the file too, or

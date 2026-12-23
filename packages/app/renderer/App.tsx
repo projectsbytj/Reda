@@ -22,6 +22,9 @@ import {
 import { useUpdates } from './state/useUpdates.ts';
 import { useWorkspace } from './state/useWorkspace.ts';
 
+/** A panel with its own border, which gets the accent colour while the user works in it. */
+const TILE = 'h-full overflow-hidden border-2 bg-background focus-within:border-primary';
+
 /** The whole interface. */
 export function App() {
   const workspace = useWorkspace();
@@ -49,7 +52,7 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b px-2">
+      <header className="flex h-11 shrink-0 items-center gap-2 px-2">
         <FolderMenu {...folderActions} />
         <span className="truncate px-1">
           {project && <span className="text-muted-foreground">{project.name} / </span>}
@@ -119,30 +122,32 @@ export function App() {
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 px-2">
         {/* The panels exist from the start, hidden under this page, so the editor is ready
             when a folder opens. */}
         {!project &&
           (workspace.isStarting ? (
             // The last folder is being opened, so the welcome page would only flash.
-            <div className="absolute inset-0 z-10 bg-background" />
+            <div className="absolute inset-0 z-10 bg-desk" />
           ) : (
             <WelcomePage {...folderActions} />
           ))}
         <ResizablePanelGroup orientation="horizontal" inert={!project}>
           <ResizablePanel defaultSize="16" minSize={120}>
-            <FileList
-              files={project?.files ?? []}
-              openFile={openFile}
-              filesWithErrors={new Set(errors.map(({ file }) => file))}
-              onOpen={(file) => void workspace.open(file)}
-            />
+            <div className={TILE}>
+              <FileList
+                files={project?.files ?? []}
+                openFile={openFile}
+                filesWithErrors={new Set(errors.map(({ file }) => file))}
+                onOpen={(file) => void workspace.open(file)}
+              />
+            </div>
           </ResizablePanel>
           <ResizableHandle />
           <ResizablePanel defaultSize="42" minSize={240}>
             <ResizablePanelGroup orientation="vertical">
               <ResizablePanel defaultSize="70" minSize={120}>
-                <div className="flex h-full flex-col">
+                <div className={`flex flex-col ${TILE}`}>
                   <EditorToolbar
                     mode={workspace.mode}
                     canBeVisual={workspace.canBeVisual}
@@ -156,31 +161,35 @@ export function App() {
               </ResizablePanel>
               <ResizableHandle />
               <ResizablePanel defaultSize="30" minSize={60}>
-                <ProblemPanel
-                  diagnostics={diagnostics}
-                  files={project?.files ?? []}
-                  onGoTo={(diagnostic) => void workspace.goTo(diagnostic)}
-                  onFix={(diagnostic) => void workspace.applyFix(diagnostic)}
-                  onCopy={workspace.copyForAi}
-                />
+                <div className={TILE}>
+                  <ProblemPanel
+                    diagnostics={diagnostics}
+                    files={project?.files ?? []}
+                    onGoTo={(diagnostic) => void workspace.goTo(diagnostic)}
+                    onFix={(diagnostic) => void workspace.applyFix(diagnostic)}
+                    onCopy={workspace.copyForAi}
+                  />
+                </div>
               </ResizablePanel>
             </ResizablePanelGroup>
           </ResizablePanel>
           <ResizableHandle />
           <ResizablePanel defaultSize="42" minSize={240}>
-            <PdfPane
-              pdf={workspace.pdf}
-              target={workspace.pdfTarget}
-              onDoubleClick={workspace.showSource}
-              outdated={report !== null && !report.success}
-              placeholder={
-                activity.phase !== 'idle'
-                  ? 'Making the PDF...'
-                  : report && !report.success
-                    ? 'No PDF yet. Fix the errors in the list first.'
-                    : 'The PDF appears here.'
-              }
-            />
+            <div className={TILE}>
+              <PdfPane
+                pdf={workspace.pdf}
+                target={workspace.pdfTarget}
+                onDoubleClick={workspace.showSource}
+                outdated={report !== null && !report.success}
+                placeholder={
+                  activity.phase !== 'idle'
+                    ? 'Making the PDF...'
+                    : report && !report.success
+                      ? 'No PDF yet. Fix the errors in the list first.'
+                      : 'The PDF appears here.'
+                }
+              />
+            </div>
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>

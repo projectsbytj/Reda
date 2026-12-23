@@ -24,6 +24,7 @@
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@lezer/highlight": "1.2.5",
     "@modelcontextprotocol/client": "2.5.0",
     "@reda/core": "0.1.0",
