@@ -1,0 +1,284 @@
+/**
+ * Tests the version history with real files, and with the installed Git as a second opinion.
+ */
+
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import git from 'isomorphic-git';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { compareTexts } from './compareTexts.ts';
+import { History } from './history.ts';
+
+let folder: string;
+let root: string;
+let history: History;
+
+const write = (file: string, contents: string | Uint8Array) => {
+  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  fs.writeFileSync(path.join(root, file), contents);
+};
+const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
+const runGit = (...args: string[]) =>
+  execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
+const names = async () => (await history.list()).versions.map(({ name }) => name);
+const newest = async () => (await history.list()).versions[0]!.id;
+
+beforeEach(() => {
+  folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'reda history ')));
+  root = path.join(folder, 'project');
+  fs.mkdirSync(root);
+  history = new History(root);
+});
+afterEach(() => fs.rmSync(folder, { recursive: true, force: true }));
+
+describe('saving versions', () => {
+  it('saves a version only when something has changed', async () => {
+    write('main.tex', 'One.');
+    expect(await history.record('automatic', 'Automatic')).toBe(true);
+    expect(await history.record('automatic', 'Automatic')).toBe(false);
+    write('main.tex', 'Two.');
+    expect(await history.record('automatic', 'Automatic')).toBe(true);
+    // The size is the same, and maybe even the time.
+    write('main.tex', 'Six.');
+    expect(await history.record('automatic', 'Automatic')).toBe(true);
+    expect(await names()).toHaveLength(3);
+  });
+
+  it('saves a named version also without changes, with a tag', async () => {
+    write('main.tex', 'One.');
+    await history.record('automatic', 'Automatic');
+    const before = Date.now();
+    await history.saveNamed('  Sent to professor\n(draft 2) ');
+    const [version] = (await history.list()).versions;
+    expect(version).toMatchObject({ kind: 'named', name: 'Sent to professor (draft 2)' });
+    expect(Math.abs(version!.time - before)).toBeLessThan(5000);
+    const tags = await git.listTags({ fs, gitdir: path.join(root, '.reda/history') });
+    expect(tags).toEqual([`Sent-to-professor-draft-2-${version!.id.slice(0, 7)}`]);
+    await history.saveNamed('最終版');
+    expect(await names()).toEqual(['最終版', 'Sent to professor (draft 2)', 'Automatic']);
+  });
+
+  it('refuses a name that is empty or too long', async () => {
+    write('main.tex', 'One.');
+    await expect(history.saveNamed(' \n')).rejects.toThrow(/name/);
+    await expect(history.saveNamed('x'.repeat(101))).rejects.toThrow(/100/);
+  });
+
+  it('creates nothing in a folder without documents', async () => {
+    write('photo.png', 'x');
+    expect(await history.record('automatic', 'Automatic')).toBe(false);
+    await expect(history.saveNamed('x')).rejects.toThrow(/no LaTeX files/);
+    expect(await history.list()).toEqual({ versions: [], hasOlder: false });
+    expect(fs.readdirSync(root)).toEqual(['photo.png']);
+  });
+
+  it('includes images and data, but no build files and no PDF of the document', async () => {
+    write('main.tex', 'x');
+    write('main.pdf', 'output');
+    write('figures/plot.pdf', 'drawing');
+    write('figures/beam.png', randomBytes(100));
+    write('data/run 1.csv', '1,2');
+    write('.build/main.log', 'log');
+    write('notes.docx', 'other');
+    await history.record('automatic', 'Automatic');
+    const files = runGit('--git-dir=.reda/history', 'ls-tree', '-r', '--name-only', 'main');
+    expect(files.split('\n')).toEqual([
+      'data/run 1.csv',
+      'figures/beam.png',
+      'figures/plot.pdf',
+      'main.tex',
+    ]);
+  });
+
+  it('is a complete repository for normal Git, without personal details', async () => {
+    write('main.tex', 'One.');
+    write('parts/å.tex', 'Two.');
+    await history.record('automatic', 'Automatic');
+    await history.saveNamed('Done');
+    expect(runGit('--git-dir=.reda/history', 'fsck', '--strict')).not.toMatch(/error|missing/);
+    expect(runGit('--git-dir=.reda/history', 'log', '--format=%s %an %ae %cn')).toBe(
+      'Done Reda reda@localhost Reda\nAutomatic Reda reda@localhost Reda',
+    );
+  });
+
+  it("does not touch the project's own Git repository", async () => {
+    write('main.tex', 'One.');
+    runGit('init', '-q');
+    runGit('add', '.');
+    const state = () => [runGit('status', '--porcelain'), runGit('ls-files', '--stage')];
+    const before = state();
+    await history.record('automatic', 'Automatic');
+    expect(state()).toEqual(before);
+    expect(fs.readdirSync(path.join(root, '.git/refs/heads'))).toEqual([]);
+  });
+
+  it('lets two programs save at the same time without losing a version', async () => {
+    write('main.tex', 'One.');
+    const other = new History(root);
+    await Promise.all(
+      Array.from({ length: 10 }, (_, index) =>
+        (index % 2 ? history : other).saveNamed(`Version ${index}`),
+      ),
+    );
+    expect((await names()).sort()).toEqual(
+      Array.from({ length: 10 }, (_, index) => `Version ${index}`),
+    );
+    expect(fs.readdirSync(path.join(root, '.reda')).sort()).toEqual(['.gitignore', 'history']);
+  });
+
+  it('continues after a program has crashed while saving', async () => {
+    write('main.tex', 'One.');
+    await history.record('automatic', 'Automatic');
+    const lock = path.join(root, '.reda/history.lock');
+    // A program that has ended for certain.
+    const ended = execFileSync(process.execPath, ['-p', 'process.pid'], { encoding: 'utf8' });
+    fs.writeFileSync(lock, ended.trim());
+    await history.saveNamed('After');
+
+    // Its number can belong to another program by now, so an old lock does not count either.
+    fs.writeFileSync(lock, `${process.pid}`);
+    const longAgo = new Date(Date.now() - 60 * 60_000);
+    fs.utimesSync(lock, longAgo, longAgo);
+    await history.saveNamed('Later');
+    expect(await names()).toEqual(['Later', 'After', 'Automatic']);
+  });
+
+  it('lists many versions in parts', async () => {
+    write('main.tex', 'One.');
+    for (let index = 0; index < 205; index++) await history.saveNamed(`${index}`);
+    const first = await history.list();
+    expect(first.versions).toHaveLength(200);
+    expect(first.hasOlder).toBe(true);
+    const rest = await history.list(first.versions.at(-1)!.id);
+    expect(rest.versions.map(({ name }) => name)).toEqual(['4', '3', '2', '1', '0']);
+    expect(rest.hasOlder).toBe(false);
+  }, 60_000);
+});
+
+describe('comparing', () => {
+  it('lists what is different now', async () => {
+    write('main.tex', 'One.\r\n');
+    write('old.tex', 'Old.');
+    write('same.tex', 'Same.');
+    write('a.png', 'image');
+    await history.record('automatic', 'Automatic');
+    const id = await newest();
+    expect(await history.compare(id)).toEqual([]);
+
+    write('main.tex', 'Two.\r\n');
+    write('new.tex', 'New.');
+    write('a.png', 'other');
+    fs.rmSync(path.join(root, 'old.tex'));
+    expect(await history.compare(id)).toEqual([
+      { file: 'a.png', status: 'changed', texts: null },
+      { file: 'main.tex', status: 'changed', texts: { before: 'One.\n', now: 'Two.\n' } },
+      { file: 'new.tex', status: 'added', texts: { before: '', now: 'New.' } },
+      { file: 'old.tex', status: 'deleted', texts: { before: 'Old.', now: '' } },
+    ]);
+  });
+
+  it('refuses ids that are not versions', async () => {
+    write('main.tex', 'One.');
+    await history.record('automatic', 'Automatic');
+    await expect(history.compare('../../main')).rejects.toThrow(/does not exist/);
+    await expect(history.compare('0'.repeat(40))).rejects.toThrow(/does not exist/);
+  });
+});
+
+describe('restoring', () => {
+  it('brings everything back exactly, keeps new files, and can be undone', async () => {
+    const image = randomBytes(5000);
+    write('main.tex', '\uFEFFOne.\r\nTwo.\r\n');
+    write('figures/a.png', image);
+    await history.saveNamed('First');
+    const id = await newest();
+    write('main.tex', 'Changed.');
+    fs.rmSync(path.join(root, 'figures'), { recursive: true });
+    write('new.tex', 'New.');
+
+    expect(await history.restore(id)).toEqual(['figures/a.png', 'main.tex']);
+    expect(read('main.tex')).toBe('\uFEFFOne.\r\nTwo.\r\n');
+    expect(fs.readFileSync(path.join(root, 'figures/a.png'))).toEqual(image);
+    expect(read('new.tex')).toBe('New.');
+    expect(await names()).toEqual(['Restored "First"', 'Before restoring', 'First']);
+
+    await history.restore((await history.list()).versions[1]!.id);
+    expect(read('main.tex')).toBe('Changed.');
+  });
+
+  it('brings back one file', async () => {
+    write('a.tex', 'A');
+    write('b.tex', 'B');
+    await history.record('automatic', 'Automatic');
+    const id = await newest();
+    write('a.tex', 'A2');
+    write('b.tex', 'B2');
+    expect(await history.restore(id, 'a.tex')).toEqual(['a.tex']);
+    expect([read('a.tex'), read('b.tex')]).toEqual(['A', 'B2']);
+    await expect(history.restore(id, 'c.tex')).rejects.toThrow(/not in this version/);
+  });
+
+  it('brings back one passage and keeps the line endings', async () => {
+    write('main.tex', 'One.\r\n\r\nTwo.\r\n');
+    await history.record('automatic', 'Automatic');
+    write('main.tex', 'One!\r\n\r\nTwo!\r\n');
+    const texts = (await history.compare(await newest()))[0]!.texts!;
+    const [, second] = compareTexts(texts.before, texts.now);
+    await history.restorePassage('main.tex', second!);
+    expect(read('main.tex')).toBe('One!\r\n\r\nTwo.\r\n');
+    expect(await names()).toEqual([
+      'Restored a passage of main.tex',
+      'Before restoring',
+      'Automatic',
+    ]);
+    // The same passage does not fit anymore.
+    write('main.tex', 'Something else.');
+    await expect(history.restorePassage('main.tex', second!)).rejects.toThrow(/has changed/);
+    expect(read('main.tex')).toBe('Something else.');
+  });
+
+  it('never writes outside the project, whatever a history contains', async () => {
+    write('main.tex', 'One.');
+    await history.record('automatic', 'Automatic');
+    const gitdir = path.join(root, '.reda/history');
+    const oid = await git.writeBlob({ fs, gitdir, blob: Buffer.from('evil') });
+    const author = { name: 'x', email: 'x', timestamp: 0, timezoneOffset: 0 };
+    for (const name of ['..', '.git', 'C:']) {
+      const inner = await git.writeTree({
+        fs,
+        gitdir,
+        tree: [{ mode: '100644', path: 'evil.tex', oid, type: 'blob' }],
+      });
+      // By hand, because the library refuses some of these names.
+      const entry = Buffer.concat([Buffer.from(`40000 ${name}\0`), Buffer.from(inner, 'hex')]);
+      const tree = await git.writeObject({
+        fs,
+        gitdir,
+        type: 'tree',
+        object: entry,
+        format: 'content',
+      });
+      const id = await git.writeCommit({
+        fs,
+        gitdir,
+        commit: { message: 'x\n', tree, parent: [], author, committer: author },
+      });
+      await expect(history.restore(id)).rejects.toThrow();
+    }
+    expect(fs.readdirSync(folder)).toEqual(['project']);
+    expect(fs.readdirSync(root).sort()).toEqual(['.reda', 'main.tex']);
+    expect(await names()).toEqual(['Automatic']);
+  });
+
+  it('refuses a history folder that is a link to another place', async () => {
+    write('main.tex', 'One.');
+    fs.mkdirSync(path.join(folder, 'elsewhere/history'), { recursive: true });
+    // "junction" works on Windows without administrator rights; other systems ignore it.
+    fs.symlinkSync(path.join(folder, 'elsewhere'), path.join(root, '.reda'), 'junction');
+    await expect(history.saveNamed('x')).rejects.toThrow(/is a link/);
+    expect(fs.readdirSync(path.join(folder, 'elsewhere/history'))).toEqual([]);
+  });
+});

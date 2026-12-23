@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** Libraries whose package has no license file. Their text is in THIRD_PARTY_NOTICES.md. */
-const WRITTEN_BY_HAND = ['lazy-val'];
+const WRITTEN_BY_HAND = ['lazy-val', 'clean-git-ref', 'diff3', 'minimisted'];
 
 /**
  * Finds the libraries that these source files belong to.

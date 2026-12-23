@@ -4,9 +4,8 @@
 
 import path from 'node:path';
 import { watch } from 'chokidar';
+import { isDocumentFile } from './projectFiles.ts';
 
-/** Files that can change the PDF: LaTeX files, images and data for plots and tables. */
-const WATCHED = /\.(?:tex|bib|sty|cls|png|jpe?g|pdf|eps|csv|dat|txt)$/i;
 /** Several files often change together, for example with Git; report them once. */
 const COLLECT_MS = 200;
 
@@ -26,7 +25,7 @@ export function watchProject(root: string, onChange: (files: string[]) => void):
     ignored: (file, stats) => {
       const name = path.basename(file);
       if (file !== root && (name.startsWith('.') || name === 'node_modules')) return true;
-      return stats?.isFile() === true && !WATCHED.test(name);
+      return stats?.isFile() === true && !isDocumentFile(name);
     },
     depth: 8,
     // Many programs save by deleting the file and creating it again; report one change.
