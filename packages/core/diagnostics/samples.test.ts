@@ -38,6 +38,7 @@ const EXPECTED: [string, number, string, string?, string?][] = [
   ['missing-input', 4, 'The file `chapters/nowhere.tex` was not found'],
   ['missing-item', 5, 'text before its first `\\item`'],
   ['missing-package', 3, 'The package `reda-no-such-package` was not found'],
+  ['package-before-class', 2, '`\\usepackage` must come after `\\documentclass`'],
   ['stray-ampersand', 4, '`&` only works inside tables', 'Research \\&'],
   ['table-extra-column', 6, 'more cells than the table has columns'],
   ['two-errors', 4, 'Did you mean `\\textbf`?', '\\textbf'],

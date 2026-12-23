@@ -51,7 +51,7 @@ export const RULES: readonly ExplanationRule[] = [
     locate: 'command',
     title: '`\\<<command>>` needs the `<<package>>` package',
     explanation:
-      'Add `\\usepackage{<<package>>}` near the top of the document, before `\\begin{document}`.',
+      'Add `\\usepackage{<<package>>}` on its own line, after `\\documentclass` and before `\\begin{document}`.',
   },
   {
     id: 'undefined-command-suggestion',
@@ -76,7 +76,7 @@ export const RULES: readonly ExplanationRule[] = [
     locate: 'command',
     title: '`\\<<command>>` is not a command LaTeX knows',
     explanation:
-      'Check the spelling. If the command comes from a package, load that package with `\\usepackage` near the top of the document.',
+      'Check the spelling. If the command comes from a package, load that package with `\\usepackage`, on a line after `\\documentclass`.',
   },
 
   // --- Math symbols outside math ---
@@ -181,7 +181,7 @@ export const RULES: readonly ExplanationRule[] = [
     requires: 'package',
     title: '`<<environment>>` needs the `<<package>>` package',
     explanation:
-      'Add `\\usepackage{<<package>>}` near the top of the document, before `\\begin{document}`.',
+      'Add `\\usepackage{<<package>>}` on its own line, after `\\documentclass` and before `\\begin{document}`.',
   },
   {
     id: 'unknown-environment-suggestion',
@@ -201,7 +201,7 @@ export const RULES: readonly ExplanationRule[] = [
     message: UNKNOWN_ENVIRONMENT,
     title: 'There is no environment called `<<environment>>`',
     explanation:
-      'Check the spelling. If it comes from a package, load that package with `\\usepackage` near the top of the document.',
+      'Check the spelling. If it comes from a package, load that package with `\\usepackage`, on a line after `\\documentclass`.',
   },
   {
     id: 'missing-item',
@@ -262,6 +262,13 @@ export const RULES: readonly ExplanationRule[] = [
   },
 
   // --- Structure ---
+  {
+    id: 'package-before-class',
+    message: /^\\usepackage before \\documentclass/,
+    title: '`\\usepackage` must come after `\\documentclass`',
+    explanation:
+      'Move this line below `\\documentclass{...}`, but keep it above `\\begin{document}`. If the document has no `\\documentclass` yet, add one above this line, for example `\\documentclass{article}`.',
+  },
   {
     id: 'double-script',
     message: /^Double (?<kind>superscript|subscript)/,
