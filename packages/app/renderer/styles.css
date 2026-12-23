@@ -376,8 +376,8 @@
   outline: 2px solid var(--primary);
 }
 
-.cm-visual.cm-picture-picked .cm-cursor {
-  display: none;
+.cm-visual.cm-picture-picked .cm-cursorLayer {
+  visibility: hidden;
 }
 
 .v-picture-message {
@@ -425,6 +425,7 @@
 .figure-controls {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   width: max-content;
   gap: 4px;
   padding: 6px;

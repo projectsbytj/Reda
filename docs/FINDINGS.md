@@ -172,3 +172,8 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   to the main document first and then in the folders of `\graphicspath`. A dot in the name, as in
   `beam.v2`, does not stop it from adding an ending. `readImage` does the same.
 - **`[H]` without the `float` package** gives "Unknown float option `H'".
+- **30 photos of 4000 by 3000 dots:** the first one is visible about one second after switching to the
+  visual view. Scrolling quickly through all of them had pauses of 0.1 to 0.2 seconds at most. The text
+  did not jump on the way down, and once by 9 pixels on the way up. Making the smaller copies in the
+  background did not help measurably, so the simple way stayed.
+- **All 46 app tests pass** with the real Tectonic, 9 of them for figures.

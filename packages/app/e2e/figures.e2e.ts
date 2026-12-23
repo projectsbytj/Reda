@@ -34,17 +34,22 @@ function png(width: number, height: number, shade: number): Buffer {
 /** A PDF page of 200 by 100 points that is completely black. */
 const PDF = (() => {
   const paint = '0 0 200 100 re f';
-  return Buffer.from(
-    `%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
-2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<<>>>>endobj
-4 0 obj<</Length ${paint.length}>>stream
-${paint}
-endstream endobj
-trailer<</Root 1 0 R/Size 5>>
-%%EOF`,
-  );
+  const objects = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<<>>>>',
+    `<</Length ${paint.length}>>stream\n${paint}\nendstream`,
+  ];
+  let text = '%PDF-1.4\n';
+  // LaTeX needs the table that says where every object starts.
+  let table = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  objects.forEach((object, index) => {
+    table += `${String(text.length).padStart(10, '0')} 00000 n \n`;
+    text += `${index + 1} 0 obj${object}\nendobj\n`;
+  });
+  const start = text.length;
+  text += `${table}trailer<</Root 1 0 R/Size ${objects.length + 1}>>\nstartxref\n${start}\n%%EOF\n`;
+  return Buffer.from(text);
 })();
 
 const doc = (body: string, settings = '\\usepackage{graphicx}\n') =>
@@ -189,12 +194,15 @@ describe('a figure', () => {
     await page.keyboard.press('Home');
     await page.keyboard.press('Backspace');
     await controls().waitFor();
+    // The keys belong to the picture now, so no text cursor is shown.
+    await page.locator('.cm-cursor-primary').waitFor({ state: 'hidden' });
     // Moving away and back closes the controls, and nothing has changed.
     await page.keyboard.press('ArrowDown');
     await controls().waitFor({ state: 'detached' });
     await page.locator('.v-picture').click();
     await page.keyboard.press('Escape');
     await controls().waitFor({ state: 'detached' });
+    await page.locator('.cm-cursor-primary').waitFor({ state: 'attached' });
     expect(await app.editorText()).toContain('Beam');
 
     await page.locator('.v-picture').click();
