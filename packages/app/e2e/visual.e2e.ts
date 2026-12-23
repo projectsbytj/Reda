@@ -276,6 +276,11 @@ describe('jumping between PDF and source', () => {
     await page.locator('.cm-line', { hasText: 'last beam' }).click();
     await page.keyboard.press('Control+Alt+j');
     await page.locator('.pdf-page').nth(1).locator('.pdf-highlight').waitFor();
+    // A new size draws all pages again, which must not take the mark away.
+    const before = await page.locator('.pdf-page').nth(1).elementHandle();
+    await page.getByTitle('Smaller').click();
+    await page.waitForFunction((old) => !old?.isConnected, before);
+    expect(await page.locator('.pdf-highlight').count()).toBe(1);
     await app.see('Page 2 of 2');
   });
 });

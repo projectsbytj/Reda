@@ -71,8 +71,11 @@ export class PdfDisplay {
   readonly #resizeObserver: ResizeObserver;
   #document: PDFDocumentProxy | null = null;
   #layout: Layout | null = null;
-  /** A place to show as soon as the first pages are there. */
-  #waitingHighlight: PdfArea | null = null;
+  /**
+   * The place that is marked, or will be as soon as the first pages are there. Pages drawn
+   * again in the meantime, for example in a new size, get the mark too.
+   */
+  #highlighted: PdfArea | null = null;
   #zoom: Zoom = 'fit-width';
   #resizeTimer: ReturnType<typeof setTimeout> | undefined;
   // Count requests, so that a slow old one cannot replace a newer one. Loading and layout
@@ -134,10 +137,8 @@ export class PdfDisplay {
 
   /** Scrolls to a place and marks it for a moment. */
   highlight(area: PdfArea): void {
-    if (!this.#layout) {
-      this.#waitingHighlight = area;
-      return;
-    }
+    this.#highlighted = area;
+    if (!this.#layout) return;
     const { page, x, y, width, height } = area;
     const target = this.#layout.pages[page - 1];
     if (!target) return;
@@ -150,7 +151,10 @@ export class PdfDisplay {
     marker.style.height = `${(height + 4) * factor}px`;
     for (const old of this.#scroller.querySelectorAll('.pdf-highlight')) old.remove();
     target.element.append(marker);
-    marker.addEventListener('animationend', () => marker.remove());
+    marker.addEventListener('animationend', () => {
+      marker.remove();
+      this.#highlighted = null;
+    });
     marker.scrollIntoView({ block: 'center', inline: 'nearest' });
   }
 
@@ -163,7 +167,7 @@ export class PdfDisplay {
     void this.#document?.loadingTask.destroy();
     this.#document = null;
     this.#layout = null;
-    this.#waitingHighlight = null;
+    this.#highlighted = null;
   }
 
   /** Removes the PDF and stops listening. */
@@ -243,8 +247,7 @@ export class PdfDisplay {
     this.#layout = { element, pages, scale };
     this.#scroller.replaceChildren(element);
     this.#scroller.scrollTop = top;
-    if (this.#waitingHighlight) this.highlight(this.#waitingHighlight);
-    this.#waitingHighlight = null;
+    if (this.#highlighted) this.highlight(this.#highlighted);
     this.#drawVisible();
     this.#reportState();
   }
