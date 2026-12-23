@@ -47,6 +47,22 @@ Paste a screenshot, or drag a PNG, JPG or PDF file into the text. Reda saves a c
 `figures` next to your document, inserts a figure and puts the cursor in its caption. The figure goes
 after the paragraph with the cursor. LaTeX decides where it appears in the PDF.
 
+In the visual view, a figure shows its picture with the caption as normal text below it.
+
+1. Type the caption. Bold text, formulas and citations work there too. Enter goes on after the
+   figure.
+2. Click the picture. A bar with controls appears above it.
+3. Choose a width, or type a percentage of the text width from 5 to 100.
+4. Choose a placement. "Near this text" lets LaTeX find a good place, "Top of a page" puts the figure
+   there, and "Exactly here" does not let it move.
+5. "Replace image" shows another file and keeps the caption, the width and the label. Dropping a file
+   on the picture does the same, and so does pasting while the picture is selected.
+6. Press Escape, or click elsewhere, to close the controls. Delete removes the figure from the text.
+
+Every choice is one step for Ctrl+Z. Reda never deletes the image file. If a file is missing, "Find
+image" lets you choose it. Figures with several images, cropped or turned images and drawings are
+shown as a box with their code, because the picture would differ from the PDF.
+
 ## Tables
 
 Copy cells in Excel, Google Sheets or LibreOffice and paste them into the text. Reda inserts a table
@@ -73,7 +89,7 @@ Click **Visual** above the editor, or press Ctrl+Alt+V.
   one place to the other.
 - Click an equation to edit it. Type `/` for a fraction, `^` for a superscript, `_` for a subscript
   and names such as `alpha` or `sqrt`. The keyboard symbol opens a panel with more symbols.
-- Everything else, such as figures, tables and your own commands, is a small box. Click it to edit
+- Everything else, such as tables and your own commands, is a small box. Click it to edit
   its LaTeX code, and press Escape to close it. "Document settings" is the part before the text.
 
 Double-click in the PDF to go to that word in the editor. "Show in PDF" (Ctrl+Alt+J) goes the other

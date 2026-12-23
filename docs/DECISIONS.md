@@ -271,3 +271,33 @@ three of its themes.
 | Package                             | Version | License | Used for                           |
 | ----------------------------------- | ------- | ------- | ---------------------------------- |
 | @fontsource-variable/jetbrains-mono | 5.3.1   | OFL-1.1 | Font of the interface and the code |
+
+## Figure cards (2026-12-23)
+
+In the visual view a figure shows its real picture, its caption and controls, as the user asked.
+
+- **The caption stays text of the editor.** Only the code around it is hidden, so bold text, formulas,
+  undo and saving work as everywhere else, and the file remains the only copy.
+- **Only simple figures become a picture:** one image, at most one caption, `\centering` and labels.
+  Everything else stays a box with code, also options such as `trim`, `angle` and `page`, a comment in
+  the figure, and `width` together with `height`, which stretches the image. The card must never show
+  something that looks different in the PDF.
+- **Each control changes only its own characters.** A width keeps `\textwidth` or `\columnwidth` and
+  changes the number. Choosing a percentage removes `height` and `scale`, which would contradict it.
+- **"Exactly here" writes `[H]` and adds `\usepackage{float}`** if it is missing. In an included file
+  Reda cannot add it, so a new error explanation says what to add to the main document.
+- **One key never deletes a figure.** Backspace at the start of the caption selects the picture, and
+  typing over the whole caption line replaces only the caption.
+- **A figure always keeps its own lines.** Text beside it would join its paragraph in the PDF, so edits
+  that would bring it there keep an empty line.
+- **Enter in a caption goes to the next paragraph**, because LaTeX allows no empty line in a caption.
+  Pasted line breaks become spaces for the same reason.
+- **Images are read by a request of their own (`readImage`)**, only inside the project folder, and only
+  PNG, JPG and PDF by their contents. A path outside is refused before the disk is touched: only
+  looking for a file on another computer can already send data there.
+- **Pictures are drawn on a canvas**, so the page's security policy did not have to be loosened.
+- **Only pictures near the visible part are loaded**, as copies of at most 1400 by 2000 dots. The last ten
+  that are out of view stay in memory, and the size of every picture, so that text does not jump.
+- **Replacing copies the new image to `figures`.** The old file stays, so undo always works.
+- **The size of an image without a relative width is an estimate.** It is compared with the text width
+  of a normal article (345 pt) and one dot per 1/72 inch, because only LaTeX knows the real values.

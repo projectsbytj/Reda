@@ -9,7 +9,13 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { _electron, type ElectronApplication, type JSHandle, type Page } from 'playwright-core';
+import {
+  _electron,
+  type ElectronApplication,
+  type JSHandle,
+  type Locator,
+  type Page,
+} from 'playwright-core';
 
 const appFolder = path.join(import.meta.dirname, '..');
 // Outside Electron, this package only contains the path of its program.
@@ -34,7 +40,7 @@ export class AppDriver {
   }
 
   /** Starts the app with these files open; the keys are file names. */
-  static async start(files: Record<string, string>): Promise<AppDriver> {
+  static async start(files: Record<string, string | Uint8Array>): Promise<AppDriver> {
     const driver = await AppDriver.launch(files, (project) => ({ lastFolder: project }));
     await driver.compiled();
     return driver;
@@ -46,7 +52,7 @@ export class AppDriver {
    * @param settingsFor Gets the full path of the project folder.
    */
   static async launch(
-    files: Record<string, string>,
+    files: Record<string, string | Uint8Array>,
     settingsFor: (project: string) => object,
   ): Promise<AppDriver> {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'reda app test '));
@@ -94,8 +100,8 @@ export class AppDriver {
   }
 
   /** Changes a project file like another program would. */
-  write(name: string, text: string): void {
-    fs.writeFileSync(path.join(this.#folder, 'project', name), text);
+  write(name: string, contents: string | Uint8Array): void {
+    fs.writeFileSync(path.join(this.#folder, 'project', name), contents);
   }
 
   /** Deletes a project file. */
@@ -183,7 +189,15 @@ export class AppDriver {
 
   /** Drops an image file on the line that contains a text. */
   async dropImage(name: string, base64: string, line: string): Promise<void> {
-    const target = this.page.locator('.cm-line', { hasText: line });
+    await this.#drop(this.page.locator('.cm-line', { hasText: line }), name, base64);
+  }
+
+  /** Drops an image file on the first picture in the visual view. */
+  async dropImageOnPicture(name: string, base64: string): Promise<void> {
+    await this.#drop(this.page.locator('.v-picture').first(), name, base64);
+  }
+
+  async #drop(target: Locator, name: string, base64: string): Promise<void> {
     const box = (await target.boundingBox())!;
     await target.dispatchEvent('drop', {
       dataTransfer: await this.#imageData(name, base64),

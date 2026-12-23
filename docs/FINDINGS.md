@@ -164,3 +164,11 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   It is 0.1 MB and is never used, because the app starts only from `app.asar`.
 - **Not tested yet:** the installer itself, a real update from GitHub, everything on Ubuntu, and the
   GitHub workflows.
+
+## Figure cards (2026-12-23, Windows 11)
+
+- **How Tectonic 0.17.0 finds an image**, tested with small documents. A name without an ending gets
+  `.pdf`, `.png`, `.jpg` and `.jpeg`, in this order, each also in capitals. For every ending it looks next
+  to the main document first and then in the folders of `\graphicspath`. A dot in the name, as in
+  `beam.v2`, does not stop it from adding an ending. `readImage` does the same.
+- **`[H]` without the `float` package** gives "Unknown float option `H'".

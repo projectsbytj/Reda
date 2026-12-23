@@ -1,0 +1,299 @@
+/**
+ * Tests figures in the visual view of the complete app: the picture, its caption and its
+ * controls, and that LaTeX can compile what they write.
+ */
+
+import path from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AppDriver } from './appDriver.ts';
+
+/** Creates a PNG image in one shade of grey, from 0 for black to 255 for white. */
+function png(width: number, height: number, shade: number): Buffer {
+  const part = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const check = Buffer.alloc(4);
+    check.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, check]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bits per dot; the other settings are 0
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width, shade)]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    part('IHDR', header),
+    part('IDAT', deflateSync(Buffer.concat(Array<Buffer>(height).fill(row)))),
+    part('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/** A PDF page of 200 by 100 points that is completely black. */
+const PDF = (() => {
+  const paint = '0 0 200 100 re f';
+  return Buffer.from(
+    `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<<>>>>endobj
+4 0 obj<</Length ${paint.length}>>stream
+${paint}
+endstream endobj
+trailer<</Root 1 0 R/Size 5>>
+%%EOF`,
+  );
+})();
+
+const doc = (body: string, settings = '\\usepackage{graphicx}\n') =>
+  `\\documentclass{article}\n${settings}\\begin{document}\n${body}\n\\end{document}\n`;
+
+const figure = (
+  caption: string,
+  { image = 'figures/beam.png', width = '0.8', place = 'htbp' } = {},
+) =>
+  [
+    `\\begin{figure}[${place}]`,
+    '  \\centering',
+    `  \\includegraphics[width=${width}\\linewidth]{${image}}`,
+    `  \\caption{${caption}}`,
+    '  \\label{fig:beam}',
+    '\\end{figure}',
+  ].join('\n');
+
+let driver: AppDriver;
+
+async function start(files: Record<string, string | Uint8Array>): Promise<AppDriver> {
+  driver = await AppDriver.start(files);
+  await driver.view('Visual');
+  return driver;
+}
+
+/** The shade in the middle of the picture on screen, or null while there is none. */
+const shade = () =>
+  driver.page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.v-picture canvas');
+    if (!canvas) return null;
+    const { width, height } = canvas;
+    return canvas.getContext('2d')!.getImageData(width >> 1, height >> 1, 1, 1).data[0]!;
+  });
+const seesShade = (expected: number | null) =>
+  expect.poll(shade, { timeout: 10_000 }).toBe(expected);
+
+/** The width of the picture as a part of the text width, in percent. */
+const pictureWidth = () =>
+  driver.page.evaluate(() => {
+    const width = (selector: string) =>
+      document.querySelector(selector)!.getBoundingClientRect().width;
+    return Math.round((width('.v-picture') / width('.v-figure')) * 100);
+  });
+
+const controls = () => driver.page.getByRole('toolbar', { name: 'Figure' });
+const caption = () => driver.page.locator('.v-figure-caption');
+
+afterEach(async () => {
+  const errors = driver.pageErrors;
+  await driver.dispose();
+  expect(errors).toEqual([]);
+});
+
+describe('a figure', () => {
+  it('is pasted, described, changed and compiled without seeing code', async () => {
+    const app = await start({ 'main.tex': doc('Hello.\n\nBye.', '') });
+    const { page } = app;
+    await page.locator('.cm-line', { hasText: 'Hello.' }).click();
+    await app.pasteImage('beam.png', png(60, 30, 0).toString('base64'));
+    await app.see('Write a caption');
+    await page.keyboard.type('A beam of 5 % steel');
+    await page.getByText('Write a caption').waitFor({ state: 'detached' });
+    await seesShade(0);
+    expect(await pictureWidth()).toBe(80);
+    expect(await app.editorText()).not.toContain('\\');
+
+    const text = (options: Parameters<typeof figure>[1], settings = '') =>
+      doc(
+        `Hello.\n\n${figure('A beam of 5 \\% steel', options)}\n\nBye.`,
+        `${settings}\\usepackage{graphicx}\n`,
+      );
+    expect(await app.saved()).toBe(text({}));
+
+    await page.locator('.v-picture').click();
+    await controls().getByRole('button', { name: 'Medium' }).click();
+    expect(await pictureWidth()).toBe(60);
+    await controls().getByLabel('Width').fill('35');
+    await page.keyboard.press('Enter');
+    expect(await pictureWidth()).toBe(35);
+    await controls().getByLabel('Placement').selectOption('Exactly here');
+    const small = text({ width: '0.35', place: 'H' }, '\\usepackage{float}\n');
+    expect(await app.saved()).toBe(small);
+    await app.see('No problems found.');
+
+    const choosing = page.waitForEvent('filechooser');
+    await controls().getByRole('button', { name: 'Replace image' }).click();
+    await (
+      await choosing
+    ).setFiles({
+      name: 'beam.png',
+      mimeType: 'image/png',
+      buffer: png(30, 30, 90),
+    });
+    await seesShade(90);
+    expect(await app.saved()).toBe(small.replace('beam.png', 'beam-2.png'));
+    await app.see('No problems found.');
+
+    // Every choice is one step, and the controls stay open.
+    await page.locator('.v-picture').click();
+    for (const [width, shown] of [
+      [35, 0],
+      [35, 0],
+      [60, 0],
+      [80, 0],
+    ] as const) {
+      await page.keyboard.press('Control+z');
+      await seesShade(shown);
+      expect(await pictureWidth()).toBe(width);
+    }
+    await controls().waitFor();
+    expect(await app.saved()).toBe(text({}));
+  });
+
+  it('has a caption that is edited like other text', async () => {
+    const app = await start({
+      'main.tex': doc(`One.\n\n${figure('A \\textbf{long} beam')}\n\nTwo.`),
+      'figures/beam.png': png(60, 30, 0),
+    });
+    const { page } = app;
+    await caption().getByText('beam').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' with ');
+    await page.keyboard.press('Control+b');
+    await page.keyboard.type('F_1');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Then ');
+    const typed = figure('A \\textbf{long} beam with \\textbf{F\\_1}');
+    expect(await app.saved()).toBe(doc(`One.\n\n${typed}\n\nThen Two.`));
+
+    // Selecting the whole line and typing keeps the picture.
+    await caption().click({ clickCount: 3 });
+    await page.keyboard.type('New');
+    expect(await app.saved()).toBe(doc(`One.\n\n${figure('New')}\n\nThen Two.`));
+  });
+
+  it('needs two keys to be deleted, and undo brings it back', async () => {
+    const text = doc(`One.\n\n${figure('Beam')}\n\nTwo.`);
+    const app = await start({ 'main.tex': text, 'figures/beam.png': png(60, 30, 0) });
+    const { page } = app;
+    await caption().click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Backspace');
+    await controls().waitFor();
+    // Moving away and back closes the controls, and nothing has changed.
+    await page.keyboard.press('ArrowDown');
+    await controls().waitFor({ state: 'detached' });
+    await page.locator('.v-picture').click();
+    await page.keyboard.press('Escape');
+    await controls().waitFor({ state: 'detached' });
+    expect(await app.editorText()).toContain('Beam');
+
+    await page.locator('.v-picture').click();
+    await page.keyboard.press('Delete');
+    await page.locator('.v-picture').waitFor({ state: 'detached' });
+    expect(await app.saved()).toBe(doc('One.\n\nTwo.'));
+    await page.keyboard.press('Control+z');
+    await page.locator('.v-picture').waitFor();
+    expect(await app.saved()).toBe(text);
+  });
+
+  it('can be used with the keyboard', async () => {
+    const app = await start({
+      'main.tex': doc(`One.\n\n${figure('Beam')}\n\nTwo.`),
+      'figures/beam.png': png(60, 30, 0),
+    });
+    const { page } = app;
+    await page.locator('.v-picture').click();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Space');
+    expect(await pictureWidth()).toBe(40);
+    await page.keyboard.press('Control+z');
+    expect(await pictureWidth()).toBe(80);
+    await page.keyboard.press('Escape');
+    await controls().waitFor({ state: 'detached' });
+    await page.keyboard.type('Steel ');
+    await page.locator('.v-picture').click();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('!');
+    await page.locator('.v-picture').click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.type('Now ');
+    expect(await app.saved()).toBe(doc(`One.\n\n${figure('Steel Beam!')}\n\nNow Two.`));
+  });
+
+  it('shows its code, and a box when the picture would differ from the PDF', async () => {
+    const cropped = '\\begin{figure}\\includegraphics[angle=90]{figures/beam.png}\\end{figure}';
+    const app = await start({
+      'main.tex': doc(`${figure('Beam')}\n\n${cropped}`),
+      'figures/beam.png': png(60, 30, 0),
+    });
+    await app.page.locator('.v-chip', { hasText: 'Figure' }).waitFor();
+    expect(await app.page.locator('.v-picture').count()).toBe(1);
+    await app.page.locator('.v-picture').click();
+    await controls().getByRole('button', { name: 'Edit code' }).click();
+    await app.page.locator('.cm-line', { hasText: '\\includegraphics[width' }).waitFor();
+    await app.page.keyboard.press('Escape');
+    await app.page.locator('.v-picture').waitFor();
+  });
+});
+
+describe('the picture', () => {
+  it('follows the file: missing, added, changed and deleted', async () => {
+    const app = await start({ 'main.tex': doc(figure('Beam')), 'figures/other.png': png(9, 9, 5) });
+    await app.see('figures/beam.png was not found.');
+    app.write('figures/beam.png', png(60, 30, 10));
+    await seesShade(10);
+    app.write('figures/beam.png', png(30, 60, 200));
+    await seesShade(200);
+    app.delete('figures/beam.png');
+    await app.see('figures/beam.png was not found.');
+
+    const choosing = app.page.waitForEvent('filechooser');
+    await app.click('Find image');
+    await (await choosing).setFiles(path.join(app.folder, 'project', 'figures', 'other.png'));
+    await seesShade(5);
+    expect(await app.saved()).toContain('{figures/other-2.png}');
+  });
+
+  it('shows the first page of a PDF, also through \\graphicspath and without an ending', async () => {
+    const app = await start({
+      'main.tex': doc(
+        figure('Beam', { image: 'plot' }),
+        '\\usepackage{graphicx}\n\\graphicspath{{figures/}}\n',
+      ),
+      'figures/plot.pdf': PDF,
+    });
+    await seesShade(0);
+    await app.see('No problems found.');
+  });
+
+  it('never shows files outside the project', async () => {
+    const app = await start({ 'main.tex': doc(figure('Beam', { image: '../secret.png' })) });
+    await app.see('is outside the project folder');
+  });
+
+  it('can get a caption, and takes a dropped image', async () => {
+    const app = await start({
+      'main.tex': doc('\\begin{figure}\n  \\includegraphics{a.png}\n\\end{figure}'),
+      'a.png': png(60, 30, 0),
+    });
+    await seesShade(0);
+    await app.click('Add caption');
+    await app.page.keyboard.type('Beam');
+    await app.dropImageOnPicture('b.png', png(60, 30, 77).toString('base64'));
+    await seesShade(77);
+    expect(await app.saved()).toBe(
+      doc('\\begin{figure}\n  \\includegraphics{figures/b.png}\n  \\caption{Beam}\n\\end{figure}'),
+    );
+  });
+});

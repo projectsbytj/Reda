@@ -354,6 +354,7 @@
   position: relative;
   max-width: 100%;
   overflow: hidden;
+  border-radius: var(--radius);
   background: var(--muted);
   cursor: pointer;
   vertical-align: top;
@@ -383,7 +384,7 @@
   border: 1px dashed var(--input);
   padding: 1.5em;
   color: var(--muted-foreground);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-code);
   font-size: 0.85em;
   overflow-wrap: anywhere;
 }
@@ -391,10 +392,11 @@
 .v-button {
   margin-left: 0.8em;
   border: 1px solid var(--input);
+  border-radius: var(--radius);
   padding: 0 0.6em;
   background: var(--background);
   color: var(--foreground);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-code);
 }
 
 .v-button:hover {
@@ -426,7 +428,7 @@
   width: max-content;
   gap: 4px;
   padding: 6px;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-code);
 }
 
 .figure-controls button,
@@ -434,6 +436,7 @@
 .figure-controls select {
   height: 26px;
   border: 1px solid var(--input);
+  border-radius: var(--radius);
   padding: 0 8px;
   background: var(--background);
   color: var(--foreground);

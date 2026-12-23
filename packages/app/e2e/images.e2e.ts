@@ -38,7 +38,8 @@ describe('inserting an image', () => {
     await app.view(view);
     await app.page.locator('.cm-line', { hasText: 'Hello.' }).click();
     await app.pasteImage('image.png', PNG);
-    await app.page.locator('.cm-line', { hasText: '\\caption' }).waitFor();
+    if (view === 'Visual') await app.see('Write a caption');
+    else await app.page.locator('.cm-line', { hasText: '\\caption' }).waitFor();
     await app.page.keyboard.type('A beam');
 
     expect(await app.saved()).toBe(
