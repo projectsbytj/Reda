@@ -307,6 +307,8 @@
 }
 
 .v-formula-block {
+  /* Also in the middle of a line of code, where it is a span. */
+  display: block;
   overflow-x: auto;
   overflow-y: hidden;
   padding: 0.5em 0;

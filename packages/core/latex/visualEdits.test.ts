@@ -9,6 +9,7 @@ import {
   copyVisible,
   enter,
   insertFormula,
+  moveFormula,
   pasteText,
   replaceVisible,
   setHeading,
@@ -173,7 +174,36 @@ describe('toolbar', () => {
     const insert = (marked: string, display: boolean) =>
       at(marked, ({ text, nodes, range }) => insertFormula(text, nodes, range, display));
     expect(insert('a |', false)).toBe('a \\(|{}\\)');
+    expect(insert('a.|', false)).toBe('a. \\(|{}\\)');
+    expect(insert('\\section{a |}', true)).toBe('\\section{a \\(|{}\\)}');
     expect(insert('a |b', true)).toBe('a \n\\begin{equation}\n  |{}\n\\end{equation}\nb');
+  });
+});
+
+describe('moving a formula', () => {
+  const move = (text: string) => {
+    const nodes = scanLatex(text);
+    const node = nodes.find((part) => part.kind === 'math')!;
+    return apply(text, moveFormula(text, nodes, node));
+  };
+  const own = (formula: string) => `\\begin{equation}\n  |${formula}\n\\end{equation}`;
+
+  it.each([
+    ['a\n\n\\(x=5+7\\)\n\nb', `a\n\n${own('x=5+7')}\n\nb`],
+    ['so $x$ is', `so \n${own('x')}\n is`],
+    ['a\n\\begin{equation}\n  x\n  = 1\n\\end{equation}\nb', 'a\n\\(|x = 1\\)\nb'],
+    ['a\n\\[ x \\]\nb', 'a\n\\(|x\\)\nb'],
+  ])('moves %j', (before, after) => {
+    expect(move(before)).toBe(after);
+  });
+
+  it.each([
+    '\\section{The $x$}',
+    '\\textbf{The $x$}',
+    '\\begin{equation}\n  x \\label{eq:x}\n\\end{equation}',
+    '\\begin{align}\n  x &= 1\n\\end{align}',
+  ])('leaves %j where it is', (text) => {
+    expect(move(text)).toBe('nothing');
   });
 });
 

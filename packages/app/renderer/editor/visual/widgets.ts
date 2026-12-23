@@ -53,21 +53,29 @@ export class TextWidget extends WidgetType {
 /** A drawn equation. */
 export class FormulaWidget extends WidgetType {
   readonly #html: string;
+  readonly #display: boolean;
   readonly #block: boolean;
 
-  constructor(html: string, block: boolean) {
+  /**
+   * @param display True for an equation that the PDF shows centered on its own line.
+   * @param block True when it also has its own line in the source.
+   */
+  constructor(html: string, display: boolean, block: boolean) {
     super();
     this.#html = html;
+    this.#display = display;
     this.#block = block;
   }
 
   override eq(other: FormulaWidget): boolean {
-    return other.#html === this.#html && other.#block === this.#block;
+    return (
+      other.#html === this.#html && other.#display === this.#display && other.#block === this.#block
+    );
   }
 
   override toDOM(): HTMLElement {
     const element = document.createElement(this.#block ? 'div' : 'span');
-    element.className = this.#block ? 'v-open v-formula v-formula-block' : 'v-open v-formula';
+    element.className = this.#display ? 'v-open v-formula v-formula-block' : 'v-open v-formula';
     element.title = 'Click to edit the equation';
     element.innerHTML = this.#html;
     return element;

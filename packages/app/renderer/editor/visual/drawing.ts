@@ -84,9 +84,18 @@ export function drawDocument(
     return isAlone ? { from: first.from, to: last.to } : null;
   };
 
-  /** Draws an element in place of code. An element on its own line becomes a block. */
-  const replace = (range: Range, widget: (block: boolean) => TextWidget | FormulaWidget) => {
-    const lines = wholeLines(range);
+  /**
+   * Draws an element in place of code. An element on its own line becomes a block.
+   *
+   * @param canBeBlock False for a part of the text, such as a formula in a sentence. LaTeX
+   *   prints it as text, also when it has a line of its own in the code.
+   */
+  const replace = (
+    range: Range,
+    widget: (block: boolean) => TextWidget | FormulaWidget,
+    canBeBlock = true,
+  ) => {
+    const lines = canBeBlock ? wholeLines(range) : null;
     const { from, to } = lines ?? range;
     finishLines({ from, to });
     hidden.push(SKIP.range(from, to));
@@ -131,10 +140,13 @@ export function drawDocument(
     const { latex } = describeFormula(text, node);
     const html = latex && drawFormula(latex, node.display, macros);
     const code = text.slice(node.from, node.to).replace(/\s+/g, ' ');
-    replace(node, (block) =>
-      html
-        ? new FormulaWidget(html, block)
-        : new TextWidget(latex ? code : 'New equation', 'v-open v-chip v-chip-code', block),
+    replace(
+      node,
+      (block) =>
+        html
+          ? new FormulaWidget(html, node.display, block)
+          : new TextWidget(latex ? code : 'New equation', 'v-open v-chip v-chip-code', block),
+      node.display,
     );
   };
 

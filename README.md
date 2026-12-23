@@ -65,6 +65,9 @@ The DOI, which goes to doi.org, is the only thing from your document that Reda s
 Click **Visual** above the editor, or press Ctrl+Alt+V.
 
 - Headings, bold and italic text and lists look formatted. The buttons above the text change them.
+- The square sigma button (Ctrl+Shift+M) inserts a centered, numbered equation. The other sigma
+  button (Ctrl+Shift+E) inserts a formula inside a sentence. A button below the equation moves it from
+  one place to the other.
 - Click an equation to edit it. Type `/` for a fraction, `^` for a superscript, `_` for a subscript
   and names such as `alpha` or `sqrt`. The keyboard symbol opens a panel with more symbols.
 - Everything else, such as figures, tables and your own commands, is a small box. Click it to edit

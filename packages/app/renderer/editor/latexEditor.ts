@@ -211,8 +211,8 @@ export class LatexEditor {
           [
             ['Mod-b', { kind: 'style', style: 'bold' }],
             ['Mod-i', { kind: 'style', style: 'italic' }],
-            ['Mod-Shift-m', { kind: 'formula', display: false }],
-            ['Mod-Shift-e', { kind: 'formula', display: true }],
+            ['Mod-Shift-m', { kind: 'formula', display: true }],
+            ['Mod-Shift-e', { kind: 'formula', display: false }],
           ] satisfies [string, FormatCommand][]
         ).map(([key, command]) => ({
           key,

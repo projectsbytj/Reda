@@ -33,12 +33,14 @@ export interface FormulaEditorOptions {
   onChange: (source: string) => void;
   onClose: () => void;
   onEditCode: () => void;
+  /** Moves the equation to its own line, or back into the text. Null if it cannot move. */
+  move: { label: string; run: () => void } | null;
 }
 
 /** Creates the box. CodeMirror calls this when it shows it. */
 export function createFormulaEditor(
   view: EditorView,
-  { latex, source, macros, typedEarly, onChange, onClose, onEditCode }: FormulaEditorOptions,
+  { latex, source, macros, typedEarly, onChange, onClose, onEditCode, move }: FormulaEditorOptions,
 ): TooltipView {
   const dom = document.createElement('div');
   dom.className = 'formula-editor';
@@ -56,6 +58,14 @@ export function createFormulaEditor(
   };
   const buttons = document.createElement('div');
   buttons.className = 'formula-editor-buttons';
+  if (move) {
+    buttons.append(
+      button(move.label, () => {
+        write();
+        move.run();
+      }),
+    );
+  }
   buttons.append(
     button('Edit as code', () => {
       write();

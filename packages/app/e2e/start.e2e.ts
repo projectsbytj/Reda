@@ -87,7 +87,7 @@ describe('shortcuts', () => {
     await keyboard.press('Control+b');
     expect(await driver.editorText()).toContain('Hello there');
     await keyboard.press('End');
-    await keyboard.press('Control+Shift+M');
+    await keyboard.press('Control+Shift+E');
     await keyboard.type('x');
     expect(await driver.saved()).toContain('Hello there\\(x\\)\n');
   });

@@ -216,7 +216,10 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
   user can write in. An existing copy is never replaced.
 - **The theme uses Electron's `nativeTheme`.** The page already follows the computer's light or dark
   setting, and this changes the system's own dialogs along with it.
-- **Ctrl+Shift+M and Ctrl+Shift+E insert an equation.** Ctrl+M already has a meaning in the editor.
+- **New equations are centered by default** (Ctrl+Shift+M), as the user asked. Ctrl+Shift+E inserts one
+  inside a sentence. Centered equations use `equation`, so they are numbered and can be referred to.
+- **The visual view centers only what the PDF centers.** Before, a formula in the text looked centered
+  when it was alone on its line, but LaTeX printed it at the left.
 - **Icons are drawn as SVG in the repository.** `npm run make-icons` turns them into PNG and ICO files
   with Electron, so no extra image library is needed.
 

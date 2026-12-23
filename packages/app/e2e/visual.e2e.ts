@@ -187,11 +187,52 @@ describe('equations', () => {
     await page.locator('.v-formula').waitFor();
     await page.locator('math-field').waitFor({ state: 'detached' });
     await page.keyboard.type(' is known.');
-    await app.click('Equation on its own line');
+    await app.click('Centered equation');
     await page.keyboard.press('Escape');
     await page.getByText('New equation').waitFor({ state: 'detached' });
     expect(await app.saved()).toMatch(/\nEnergy \\\(E=mc\^2\\\) is known\.\s*\n\\end\{document\}/);
     await app.see('No problems found.');
+  });
+});
+
+describe('the place of an equation', () => {
+  it('shows it where the PDF has it, and can move it', async () => {
+    const app = await start({ 'main.tex': doc('Text\n\n\\(x=5+7\\)\n\nEnd \\[y=1\\] here.') });
+    const { page } = app;
+    /** Distance between the middle of an equation and the middle of the text. */
+    const offCenter = (index: number) =>
+      page.evaluate((nth) => {
+        const formula = document.querySelectorAll('.v-formula .ML__latex')[nth]!;
+        const middle = (element: Element) => {
+          const { left, right } = element.getBoundingClientRect();
+          return (left + right) / 2;
+        };
+        return Math.abs(middle(formula) - middle(document.querySelector('.cm-content')!));
+      }, index);
+    // Its own line in the code does not make it an equation on its own line in the PDF.
+    expect(await offCenter(0)).toBeGreaterThan(100);
+    expect(await offCenter(1)).toBeLessThan(5);
+
+    await page.locator('.v-formula').first().click();
+    await page.locator('math-field:focus').waitFor();
+    await app.click('Center on its own line');
+    await page.getByRole('button', { name: 'Put in the text' }).waitFor();
+    await page.locator('math-field:focus').waitFor();
+    await page.keyboard.type('+1');
+    await page.keyboard.press('Enter');
+    expect(await offCenter(0)).toBeLessThan(5);
+    expect(await app.saved()).toContain('\n\n\\begin{equation}\n  x=5+7+1\n\\end{equation}\n\n');
+    await app.see('No problems found.');
+  });
+
+  it('centers a new equation by default, also after text', async () => {
+    const app = await start({ 'main.tex': doc('Energy is here.') });
+    await app.typeAfter('Energy', '');
+    await app.page.keyboard.press('Control+Shift+M');
+    await app.page.keyboard.type('a=b');
+    await app.page.keyboard.press('Enter');
+    await app.page.locator('.v-formula-block').waitFor();
+    expect(await app.saved()).toContain('here.\n\\begin{equation}\n  a=b\n\\end{equation}');
   });
 });
 

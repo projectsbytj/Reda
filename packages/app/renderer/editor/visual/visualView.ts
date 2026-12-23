@@ -25,6 +25,7 @@ import {
   enter,
   findMacros,
   isCode,
+  moveFormula,
   pasteText,
   replaceVisible,
   scanLatex,
@@ -331,6 +332,20 @@ function startFormulaEditor(view: EditorView, node: MathNode, range: Range, late
     return found && { from, to, node: found, code: view.state.doc.sliceString(from, to) };
   };
 
+  const canMove = moveFormula(view.state.doc.toString(), visualNodes(view.state), node) !== null;
+  const move = {
+    label: node.display ? 'Put in the text' : 'Center on its own line',
+    run: () => {
+      const now = current();
+      if (now?.node.kind !== 'math') return;
+      const { state } = view;
+      const edit = moveFormula(state.doc.toString(), visualNodes(state), now.node);
+      if (!edit) return;
+      view.dispatch(toTransaction(edit, 'input'));
+      openFormulaAt(view, view.state.selection.main.head);
+    },
+  };
+
   const typedEarly: string[] = [];
   const create = () =>
     createFormulaEditor(view, {
@@ -361,6 +376,7 @@ function startFormulaEditor(view: EditorView, node: MathNode, range: Range, late
         }
         view.focus();
       },
+      move: canMove ? move : null,
       onEditCode: () => {
         const now = current();
         if (now) showCode(view, now.node);

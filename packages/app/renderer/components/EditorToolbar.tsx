@@ -139,13 +139,13 @@ export function EditorToolbar({
             { kind: 'list', name: 'enumerate' },
             context.list === 'enumerate',
           )}
-          {formatButton('Equation in the text', 'Equation in the text', <Sigma />, {
-            kind: 'formula',
-            display: false,
-          })}
-          {formatButton('Equation on its own line', 'Equation on its own line', <SquareSigma />, {
+          {formatButton('Centered equation', 'Centered equation (Ctrl+Shift+M)', <SquareSigma />, {
             kind: 'formula',
             display: true,
+          })}
+          {formatButton('Equation in the text', 'Equation in the text (Ctrl+Shift+E)', <Sigma />, {
+            kind: 'formula',
+            display: false,
           })}
         </>
       )}

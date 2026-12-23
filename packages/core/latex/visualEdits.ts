@@ -11,6 +11,7 @@ import {
   type LatexNode,
   type ListName,
   type ListNode,
+  type MathNode,
   type Range,
   type StyleNode,
   type TextStyle,
@@ -671,7 +672,12 @@ function toggleListEdit(
   };
 }
 
-/** Inserts an empty formula. The cursor ends up inside it. */
+/**
+ * Inserts an empty formula. The cursor ends up inside it.
+ *
+ * @param display True for a centered equation on its own line. A heading cannot have one, so
+ *   it gets a formula in the text instead.
+ */
 export function insertFormula(
   text: string,
   nodes: readonly LatexNode[],
@@ -679,20 +685,50 @@ export function insertFormula(
   display: boolean,
 ): TextEdit | null {
   const inHeading = contextAt(nodes, selection.from).heading !== null;
-  if (isCode(nodes, selection.from) || (display && inHeading)) return null;
-  if (!display) {
-    const changes = [insertAt(selection.to, '\\({}\\)')];
-    return { changes, cursor: selection.to + 2 };
+  if (isCode(nodes, selection.from)) return null;
+  if (!display || inHeading) {
+    // After a full stop or comma, the formula would stick to the text.
+    const space = /[.,;:!?]/.test(text.charAt(selection.to - 1)) ? ' ' : '';
+    const changes = [insertAt(selection.to, `${space}\\({}\\)`)];
+    return { changes, cursor: selection.to + space.length + 2 };
   }
   const at = stylesAround(nodes, selection.to)[0]?.to ?? selection.to;
-  const line = lineAt(text, at);
-  const before = isBlank(text.slice(line.from, at)) ? '' : '\n';
-  const after = isBlank(text.slice(at, line.to)) ? '' : '\n';
+  return displayFormula(text, { from: at, to: at }, '{}');
+}
+
+/** Puts an equation on its own line in place of a range. The cursor ends up inside it. */
+function displayFormula(text: string, range: Range, formula: string): TextEdit {
+  const before = isBlank(text.slice(lineAt(text, range.from).from, range.from)) ? '' : '\n';
+  const after = isBlank(text.slice(range.to, lineAt(text, range.to).to)) ? '' : '\n';
   const open = `${before}\\begin{equation}\n  `;
   return {
-    changes: [insertAt(at, `${open}{}\n\\end{equation}${after}`)],
-    cursor: at + open.length,
+    changes: [{ ...range, insert: `${open}${formula}\n\\end{equation}${after}` }],
+    cursor: range.from + open.length,
   };
+}
+
+/**
+ * Moves a formula from the text to its own line, or back. The cursor ends up inside it.
+ *
+ * @returns Null when that is not possible: LaTeX has no equations on their own line in a
+ *   heading or in bold text, and an equation with a label or several lines needs its own line.
+ */
+export function moveFormula(
+  text: string,
+  nodes: readonly LatexNode[],
+  node: MathNode,
+): TextEdit | null {
+  const formula = text.slice(node.body.from, node.body.to).trim();
+  if (!node.display) {
+    const isInside = contextAt(nodes, node.from).heading !== null;
+    if (isInside || stylesAround(nodes, node.from).length > 0) return null;
+    return displayFormula(text, node, formula);
+  }
+  const isSimple = [null, 'equation', 'equation*', 'displaymath'].includes(node.environment);
+  if (!isSimple || /\\(?:label|tag|nonumber|notag|begin)\b|(?<!\\)%|\\\\/.test(formula))
+    return null;
+  const insert = `\\(${formula.replace(/\s*\n\s*/g, ' ')}\\)`;
+  return { changes: [{ from: node.from, to: node.to, insert }], cursor: node.from + 2 };
 }
 
 /**
