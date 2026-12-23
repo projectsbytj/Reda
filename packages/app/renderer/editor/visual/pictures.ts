@@ -7,7 +7,7 @@
  */
 
 import { AnnotationMode } from 'pdfjs-dist';
-import type { ImageResult } from '@reda/core/browser';
+import { isTallImage, type ImageResult } from '@reda/core/browser';
 import { openPdf } from '../../pdf/openPdf.ts';
 
 /** The largest copy, in dots. Enough for the full text width on a sharp screen. */
@@ -130,6 +130,35 @@ export class PictureStore {
   }
 }
 
+/**
+ * Finds out whether an image file is taller than wide, so that it needs a limit for its height
+ * in the document. Returns false for a file that cannot be read; saving it explains why.
+ */
+export async function isTallFile(data: Uint8Array): Promise<boolean> {
+  try {
+    if (new TextDecoder('latin1').decode(data.subarray(0, 5)) === '%PDF-') {
+      const pdf = await openPdf(data.slice());
+      const { width, height } = (await pdf.getPage(1)).getViewport({ scale: 1 });
+      void pdf.loadingTask.destroy();
+      return isTallImage({ width, height });
+    }
+    const bitmap = await decode(data);
+    const isTall = isTallImage(bitmap);
+    bitmap.close();
+    return isTall;
+  } catch {
+    return false;
+  }
+}
+
+/** Reads a PNG or JPG image. */
+function decode(bytes: Uint8Array): Promise<ImageBitmap> {
+  // Photos can say that they must be turned. LaTeX ignores that, so Reda does too.
+  return createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>]), {
+    imageOrientation: 'none',
+  });
+}
+
 /** Creates a canvas for an image of this size, but not larger than necessary. */
 function canvasFor(width: number, height: number, scale: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -143,10 +172,7 @@ const largestScale = (width: number, height: number) =>
 
 /** Makes a copy of a PNG or JPG image. */
 async function drawImage(bytes: Uint8Array): Promise<Picture> {
-  // Photos can say that they must be turned. LaTeX ignores that, so the card does too.
-  const bitmap = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>]), {
-    imageOrientation: 'none',
-  });
+  const bitmap = await decode(bytes);
   const { width, height } = bitmap;
   const image = canvasFor(width, height, Math.min(1, largestScale(width, height)));
   const context = image.getContext('2d')!;

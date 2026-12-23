@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addCaption,
+  figureHeightLimit,
   figurePlacement,
   figureSize,
   insertFigure,
@@ -178,6 +179,66 @@ describe('the controls of a figure', () => {
     expect(change(text, (node) => setFigureWidth(text, node, percent))).toBe(figure(after));
   });
 
+  const LIMIT = 'height=0.8\\textheight';
+  it.each([
+    ['[width=0.8\\linewidth]', 60, `[width=0.6\\linewidth, ${LIMIT}, keepaspectratio]`],
+    [
+      '[width=0.8\\linewidth, alt=x]',
+      80,
+      `[width=0.8\\linewidth, ${LIMIT}, keepaspectratio, alt=x]`,
+    ],
+    ['', 100, `[width=\\linewidth, ${LIMIT}, keepaspectratio]`],
+    ['[scale=2]', 60, `[width=0.6\\linewidth, ${LIMIT}, keepaspectratio]`],
+    ['[height=30cm]', 60, `[width=0.6\\linewidth, ${LIMIT}, keepaspectratio]`],
+    [
+      '[keepaspectratio, width=\\textwidth]',
+      60,
+      `[keepaspectratio, width=0.6\\textwidth, ${LIMIT}]`,
+    ],
+    // A limit that is there already stays, whatever its number is.
+    [
+      '[width=0.8\\linewidth, height=.5\\textheight, keepaspectratio]',
+      60,
+      '[width=0.6\\linewidth, height=.5\\textheight, keepaspectratio]',
+    ],
+  ])('keeps a tall image with %j within the page at %i %%', (before, percent, after) => {
+    const text = figure(before);
+    const result = change(text, (node) => setFigureWidth(text, node, percent, true));
+    expect(result).toBe(figure(after));
+    // Choosing the same width again changes nothing, for any image.
+    for (const isTall of [true, false]) {
+      expect(change(result, (node) => setFigureWidth(result, node, percent, isTall))).toBe(
+        'nothing',
+      );
+    }
+  });
+
+  it('limits the height of a tall image that is inserted or replaces another one', () => {
+    const limited = `width=0.8\\linewidth, ${LIMIT}, keepaspectratio]{figures/a.png}`;
+    const edit = insertFigure('', [], { from: 0, to: 0 }, 'figures/a.png', true);
+    expect(edit?.changes[0]?.insert).toContain(limited);
+
+    const replace = (options: string) => {
+      const text = figure(options);
+      return change(text, (node) => setFigureImage(node, 'b.png', true));
+    };
+    const withB = (options: string) => figure(options).replace('a.png', 'b.png');
+    expect(replace('[width=8cm]')).toBe(withB(`[width=8cm, ${LIMIT}, keepaspectratio]`));
+    for (const options of ['', '[height=3cm]', '[width=3cm, height=4cm, keepaspectratio]']) {
+      expect(replace(options)).toBe(withB(options));
+    }
+  });
+
+  it.each([
+    ['[width=8cm]', null],
+    ['[height=100pt]', null],
+    ['[width=8cm, height=100pt, keepaspectratio]', 100],
+    ['[width=8cm, height=0.5\\textheight, keepaspectratio]', 275],
+    ['[width=8cm, height=\\myheight, keepaspectratio]', null],
+  ])('finds the height limit of %j', (options, limit) => {
+    expect(figureHeightLimit(scanLatex(figure(options))[0] as FigureNode)).toBe(limit);
+  });
+
   it('changes nothing when the width is the same', () => {
     for (const [options, percent] of [
       ['[width=.57\\textwidth]', 57],
@@ -195,6 +256,7 @@ describe('the controls of a figure', () => {
     ['[width=0.75\\textwidth]', { kind: 'share', share: 0.75 }],
     ['[width=8cm]', { kind: 'width', label: '8 cm' }],
     ['[height=2.5 in]', { kind: 'height', label: '2.5 in high' }],
+    ['[height=0.5\\textheight]', { kind: 'height', label: '50 % of the page height' }],
     ['[width=\\figurewidth]', { kind: 'unknown', label: '\\figurewidth' }],
   ])('describes the size %j', (options, size) => {
     const [node] = scanLatex(figure(options));

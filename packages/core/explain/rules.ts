@@ -314,6 +314,13 @@ export const RULES: readonly ExplanationRule[] = [
       'Usually a long word, formula, table or image. 1 pt is about 0.35 mm, so a small number is hardly visible.',
   },
   {
+    id: 'float-too-tall',
+    message: /^Float too large for page by (?<points>\d+(?:\.\d)?)\d*pt/,
+    title: 'This figure or table is <<points>> pt too tall for the page',
+    explanation:
+      'With its caption it needs more height than a page has, so it sticks out at the bottom. Make the image smaller: click the picture in the visual view and choose a width, and Reda keeps it within the page. For a table, use fewer rows or split it in two. 1 pt is about 0.35 mm.',
+  },
+  {
     id: 'missing-character',
     message: /^Missing character: There is no (?<character>\S+)/,
     title: 'The character `<<character>>` is missing in the PDF',

@@ -22,6 +22,7 @@ import {
   type ReplaceDoi,
   type ShowImage,
 } from '../editor/latexEditor.ts';
+import { isTallFile } from '../editor/visual/pictures.ts';
 import type { PdfClick } from '../pdf/pdfDisplay.ts';
 
 /** What is happening right now, for the status bar. */
@@ -345,9 +346,10 @@ export function useWorkspace() {
       try {
         for (const image of images) {
           const data = new Uint8Array(await image.arrayBuffer());
+          const isTall = await isTallFile(data);
           const saved = await window.reda.saveImage(file, image.name, data);
           // Another file may have been opened while a large image was being saved.
-          if (openFileRef.current !== file || !editor.current?.insertFigure(saved)) {
+          if (openFileRef.current !== file || !editor.current?.insertFigure(saved, isTall)) {
             showLasting(`The image was saved as ${saved}, but there was no place to insert it.`);
             return;
           }
@@ -366,8 +368,9 @@ export function useWorkspace() {
       if (!file) return;
       try {
         const data = new Uint8Array(await image.arrayBuffer());
+        const isTall = await isTallFile(data);
         const saved = await window.reda.saveImage(file, image.name, data);
-        if (!show(saved)) {
+        if (!show(saved, isTall)) {
           showLasting(`The image was saved as ${saved}, but the figure is not there anymore.`);
         }
       } catch (error) {

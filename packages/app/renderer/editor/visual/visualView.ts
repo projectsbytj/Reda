@@ -26,8 +26,10 @@ import {
   EMPTY_FORMULA,
   enter,
   findMacros,
+  figureImage,
   isCode,
   isFigureCode,
+  isTallImage,
   moveFormula,
   pasteText,
   removeFigure,
@@ -357,7 +359,12 @@ function showFigureControls(view: EditorView) {
   };
   return createFigureControls(view, {
     figure,
-    onWidth: (percent) => change((text, node) => setFigureWidth(text, node, percent)),
+    onWidth: (percent) =>
+      change((text, node) => {
+        const natural = view.state.facet(figureHost)?.pictures.get(figureImage(text, node)).size;
+        const isTall = natural ? isTallImage(natural) : false;
+        return setFigureWidth(text, node, percent, isTall);
+      }),
     onPlacement: (choice) =>
       change((text, node) => setFigurePlacement(text, visualNodes(view.state), node, choice)),
     onReplace: () => {

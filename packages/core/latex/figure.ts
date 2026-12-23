@@ -44,26 +44,47 @@ const NUMBER = /^(?:\d+\.?\d*|\.\d+)$/;
 const LENGTH = /^(\d+\.?\d*|\.\d+)\s*([a-z]{2})$/;
 /** A part of the text width. Without a number it is all of it. */
 const SHARE = /^(\d+\.?\d*|\.\d+|)\s*\\(?:linewidth|textwidth|columnwidth)$/;
+/** A part of the height of the text on a page. */
+const PAGE_SHARE = /^(\d+\.?\d*|\.\d+|)\s*\\textheight$/;
+/** The height of the text on a page of a normal article, in points. */
+const TEXT_HEIGHT = 550;
 /** The options that say how large the image is. */
 const SIZE = new Set(['width', 'height', 'scale']);
+
+/**
+ * Keeps an image within the page. The rest of the page is for the caption: LaTeX does not
+ * shrink a figure that is too tall, but lets it stick out at the bottom.
+ */
+const PAGE_LIMIT = 'height=0.8\\textheight';
+
+/**
+ * Whether an image can become too tall for a page. A page is higher than its text is wide,
+ * so only images that are higher than wide can.
+ */
+export function isTallImage({ width, height }: { width: number; height: number }): boolean {
+  return height > width;
+}
 
 /**
  * Inserts a figure near the cursor; see insertFloat.
  *
  * @param image Path of the image from the folder of the main document, with "/".
+ * @param isTall See isTallImage. Such an image gets a limit for its height.
  */
 export function insertFigure(
   text: string,
   nodes: readonly LatexNode[],
   selection: Range,
   image: string,
+  isTall = false,
 ): TextEdit | null {
+  const limit = isTall ? `, ${PAGE_LIMIT}, keepaspectratio` : '';
   const name = image.replace(/^.*\//, '').replace(/\.[^.]*$/, '');
   return insertFloat(text, nodes, selection, {
     beforeCaption: [
       '\\begin{figure}[htbp]',
       '  \\centering',
-      `  \\includegraphics[width=0.8\\linewidth]{${image}}`,
+      `  \\includegraphics[width=0.8\\linewidth${limit}]{${image}}`,
       '  \\caption{',
     ].join('\n'),
     afterCaption: ['}', `  \\label{fig:${name}}`, '\\end{figure}'].join('\n'),
@@ -76,6 +97,25 @@ export function figureImage(text: string, { image }: FigureNode): string {
   return text.slice(image.path.from, image.path.to).trim();
 }
 
+/** Calculates a height in points. A part of the page is an estimate for a normal article. */
+function heightInPoints(value: string): number | null {
+  const share = PAGE_SHARE.exec(value);
+  if (share) return Number(share[1] || 1) * TEXT_HEIGHT;
+  const [, number = '', unit = ''] = LENGTH.exec(value) ?? [];
+  return POINTS[unit] ? Number(number) * POINTS[unit] : null;
+}
+
+/**
+ * Returns the largest height of the image in points, or null if it has no limit.
+ *
+ * A width and a height together, with keepaspectratio, mean "as large as fits in both".
+ */
+export function figureHeightLimit({ image }: FigureNode): number | null {
+  const height = image.options.find(({ key }) => key === 'height');
+  const hasWidth = image.options.some(({ key }) => key === 'width');
+  return height && hasWidth ? heightInPoints(height.value) : null;
+}
+
 /** Describes the size of the image. */
 export function figureSize({ image }: FigureNode): FigureSize {
   const valueOf = (name: string) => image.options.find(({ key }) => key === name)?.value;
@@ -83,6 +123,12 @@ export function figureSize({ image }: FigureNode): FigureSize {
   const share = SHARE.exec(width ?? '');
   if (share) return { kind: 'share', share: Number(share[1] || 1) };
 
+  const pageShare = width === undefined && PAGE_SHARE.exec(valueOf('height') ?? '');
+  if (pageShare) {
+    const part = Number(pageShare[1] || 1);
+    const label = `${Math.round(part * 100)} % of the page height`;
+    return { kind: 'height', points: part * TEXT_HEIGHT, label };
+  }
   const written = width ?? valueOf('height');
   if (written !== undefined) {
     const [, number = '', unit = ''] = LENGTH.exec(written) ?? [];
@@ -111,36 +157,66 @@ export function figurePlacement(text: string, { placement }: FigureNode): Placem
  * Sets the width to a part of the text width.
  *
  * @param percent A whole number from 1 to 100.
- * @returns Null if the image has exactly this width already.
+ * @param isTall See isTallImage. Such an image also gets a limit for its height.
+ * @returns Null if there is nothing to change.
  */
 export function setFigureWidth(
   text: string,
   { image }: FigureNode,
   percent: number,
+  isTall = false,
 ): TextEdit | null {
   const { options, optionList, optionsAt } = image;
   const number = percent === 100 ? '' : String(percent / 100);
+  const pageLimit = options.find(isPageLimit);
+  const limit = isTall && !pageLimit ? limitCode(options) : '';
   if (!optionList) {
-    return {
-      changes: [{ from: optionsAt, to: optionsAt, insert: `[width=${number}\\linewidth]` }],
-    };
+    const insert = `[width=${number}\\linewidth${limit}]`;
+    return { changes: [{ from: optionsAt, to: optionsAt, insert }] };
   }
   const width = options.find(({ key }) => key === 'width');
   const oldNumber = SHARE.exec(width?.value ?? '')?.[1];
-  const hasOtherSize = options.some((option) => option !== width && SIZE.has(option.key));
+  const hasOtherSize = options.some(
+    (option) => option !== width && option !== pageLimit && SIZE.has(option.key),
+  );
   if (width && oldNumber !== undefined && !hasOtherSize) {
-    if (Number(oldNumber || 1) === percent / 100) return null;
-    // Only the number, so that \textwidth, for example, stays.
-    const from = width.valueFrom;
-    return { changes: [{ from, to: from + oldNumber.length, insert: number }] };
+    const changes: TextChange[] = [];
+    if (Number(oldNumber || 1) !== percent / 100) {
+      // Only the number, so that \textwidth, for example, stays.
+      const from = width.valueFrom;
+      changes.push({ from, to: from + oldNumber.length, insert: number });
+    }
+    if (limit) changes.push(insertLimit(width, limit));
+    return changes.length > 0 ? { changes } : null;
   }
 
-  // A height or a scale would contradict the width, so the new width replaces them.
+  // Another height or a scale would contradict the width, so the new width replaces them.
   const unit = oldNumber === undefined ? '\\linewidth' : width!.value.slice(oldNumber.length);
-  const newWidth = `width=${number}${unit.trim()}`;
+  const newWidth = `width=${number}${unit.trim()}${limit}`;
   const codeOf = ({ from, to }: ImageOption) => text.slice(from, to).trim();
-  const others = options.filter(({ key }) => !SIZE.has(key)).map(codeOf);
+  const others = options
+    .filter((option) => option === pageLimit || !SIZE.has(option.key))
+    .map(codeOf);
   return { changes: [{ ...optionList, insert: [newWidth, ...others].join(', ') }] };
+}
+
+/** Whether an option keeps the image within the page. */
+function isPageLimit({ key, value }: ImageOption, _: number, options: readonly ImageOption[]) {
+  // Without keepaspectratio, it is the height itself.
+  const isLimit = options.some((option) => option.key === 'keepaspectratio');
+  return isLimit && key === 'height' && PAGE_SHARE.test(value);
+}
+
+/** The code to add after the width, so that the image stays within the page. */
+function limitCode(options: readonly ImageOption[]): string {
+  const keepsShape = options.some(({ key }) => key === 'keepaspectratio');
+  return `, ${PAGE_LIMIT}${keepsShape ? '' : ', keepaspectratio'}`;
+}
+
+/** Adds a limit after the width. */
+function insertLimit(width: ImageOption, limit: string): TextChange {
+  const at = width.valueFrom + width.value.length;
+  return { from: at, to: at, insert: limit };
 }
 
 /** Sets where LaTeX may put the figure. Returns null if it is there already. */
@@ -160,9 +236,19 @@ export function setFigurePlacement(
   return { changes };
 }
 
-/** Shows another image. The caption, the size and the label stay. */
-export function setFigureImage({ image }: FigureNode, path: string): TextEdit {
-  return { changes: [{ ...image.path, insert: path }] };
+/**
+ * Shows another image. The caption, the size and the label stay.
+ *
+ * @param isTall See isTallImage. If the figure has only a width, such an image also gets a
+ *   limit for its height.
+ */
+export function setFigureImage({ image }: FigureNode, path: string, isTall = false): TextEdit {
+  const { options } = image;
+  const width = options.find(({ key }) => key === 'width');
+  const hasHeight = options.some(({ key }) => key === 'height');
+  const changes: TextChange[] = [{ ...image.path, insert: path }];
+  if (isTall && width && !hasHeight) changes.unshift(insertLimit(width, limitCode(options)));
+  return { changes };
 }
 
 /** Adds an empty caption with the cursor in it. */

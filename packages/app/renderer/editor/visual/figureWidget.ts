@@ -29,6 +29,8 @@ export interface FigureLook {
   /** The path of the image in the document. */
   path: string;
   size: FigureSize;
+  /** The largest height in points, or null. */
+  heightLimit: number | null;
   isCentered: boolean;
   /** True while the controls of the figure are open. */
   isPicked: boolean;
@@ -47,20 +49,31 @@ const MESSAGES = {
 };
 
 /**
- * The part of the text width that a picture takes in the PDF, in percent. A length such as
- * 8 cm is compared with the text width of a normal article, because only LaTeX knows the real
- * one.
+ * Calculates how large a picture is in the PDF.
+ *
+ * A length such as 8 cm is compared with the text width of a normal article, because only
+ * LaTeX knows the real one.
+ *
+ * @param limit The largest height in points, or null.
+ * @returns The part of the text width in percent, and whether the limit made it smaller.
  */
-function widthOf(size: FigureSize, natural: { width: number; height: number }): number {
+export function pictureWidth(
+  size: FigureSize,
+  limit: number | null,
+  natural: { width: number; height: number },
+): { percent: number; isLimited: boolean } {
+  const ratio = natural.width / natural.height;
   const points =
     size.kind === 'share'
       ? size.share * TEXT_WIDTH
       : size.kind === 'width'
         ? size.points
         : size.kind === 'height'
-          ? (size.points * natural.width) / natural.height
+          ? size.points * ratio
           : natural.width * (size.kind === 'original' ? size.scale : 1);
-  return Math.min((points / TEXT_WIDTH) * 100, 100);
+  const isLimited = limit !== null && limit * ratio < points;
+  const width = isLimited ? limit * ratio : points;
+  return { percent: Math.min((width / TEXT_WIDTH) * 100, 100), isLimited };
 }
 
 export class FigureWidget extends WidgetType {
@@ -120,7 +133,7 @@ export class FigureWidget extends WidgetType {
   }
 
   #show(element: HTMLElement, pictures: PictureStore): void {
-    const { path, size, isCentered, isPicked, hasCaption } = this.#look;
+    const { path, size, heightLimit, isCentered, isPicked, hasCaption } = this.#look;
     element.className = 'v-figure';
     element.classList.toggle('v-center', isCentered);
     element.classList.toggle('v-picked', isPicked);
@@ -133,7 +146,7 @@ export class FigureWidget extends WidgetType {
     const { width, height } = natural ?? { width: 300, height: 200 };
     picture.style.width = isMessage
       ? ''
-      : `min(${widthOf(size, { width, height })}%, ${(MAX_HEIGHT_REM * width) / height}rem)`;
+      : `min(${pictureWidth(size, heightLimit, { width, height }).percent}%, ${(MAX_HEIGHT_REM * width) / height}rem)`;
     picture.style.aspectRatio = isMessage ? '' : `${width} / ${height}`;
     picture.title = isMessage ? '' : 'Click to change the picture';
 

@@ -192,3 +192,10 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
   did not jump on the way down, and once by 9 pixels on the way up. Making the smaller copies in the
   background did not help measurably, so the simple way stayed.
 - **All 46 app tests pass** with the real Tectonic, 9 of them for figures.
+
+### Tall images (2026-12-23)
+
+- **Found in real use:** "Float too large for page by 7.61566pt" after pasting a tall image. An image of
+  300 by 576 dots at 80 % of the text width gives the same warning in a normal article.
+- **With `height=0.8\textheight, keepaspectratio` it is gone**, also at 100 % of the width, in an A4
+  report with 12 pt text, and with margins of 1 inch.

@@ -284,6 +284,11 @@ In the visual view a figure shows its real picture, its caption and controls, as
   something that looks different in the PDF.
 - **Each control changes only its own characters.** A width keeps `\textwidth` or `\columnwidth` and
   changes the number. Choosing a percentage removes `height` and `scale`, which would contradict it.
+- **An image that is higher than wide gets a height limit:** `height=0.8\textheight, keepaspectratio`
+  after the width. LaTeX does not shrink a figure that is too tall, and 80 % of the text width can be
+  more than a page for such an image. LaTeX calculates the limit itself, so it fits every page size.
+  Reda adds it when an image is inserted or replaced and when a width is chosen, and never changes
+  other figures by itself. Wide images stay without it, so their code stays short.
 - **"Exactly here" writes `[H]` and adds `\usepackage{float}`** if it is missing. In an included file
   Reda cannot add it, so a new error explanation says what to add to the main document.
 - **One key never deletes a figure.** Backspace at the start of the caption selects the picture, and

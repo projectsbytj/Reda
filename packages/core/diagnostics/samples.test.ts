@@ -14,11 +14,14 @@ import type { Diagnostic } from './diagnostic.ts';
 const samples = path.join(import.meta.dirname, '../../../samples/errors');
 const fixtures = path.join(import.meta.dirname, 'fixtures');
 
+/** The samples with only warnings: LaTeX still makes a PDF. */
+const COMPILES = new Set(['float-too-tall', 'warnings']);
+
 /** Explains the recorded log of one sample. */
 function diagnoseSample(name: string, notDownloaded: string[] = []): Diagnostic[] {
   const log = fs.readFileSync(path.join(fixtures, `${name}.log`), 'utf8');
   return diagnose(
-    { success: name === 'warnings', log, output: '', notDownloaded },
+    { success: COMPILES.has(name), log, output: '', notDownloaded },
     path.join(samples, `${name}.tex`),
   );
 }
@@ -86,6 +89,14 @@ describe('other samples', () => {
     ]);
   });
 
+  it('explains a figure that is taller than the page', () => {
+    const diagnostics = diagnoseSample('float-too-tall');
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({ severity: 'warning', line: 8 });
+    expect(diagnostics[0]?.title).toMatch(/^This figure or table is \d+(\.\d)? pt too tall/);
+    expect(diagnostics[0]?.explanation).toBeTruthy();
+  });
+
   it('explains a missing package differently when the computer is offline', () => {
     const [diagnostic] = diagnoseSample('missing-package', ['reda-no-such-package.sty']);
     expect(diagnostic?.title).toContain('not downloaded yet, and you are offline');
@@ -94,7 +105,12 @@ describe('other samples', () => {
 
   it('has an expectation for every sample', () => {
     const all = fs.readdirSync(samples).filter((name) => name.endsWith('.tex'));
-    const tested = [...EXPECTED.map(([name]) => name), 'unknown-error', 'warnings'];
+    const tested = [
+      ...EXPECTED.map(([name]) => name),
+      'float-too-tall',
+      'unknown-error',
+      'warnings',
+    ];
     expect(all.map((name) => path.basename(name, '.tex')).sort()).toEqual(tested.sort());
   });
 });

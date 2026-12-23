@@ -285,6 +285,42 @@ describe('the picture', () => {
     await app.see('No problems found.');
   });
 
+  it('stays within the page when it is tall', async () => {
+    const app = await start({ 'main.tex': doc('Hello.') });
+    const { page } = app;
+    await page.locator('.cm-line', { hasText: 'Hello.' }).click();
+    // At 80 % of the text width, this image would be taller than the page with its caption.
+    await app.pasteImage('tall.png', png(100, 200, 0).toString('base64'));
+    await app.see('Write a caption');
+    await page.keyboard.type('Tall');
+    await seesShade(0);
+    const code = (width: string) =>
+      `[width=${width}\\linewidth, height=0.8\\textheight, keepaspectratio]{figures/tall.png}`;
+    expect(await app.saved()).toContain(code('0.8'));
+    await app.see('No problems found.');
+
+    // The controls say why a larger width changes nothing.
+    await page.locator('.v-picture').click();
+    await app.see('As large as the page allows');
+    await controls().getByRole('button', { name: 'Full' }).click();
+    expect(await app.saved()).toContain(code(''));
+    await app.see('No problems found.');
+    await controls().getByRole('button', { name: 'Small' }).click();
+    await controls().getByText('As large as the page allows').waitFor({ state: 'hidden' });
+  });
+
+  it('is brought back into the page by choosing a width', async () => {
+    const app = await start({
+      'main.tex': doc(figure('Tall')),
+      'figures/beam.png': png(100, 200, 0),
+    });
+    await app.see(/This figure or table is .* too tall for the page/);
+    await seesShade(0);
+    await app.page.locator('.v-picture').click();
+    await controls().getByRole('button', { name: 'Large' }).click();
+    await app.see('No problems found.');
+  });
+
   it('never shows files outside the project', async () => {
     const app = await start({ 'main.tex': doc(figure('Beam', { image: '../secret.png' })) });
     await app.see('is outside the project folder');

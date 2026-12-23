@@ -71,10 +71,10 @@ export type FormatCommand =
 export type ReplaceDoi = (key: string, bibliography: Bibliography | null) => boolean;
 
 /**
- * Shows another image in a figure. Returns false if the user has removed the figure in the
+ * Shows another image in a figure, with a limit for its height if it is tall. Returns false if the user has removed the figure in the
  * meantime.
  */
-export type ShowImage = (path: string) => boolean;
+export type ShowImage = (path: string, isTall: boolean) => boolean;
 
 /** What the editor reports to the app. */
 export interface EditorEvents {
@@ -363,12 +363,13 @@ export class LatexEditor {
    * Inserts a figure near the cursor and puts the cursor in its caption.
    *
    * @param image Path of the image, as LaTeX needs it.
+   * @param isTall Whether the image is higher than wide; its height gets a limit then.
    * @returns False when the document has no place for a figure yet.
    */
-  insertFigure(image: string): boolean {
+  insertFigure(image: string, isTall: boolean): boolean {
     const view = this.#view;
     const { text } = this;
-    const edit = insertFigure(text, scanLatex(text), view.state.selection.main, image);
+    const edit = insertFigure(text, scanLatex(text), view.state.selection.main, image, isTall);
     return this.#insertBlock(edit);
   }
 
@@ -381,12 +382,12 @@ export class LatexEditor {
   #replaceImage(figure: number, image: File): void {
     const range: Range = { from: figure, to: figure + 1 };
     this.#waiting.add(range);
-    this.#events.onReplaceImage(image, (path) => {
+    this.#events.onReplaceImage(image, (path, isTall) => {
       // Not there anymore after another document was opened.
       if (!this.#waiting.delete(range)) return false;
       const node = scanLatex(this.text).find(({ from }) => from === range.from);
       if (node?.kind !== 'figure') return false;
-      const edit = toTransaction(setFigureImage(node, path), 'input.figure');
+      const edit = toTransaction(setFigureImage(node, path, isTall), 'input.figure');
       this.#view.dispatch({ ...edit, scrollIntoView: false });
       return true;
     });

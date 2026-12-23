@@ -9,6 +9,7 @@ import type { EditorState, Range as DecorationRange } from '@codemirror/state';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 import {
   describeFormula,
+  figureHeightLimit,
   figureImage,
   figureSize,
   type FigureNode,
@@ -162,6 +163,7 @@ export function drawDocument(
     const widget = new FigureWidget({
       path: figureImage(text, node),
       size: figureSize(node),
+      heightLimit: figureHeightLimit(node),
       isCentered: node.isCentered,
       isPicked: node.from === picked,
       hasCaption: caption !== null,

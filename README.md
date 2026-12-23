@@ -52,7 +52,8 @@ In the visual view, a figure shows its picture with the caption as normal text b
 1. Type the caption. Bold text, formulas and citations work there too. Enter goes on after the
    figure.
 2. Click the picture. A bar with controls appears above it.
-3. Choose a width, or type a percentage of the text width from 5 to 100.
+3. Choose a width, or type a percentage of the text width from 5 to 100. An image that is higher than
+   wide stays within 80 % of the page height, so that there is room for its caption.
 4. Choose a placement. "Near this text" lets LaTeX find a good place, "Top of a page" puts the figure
    there, and "Exactly here" does not let it move.
 5. "Replace image" shows another file and keeps the caption, the width and the label. Dropping a file

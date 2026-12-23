@@ -458,6 +458,17 @@
   background: color-mix(in oklab, var(--primary) 14%, transparent);
 }
 
+.figure-note {
+  flex-basis: 100%;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-align: center;
+}
+
+.figure-note[hidden] {
+  display: none;
+}
+
 .figure-controls :focus-visible {
   outline: 2px solid var(--ring);
 }

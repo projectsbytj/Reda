@@ -5,12 +5,16 @@
 import { redo, undo } from '@codemirror/commands';
 import type { EditorView, TooltipView } from '@codemirror/view';
 import {
+  figureHeightLimit,
+  figureImage,
   figurePlacement,
   figureSize,
   type FigureNode,
   type FigureSize,
   type PlacementChoice,
 } from '@reda/core/browser';
+
+import { figureHost, pictureWidth } from './figureWidget.ts';
 
 const WIDTHS = [
   ['Small', 40],
@@ -94,12 +98,35 @@ export function createFigureControls(
   placement.title = 'Where LaTeX may put the figure';
   placement.addEventListener('change', () => onPlacement(placement.value as PlacementChoice));
 
+  // Without this, choosing a larger width would seem to do nothing.
+  const note = document.createElement('span');
+  note.className = 'figure-note';
+  note.textContent = 'As large as the page allows';
+  note.title = 'A larger width would make the figure taller than the page.';
+
+  const pictures = view.state.facet(figureHost)?.pictures;
+  /** The image whose size decides about the note. It can change while the bar is open. */
+  let watched: { path: string; stop: () => void } | null = null;
+  const showNote = () => {
+    const node = figure();
+    if (!node || !pictures) return;
+    const path = figureImage(view.state.doc.toString(), node);
+    if (watched?.path !== path) {
+      watched?.stop();
+      watched = { path, stop: pictures.watch(path, showNote) };
+    }
+    const { size } = pictures.get(path);
+    const limit = figureHeightLimit(node);
+    note.hidden = !size || !pictureWidth(figureSize(node), limit, size).isLimited;
+  };
+
   dom.append(
     ...widths.map(({ element }) => element),
     field,
     placement,
     button('Replace image', 'Choose another image; the caption stays', onReplace),
     button('Edit code', 'Show the LaTeX code of the figure', onEditCode),
+    note,
   );
 
   /** Shows the values of the figure. */
@@ -112,6 +139,7 @@ export function createFigureControls(
       element.setAttribute('aria-pressed', String(isActive));
     }
     field.value = describeSize(size);
+    showNote();
 
     const choice = figurePlacement(view.state.doc.toString(), node);
     placement.replaceChildren(
@@ -159,7 +187,10 @@ export function createFigureControls(
     update: ({ docChanged }) => {
       if (docChanged) show();
     },
-    destroy: () => document.removeEventListener('pointerdown', onOutside),
+    destroy: () => {
+      watched?.stop();
+      document.removeEventListener('pointerdown', onOutside);
+    },
     // CodeMirror would put it beside the text; it belongs above the middle of the picture.
     getCoords: () => {
       const area = view.scrollDOM.getBoundingClientRect();
