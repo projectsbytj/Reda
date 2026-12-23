@@ -1,17 +1,20 @@
 /**
- * The bar at the bottom: what the compiler is doing, how long it took, and the setting for
- * the auto-compile delay.
+ * The bar at the bottom: what the compiler is doing, how long it took, a downloaded
+ * update, and the setting for the auto-compile delay.
  */
 
 import { LoaderCircle } from 'lucide-react';
-import type { CompileReport } from '../../shared/api.ts';
+import type { CompileReport, UpdateState } from '../../shared/api.ts';
 import type { Activity } from '../state/useWorkspace.ts';
 import { DelaySelect } from './DelaySelect.tsx';
+import { Button } from './ui/button.tsx';
 
 interface StatusBarProps {
   activity: Activity;
   report: CompileReport | null;
   unsaved: boolean;
+  update: UpdateState;
+  onUpdate: () => void;
   compileDelayMs: number;
   onChangeDelay: (delayMs: number) => void;
 }
@@ -28,6 +31,8 @@ export function StatusBar({
   activity,
   report,
   unsaved,
+  update,
+  onUpdate,
   compileDelayMs,
   onChangeDelay,
 }: StatusBarProps) {
@@ -40,7 +45,12 @@ export function StatusBar({
         {activity.phase === 'idle' && (report ? describeResult(report) : 'Ready')}
       </span>
       {unsaved && <span>Unsaved changes</span>}
-      <label className="ml-auto flex items-center gap-1.5">
+      {update.phase === 'ready' && (
+        <Button size="sm" className="ml-auto h-5 text-xs" onClick={onUpdate}>
+          Restart to update to {update.version}
+        </Button>
+      )}
+      <label className="not-[button+&]:ml-auto flex items-center gap-1.5">
         Compile after
         <DelaySelect value={compileDelayMs} onChange={onChangeDelay} />
       </label>

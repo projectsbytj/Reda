@@ -219,3 +219,29 @@ downgrade to 25.1.0, so we keep 26.18.0 and look again in Phase 5.
 - **Ctrl+Shift+M and Ctrl+Shift+E insert an equation.** Ctrl+M already has a meaning in the editor.
 - **Icons are drawn as SVG in the repository.** `npm run make-icons` turns them into PNG and ICO files
   with Electron, so no extra image library is needed.
+
+## Phase 5
+
+- **NSIS installer for the current user, with one click.** It needs no administrator rights, so
+  updates need none either.
+- **Ubuntu gets only a `.deb`, not the AppImage from the plan.** Ubuntu 24 blocks Electron's sandbox
+  for an AppImage, and the launcher then starts the app with `--no-sandbox`, which design rule 5
+  forbids. The `.deb` installs an AppArmor profile that allows the sandbox. An AppImage also has
+  another path at every start, which would break the settings of AI apps.
+- **Updates download in the background and install when Reda closes**, never while someone is
+  writing. The window saves first, as with normal closing. Ubuntu asks for a password, so there it
+  only happens after a click.
+- **`electron-updater` 6.8.11**, because it uses the same `builder-util-runtime` as electron-builder
+  26.18.0.
+- **One running copy.** A double-click on a second document opens it in the same window. The
+  development version is not limited, so it can run next to the installed one.
+- **Electron's fuses switch off what Reda does not use**, such as attaching a debugger, and let Reda
+  start only with its original code. Running as Node.js stays on, because AI apps need it.
+- **License texts are collected by the build**, so the installer always has them for every library.
+- **A version tag builds a draft release on GitHub.** Publishing it is always done by a person.
+- **GitHub Actions are pinned to a commit**, because a tag can be moved to other code.
+- **No code signing yet.** It costs money and only matters when other people install Reda.
+
+| Package          | Version | License | Used for                            |
+| ---------------- | ------- | ------- | ----------------------------------- |
+| electron-updater | 6.8.11  | MIT     | Finding and installing new versions |

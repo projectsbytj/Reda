@@ -1,9 +1,11 @@
-# Packaging settings. Phase 0 only builds an unpacked test folder (npm run package:dir);
-# installers, icons and auto-update come in Phase 5.
+# Packaging settings.
+#   npm run package:dir  the finished app as a folder, to test it quickly
+#   npm run package      the installer for this computer's system
 
-appId: io.github.projectsbytj.reda
+appId: io.github.projectsbytj.reda # also in main/index.ts
 productName: Reda
 executableName: reda
+copyright: Copyright (c) 2026 projectsbytj
 directories:
   output: dist
 
@@ -23,11 +25,62 @@ extraResources:
   # The server for AI apps. They start it themselves, so it must also be a normal file.
   - from: ../mcp/dist
     to: mcp
+  # The texts that the licenses of the libraries require. Electron adds its own.
+  - from: .generated/licenses
+    to: licenses
+  - from: ../../LICENSE
+    to: licenses/LICENSE
+  - from: ../../THIRD_PARTY_NOTICES.md
+    to: licenses/THIRD_PARTY_NOTICES.md
+
+# The interface is only in English. The other languages of Electron take 45 MB.
+electronLanguages: [en-US]
+
+# Switches inside Electron that nobody can change after the build.
+electronFuses:
+  runAsNode: true # needed: AI apps start the MCP server with Reda's own program
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false # no debugger can be attached
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true # refuse to start when the code was changed
+  grantFileProtocolExtraPrivileges: false # the page uses its own protocol
+
+fileAssociations:
+  - ext: tex
+    name: LaTeX document
+    description: LaTeX document
+    mimeType: text/x-tex
+    role: Editor
+    icon: resources/document.ico
+
+# Where installed copies look for updates, and where releases go.
+publish:
+  provider: github
+  owner: projectsbytj
+  repo: Reda
+  releaseType: draft
 
 win:
-  # Writing the icon and version into reda.exe needs an extra download. There is no
-  # icon yet, so this waits until Phase 5.
-  signAndEditExecutable: false
+  target: nsis
+  icon: resources/icon.ico
+  # There is no certificate yet; see docs/RELEASING.md.
+  signExecutable: false
 
+# Installs for the current user, without questions and without administrator rights, so that
+# updates need no rights either.
+nsis:
+  artifactName: Reda-Setup-${version}.${ext}
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+
+# Only .deb. An AppImage cannot use Electron's sandbox on Ubuntu 24, and its launcher then
+# turns the sandbox off, which design rule 5 forbids. The .deb installs an AppArmor profile
+# that allows the sandbox.
 linux:
+  target: deb
+  icon: resources/icon.png
   category: Office
+  maintainer: projectsbytj <370158740+projectsbytj@users.noreply.github.com>
+deb:
+  artifactName: reda_${version}_${arch}.${ext}

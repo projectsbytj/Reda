@@ -143,3 +143,18 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 - Long texts in cells are not wrapped, so a wide table can stick out into the margin.
 - With `natbib` and its style `plainnat`, a DOI with `_` can stop the compile, unless the document also
   loads the package `url`.
+
+## Phase 5 (2026-12-22, Windows 11)
+
+- **Tested with the packaged app and a pretend update on a local server:** opening a document from the
+  command line, a second start that hands its document to the open window, finding and downloading an
+  update, and restarting to install it. The pretend installer did nothing.
+- **electron-builder writes the icon into `reda.exe` without an extra download** since it uses
+  `resedit`. Only the installer itself needs downloads: 7zip and NSIS.
+- **`npm audit` reports problems in `tar`, `tmp` and `zod`.** They belong to tools that run during
+  development and builds (electron-builder and mcpb), and only read files from this project. The
+  installed app does not contain them.
+- **`default_app.asar` stays in the package** when it is built from the development copy of Electron.
+  It is 0.1 MB and is never used, because the app starts only from `app.asar`.
+- **Not tested yet:** the installer itself, a real update from GitHub, everything on Ubuntu, and the
+  GitHub workflows.

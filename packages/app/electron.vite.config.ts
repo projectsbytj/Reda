@@ -15,6 +15,8 @@ import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
+import type { Plugin } from 'vite';
+import { librariesOf, licenseTexts } from '../../scripts/licenseNotices.ts';
 
 const here = import.meta.dirname;
 
@@ -29,8 +31,25 @@ for (const folder of ['cmaps', 'iccs', 'standard_fonts', 'wasm']) {
   });
 }
 
+/** Writes the license texts of the libraries in one part of the app, for the installer. */
+function licenses(part: string): Plugin {
+  return {
+    name: 'reda-licenses',
+    apply: 'build',
+    writeBundle(_options, output) {
+      const ids = Object.values(output).flatMap((file) =>
+        file.type === 'chunk' ? file.moduleIds : [],
+      );
+      const folder = path.join(here, '.generated/licenses');
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, `${part}.md`), `${licenseTexts(librariesOf(ids))}\n`);
+    },
+  };
+}
+
 export default defineConfig({
   main: {
+    plugins: [licenses('main')],
     build: {
       rolldownOptions: { input: path.join(here, 'main/index.ts') },
     },
@@ -48,7 +67,7 @@ export default defineConfig({
   renderer: {
     root: path.join(here, 'renderer'),
     publicDir,
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), licenses('interface')],
     build: {
       rolldownOptions: { input: path.join(here, 'renderer/index.html') },
     },

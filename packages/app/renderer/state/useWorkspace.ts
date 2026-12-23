@@ -69,6 +69,7 @@ export function useWorkspace() {
   const [context, setContext] = useState<TextContext | null>(null);
   const [pdfTarget, setPdfTarget] = useState<PdfArea | null>(null);
   const [theme, setTheme] = useState<Theme>('system');
+  const [automaticUpdates, setAutomaticUpdates] = useState(true);
   const [isStarting, setIsStarting] = useState(true);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
@@ -454,6 +455,14 @@ export function useWorkspace() {
       .catch((error: unknown) => setNotice(messageOf(error)));
   }, []);
 
+  /** Changes and remembers whether Reda looks for new versions. */
+  const changeAutomaticUpdates = useCallback((automatic: boolean) => {
+    setAutomaticUpdates(automatic);
+    window.reda
+      .saveSettings({ automaticUpdates: automatic })
+      .catch((error: unknown) => setNotice(messageOf(error)));
+  }, []);
+
   // The actions above need these, but must not be created again for every change.
   useEffect(() => {
     pdfRootRef.current = pdf?.rootFile ?? null;
@@ -466,6 +475,9 @@ export function useWorkspace() {
     const stopChange = window.reda.onProjectChange((change) => {
       handleChange(change).catch(showError);
     });
+    const stopOpen = window.reda.onOpenRequest(
+      () => void openProject(() => window.reda.openRequested()),
+    );
     const stopClose = window.reda.onBeforeClose(save);
     // The editor handles Ctrl+S itself; this is for when the PDF or an equation has the focus.
     const onKeyDown = (event: KeyboardEvent) => {
@@ -481,10 +493,11 @@ export function useWorkspace() {
     return () => {
       stopProgress();
       stopChange();
+      stopOpen();
       stopClose();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [chooseFolder, handleChange, save, showError]);
+  }, [chooseFolder, handleChange, openProject, save, showError]);
 
   // At the start: load the settings and continue where the user stopped.
   useEffect(() => {
@@ -494,6 +507,7 @@ export function useWorkspace() {
       if (!active) return;
       setCompileDelayMs(settings.compileDelayMs);
       setTheme(settings.theme);
+      setAutomaticUpdates(settings.automaticUpdates);
       scheduler.current?.setDelay(settings.compileDelayMs);
       const last = await window.reda.reopenLastFolder();
       if (active) await enterProject(last);
@@ -526,6 +540,7 @@ export function useWorkspace() {
     showSource,
     compileDelayMs,
     theme,
+    automaticUpdates,
     isStarting,
     open,
     chooseFolder,
@@ -537,6 +552,7 @@ export function useWorkspace() {
     copyForAi,
     changeCompileDelay,
     changeTheme,
+    changeAutomaticUpdates,
     resolveConflict,
     showError,
     compileNow: useCallback(() => scheduler.current?.compileNow(), []),

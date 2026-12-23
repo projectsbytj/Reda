@@ -40,6 +40,7 @@ export async function readSettings(): Promise<StoredSettings> {
       typeof delay === 'number' && delay >= MIN_DELAY_MS && delay <= MAX_DELAY_MS
         ? delay
         : DEFAULT_COMPILE_DELAY_MS,
+    automaticUpdates: stored['automaticUpdates'] !== false,
     theme: THEMES.find((theme) => theme === stored['theme']) ?? 'system',
     recentFolders: Array.isArray(recent)
       ? recent.filter((entry): entry is string => typeof entry === 'string').slice(0, MAX_RECENT)

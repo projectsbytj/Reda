@@ -65,7 +65,15 @@ export interface Settings {
   /** Time between the last keystroke and the compile. */
   compileDelayMs: number;
   theme: Theme;
+  /** Look for a new version of Reda at every start. */
+  automaticUpdates: boolean;
 }
+
+/** What is known about a newer version of Reda. */
+export type UpdateState =
+  /** Unavailable: this copy was not installed. Idle: not looked yet. */
+  | { phase: 'unavailable' | 'idle' | 'checking' | 'latest' | 'failed' }
+  | { phase: 'downloading' | 'ready'; version: string };
 
 /** Everything the interface may ask the system to do, available as window.reda. */
 export interface RedaApi {
@@ -77,8 +85,13 @@ export interface RedaApi {
   openRecent(id: string): Promise<Project>;
   /** Opens the sample document. The first time, a copy is placed in the user's documents. */
   openSample(): Promise<Project>;
-  /** Opens the folder of the previous session; returns null if there is none. */
+  /**
+   * Opens the document that Reda was started with, or else the folder of the previous
+   * session. Returns null if there is neither.
+   */
   reopenLastFolder(): Promise<Project | null>;
+  /** Opens the document that the user double-clicked while Reda was open already. */
+  openRequested(): Promise<Project | null>;
   readFile(file: string): Promise<string>;
   /**
    * Saves an opened file. It is not saved if another program changed it in the meantime,
@@ -115,6 +128,17 @@ export interface RedaApi {
   getAiAppConfig(): Promise<string>;
   /** Shows the extension for Claude Desktop in the file manager. */
   showClaudeBundle(): Promise<void>;
+  /** The version of Reda, such as "0.1.0". */
+  getVersion(): Promise<string>;
+  getUpdateState(): Promise<UpdateState>;
+  /** Looks for a new version. The result arrives through onUpdateState. */
+  checkForUpdates(): Promise<void>;
+  /** Saves, closes Reda, installs the downloaded version and opens it. */
+  restartToUpdate(): Promise<void>;
+  /** Calls the listener when there is news about an update. Returns a stop function. */
+  onUpdateState(listener: (state: UpdateState) => void): () => void;
+  /** Calls the listener when a document waits for openRequested. Returns a stop function. */
+  onOpenRequest(listener: () => void): () => void;
   /** Calls the listener when a running compile changes phase. Returns a stop function. */
   onCompileProgress(listener: (progress: CompileProgress) => void): () => void;
   /** Calls the listener when files in the project change. Returns a stop function. */
@@ -130,6 +154,8 @@ export const IpcChannel = {
   openRecent: 'project:open-recent',
   openSample: 'project:open-sample',
   reopenLastFolder: 'project:reopen-last',
+  openRequested: 'project:open-requested',
+  openRequest: 'project:open-request',
   readFile: 'file:read',
   saveFile: 'file:save',
   changedText: 'file:changed-text',
@@ -145,6 +171,11 @@ export const IpcChannel = {
   saveSettings: 'settings:save',
   getAiAppConfig: 'ai:get-app-config',
   showClaudeBundle: 'ai:show-claude-bundle',
+  getVersion: 'app:version',
+  getUpdateState: 'update:get-state',
+  updateState: 'update:state',
+  checkForUpdates: 'update:check',
+  restartToUpdate: 'update:restart',
   beforeClose: 'window:before-close',
   readyToClose: 'window:ready-to-close',
 } as const;

@@ -11,8 +11,10 @@ import { TectonicAdapter, tectonicExecutablePath } from '@reda/core';
 import { IpcChannel } from '../shared/api.ts';
 import { APP_ORIGIN, registerAppScheme, serveInterface } from './appProtocol.ts';
 import icon from '../resources/icon.png?asset';
-import { closeProject, registerIpcHandlers } from './ipc.ts';
+import { documentArgument } from './documentArgument.ts';
+import { closeProject, registerIpcHandlers, requestDocument } from './ipc.ts';
 import { readSettings } from './settings.ts';
+import { cancelRestart, quitOrUpdate, startUpdates } from './updates.ts';
 
 /** How long the interface may take to save before the user is asked what to do. */
 const SAVE_TIMEOUT_MS = 5000;
@@ -83,6 +85,7 @@ function saveBeforeClosing(window: BrowserWindow): void {
       cancelId: 0,
     });
     if (choice === 1) window.destroy();
+    else cancelRestart();
   };
 
   window.on('close', (event) => {
@@ -104,35 +107,61 @@ function saveBeforeClosing(window: BrowserWindow): void {
   });
 }
 
-registerAppScheme();
+/** Opens Reda. */
+function start(): void {
+  registerAppScheme();
 
-// A callback instead of a top-level "await": Electron finishes loading this file before
-// it reports that it is ready, so waiting here could block the startup forever.
-void app.whenReady().then(() => {
-  // Reda needs no camera, microphone, location or similar. Copying text is the only
-  // permission it uses.
-  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => {
-    callback(permission === 'clipboard-sanitized-write');
+  const file = documentArgument(process.argv.slice(1), process.cwd());
+  if (file) requestDocument(file);
+
+  // Reda was started again, for example by a double-click on a document. That second copy
+  // has ended itself, and this window takes over.
+  app.on('second-instance', (_event, args, folder) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (window?.isMinimized()) window.restore();
+    window?.focus();
+    const requested = documentArgument(args.slice(1), folder);
+    if (requested) requestDocument(requested, window);
   });
 
-  // Electron's standard menu has developer commands such as Reload, which would throw
-  // away unsaved text. It is only useful during development.
-  if (app.isPackaged) Menu.setApplicationMenu(null);
+  // A callback instead of a top-level "await": Electron finishes loading this file before
+  // it reports that it is ready, so waiting here could block the startup forever.
+  void app.whenReady().then(() => {
+    // Reda needs no camera, microphone, location or similar. Copying text is the only
+    // permission it uses.
+    session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => {
+      callback(permission === 'clipboard-sanitized-write');
+    });
 
-  serveInterface(path.join(import.meta.dirname, '../renderer'));
-  registerIpcHandlers({
-    compiler: new TectonicAdapter(tectonicPath()),
-    tectonicPath: tectonicPath(),
-    trustedOrigin: origin,
+    // Electron's standard menu has developer commands such as Reload, which would throw
+    // away unsaved text. It is only useful during development.
+    if (app.isPackaged) Menu.setApplicationMenu(null);
+
+    serveInterface(path.join(import.meta.dirname, '../renderer'));
+    registerIpcHandlers({
+      compiler: new TectonicAdapter(tectonicPath()),
+      tectonicPath: tectonicPath(),
+      trustedOrigin: origin,
+    });
+    // Before the window opens, so that it does not change colour while the user looks at it.
+    void readSettings().then(({ theme }) => {
+      nativeTheme.themeSource = theme;
+      createWindow();
+      void startUpdates();
+    });
   });
-  // Before the window opens, so that it does not change colour while the user looks at it.
-  void readSettings().then(({ theme }) => {
-    nativeTheme.themeSource = theme;
-    createWindow();
-  });
-});
 
-app.on('will-quit', closeProject);
+  app.on('will-quit', closeProject);
 
-// Closing the window ends the program, as users expect on Windows and Ubuntu.
-app.on('window-all-closed', () => app.quit());
+  // Closing the window ends the program, as users expect on Windows and Ubuntu.
+  app.on('window-all-closed', quitOrUpdate);
+}
+
+// Windows shows the taskbar button and the shortcut as one program because of this name.
+// It must be the appId in electron-builder.yml.
+app.setAppUserModelId('io.github.projectsbytj.reda');
+
+// Two copies of Reda would overwrite each other's settings. During development, a second
+// copy is wanted, next to the installed one.
+if (app.isPackaged && !app.requestSingleInstanceLock()) app.quit();
+else start();

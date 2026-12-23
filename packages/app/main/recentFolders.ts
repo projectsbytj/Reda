@@ -32,6 +32,16 @@ export async function listRecent(): Promise<RecentFolder[]> {
   }));
 }
 
+/**
+ * Returns the folder to open for a document: one from the list that contains it, so that a
+ * chapter opens with its whole document, or else the folder it is in.
+ */
+export async function folderOf(file: string): Promise<string> {
+  const { recentFolders } = await readSettings();
+  const contains = (folder: string) => file.startsWith(folder + path.sep);
+  return recentFolders.find((folder) => contains(folder)) ?? path.dirname(file);
+}
+
 /** Returns the full path of a folder in the list. One that is gone is removed from it. */
 export async function findRecent(id: string): Promise<string> {
   const { recentFolders } = await readSettings();

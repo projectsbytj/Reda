@@ -28,6 +28,16 @@ were open most recently.
 The gear at the top right (Ctrl+comma) opens the settings: light or dark colors, the pause before a
 compile, and a list of all keyboard shortcuts.
 
+## Opening files and updates
+
+The installed Reda opens `.tex` files with a double-click. It opens the folder of the file too, or
+the recent folder that contains it.
+
+At every start, Reda looks on GitHub for a new version and downloads it in the background. A button
+at the bottom then offers to restart. On Windows the new version is also installed when you close
+Reda. On Ubuntu it waits for the button, because installing asks for your password. The settings show
+the version and can turn this off.
+
 ## Images
 
 Paste a screenshot, or drag a PNG, JPG or PDF file into the text. Reda saves a copy in the folder
@@ -48,7 +58,7 @@ adds it to your `.bib` file and replaces the DOI with a citation. If the documen
 references yet, Reda creates `references.bib` and shows the list at the end of the document. Inside
 `\cite{}`, only the name of the source is added. Ctrl+Shift+V pastes the DOI as text.
 
-This is the only time Reda sends anything from your document: the DOI itself, to doi.org.
+The DOI, which goes to doi.org, is the only thing from your document that Reda sends anywhere.
 
 ## The visual view
 
@@ -106,20 +116,23 @@ for example `npm.cmd run dev`. Or allow scripts for your own account, once:
 | `npm run make-icons`                    | Makes the icon files again after a change to the drawings in `resources`  |
 | `npm run capture-logs`                  | Records the compiler logs that the tests use; run after a Tectonic update |
 | `npm run build`                         | Builds the app's code into `packages/app/out/`                            |
+| `npm run package`                       | Makes the installer for this computer's system in `packages/app/dist/`    |
 | `npm run package:dir`                   | Makes an unpacked test copy of the finished app in `packages/app/dist/`   |
 
 ## Where things are
 
-| Folder          | Contents                                                                                    |
-| --------------- | ------------------------------------------------------------------------------------------- |
-| `packages/core` | All logic: compiling, error explanations, reading and editing LaTeX. No Electron or React   |
-| `packages/app`  | The desktop app: `main` (system access), `preload` (the bridge), `renderer` (the interface) |
-| `packages/mcp`  | The MCP server that lets AI assistants work on documents                                    |
-| `scripts`       | Helper programs for development                                                             |
-| `samples`       | Sample documents                                                                            |
-| `docs`          | [Decisions](docs/DECISIONS.md) and [findings](docs/FINDINGS.md)                             |
+| Folder          | Contents                                                                                             |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| `packages/core` | All logic: compiling, error explanations, reading and editing LaTeX. No Electron or React            |
+| `packages/app`  | The desktop app: `main` (system access), `preload` (the bridge), `renderer` (the interface)          |
+| `packages/mcp`  | The MCP server that lets AI assistants work on documents                                             |
+| `scripts`       | Helper programs for development                                                                      |
+| `samples`       | Sample documents                                                                                     |
+| `docs`          | [Decisions](docs/DECISIONS.md), [findings](docs/FINDINGS.md) and [how to release](docs/RELEASING.md) |
 
-## Ubuntu 24: if the window does not open
+## Ubuntu 24: if the window does not open during development
+
+The installed `.deb` takes care of this by itself.
 
 Ubuntu 24 limits a kernel feature that Electron's sandbox uses. If `npm run dev` stops with
 "The SUID sandbox helper binary was found, but is not configured correctly", do **not** start

@@ -1,0 +1,46 @@
+# Runs every check on Windows and Ubuntu, for each push to main and each pull request.
+#
+# The actions are pinned to an exact commit, because a version tag can be moved to other code.
+
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Lets the release workflow run the same checks first.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run fetch-electron
+      - run: npm run fetch-tectonic
+      - run: npm run check
+      # Electron's sandbox needs this on Ubuntu 24; see README.md.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+      - if: runner.os == 'Windows'
+        run: npm run test:app
+      # xvfb is a screen that only exists in memory, because the server has none.
+      - if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum npm run test:app

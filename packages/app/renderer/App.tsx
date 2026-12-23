@@ -19,11 +19,13 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from './components/ui/resizable.tsx';
+import { useUpdates } from './state/useUpdates.ts';
 import { useWorkspace } from './state/useWorkspace.ts';
 
 /** The whole interface. */
 export function App() {
   const workspace = useWorkspace();
+  const update = useUpdates();
   const { project, openFile, report, activity, notice } = workspace;
   const diagnostics = report?.diagnostics ?? [];
   const [showSettings, setShowSettings] = useState(false);
@@ -78,6 +80,9 @@ export function App() {
           onChangeTheme={workspace.changeTheme}
           compileDelayMs={workspace.compileDelayMs}
           onChangeDelay={workspace.changeCompileDelay}
+          update={update}
+          automaticUpdates={workspace.automaticUpdates}
+          onChangeUpdates={workspace.changeAutomaticUpdates}
           onClose={closeSettings}
           onError={workspace.showError}
         />
@@ -184,6 +189,8 @@ export function App() {
         activity={activity}
         report={report}
         unsaved={workspace.unsaved}
+        update={update}
+        onUpdate={() => window.reda.restartToUpdate().catch(workspace.showError)}
         compileDelayMs={workspace.compileDelayMs}
         onChangeDelay={workspace.changeCompileDelay}
       />

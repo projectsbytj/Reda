@@ -1,12 +1,13 @@
 /**
- * The settings window: colours, compiling, the list of shortcuts and AI assistants.
+ * The settings window: colours, compiling, the list of shortcuts, updates and AI assistants.
  */
 
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import type { Theme } from '../../shared/api.ts';
+import type { Theme, UpdateState } from '../../shared/api.ts';
 import { AiSettings } from './AiSettings.tsx';
 import { DelaySelect } from './DelaySelect.tsx';
+import { UpdateSettings } from './UpdateSettings.tsx';
 import { Button } from './ui/button.tsx';
 
 const THEME_NAMES: Record<Theme, string> = {
@@ -35,6 +36,9 @@ interface SettingsDialogProps {
   onChangeTheme: (theme: Theme) => void;
   compileDelayMs: number;
   onChangeDelay: (delayMs: number) => void;
+  update: UpdateState;
+  automaticUpdates: boolean;
+  onChangeUpdates: (automatic: boolean) => void;
   onClose: () => void;
   onError: (error: unknown) => void;
 }
@@ -45,6 +49,9 @@ export function SettingsDialog({
   onChangeTheme,
   compileDelayMs,
   onChangeDelay,
+  update,
+  automaticUpdates,
+  onChangeUpdates,
   onClose,
   onError,
 }: SettingsDialogProps) {
@@ -102,6 +109,13 @@ export function SettingsDialog({
           </div>
         ))}
       </dl>
+
+      <UpdateSettings
+        state={update}
+        automatic={automaticUpdates}
+        onChangeAutomatic={onChangeUpdates}
+        onError={onError}
+      />
 
       <AiSettings onError={onError} />
     </dialog>

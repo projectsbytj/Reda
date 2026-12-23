@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { librariesOf, licenseTexts } from '../../scripts/licenseNotices.ts';
 
 const here = import.meta.dirname;
 const dist = path.join(here, 'dist');
@@ -33,21 +34,12 @@ const result = await build({
   ssr: { noExternal: true },
 });
 
-// The licenses require their text to travel with the code. The build knows exactly which
-// libraries ended up in the file, so the list cannot be forgotten when one is added.
-const packages = new Map();
-for (const id of result.output.flatMap((chunk) => chunk.moduleIds ?? [])) {
-  const found = /^(?:\0)?(.*[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+))[\\/]/.exec(id);
-  if (found) packages.set(found[2].replace('\\', '/'), found[1]);
-}
-const notices = [...packages].sort().map(([name, folder]) => {
-  const files = fs.readdirSync(folder).filter((file) => /^(licen[cs]e|.*notice)/i.test(file));
-  if (files.length === 0) throw new Error(`${name} has no license file; add its text by hand.`);
-  const texts = files.map((file) => fs.readFileSync(path.join(folder, file), 'utf8').trim());
-  return `# ${name}\n\n${texts.join('\n\n')}`;
-});
-notices.unshift(fs.readFileSync(path.join(here, '../../THIRD_PARTY_NOTICES.md'), 'utf8').trim());
-fs.writeFileSync(path.join(bundle, 'THIRD_PARTY_NOTICES.md'), `${notices.join('\n\n')}\n`);
+const libraries = librariesOf(result.output.flatMap((chunk) => chunk.moduleIds ?? []));
+const ownNotices = fs.readFileSync(path.join(here, '../../THIRD_PARTY_NOTICES.md'), 'utf8').trim();
+fs.writeFileSync(
+  path.join(bundle, 'THIRD_PARTY_NOTICES.md'),
+  `${ownNotices}\n\n${licenseTexts(libraries)}\n`,
+);
 fs.copyFileSync(path.join(here, '../../LICENSE'), path.join(bundle, 'LICENSE'));
 
 const { version } = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8'));
@@ -66,4 +58,4 @@ if (packed.status !== 0) throw new Error(`mcpb pack failed:\n${packed.stdout}${p
 
 const size = (file) => `${(fs.statSync(path.join(dist, file)).size / 1024 ** 2).toFixed(1)} MB`;
 console.log(`MCP server ${size('bundle/server/index.mjs')}, bundle ${size('reda.mcpb')}`);
-console.log(`Libraries inside: ${[...packages.keys()].sort().join(', ')}`);
+console.log(`Libraries inside: ${[...libraries.keys()].join(', ')}`);

@@ -5,7 +5,9 @@
  * here, because the interface shows content from documents and is not fully trusted.
  */
 
+import fs from 'node:fs';
 import {
+  app,
   BrowserWindow,
   dialog,
   ipcMain,
@@ -13,15 +15,24 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
-import { findDoi, ProjectFileError, type CompilerAdapter } from '@reda/core';
+import { findDoi, ProjectFileError, relativeToProject, type CompilerAdapter } from '@reda/core';
 import { IpcChannel, type IpcAnswer, type Project } from '../shared/api.ts';
 import { aiAppConfig, shareFolder, showClaudeBundle } from './aiSetup.ts';
 import { ProjectSession } from './projectSession.ts';
-import { findRecent, listRecent, rememberFolder } from './recentFolders.ts';
+import { findRecent, folderOf, listRecent, rememberFolder } from './recentFolders.ts';
 import { prepareSample } from './sample.ts';
 import { isTheme, readSettings, updateSettings } from './settings.ts';
+import { checkForUpdates, restartToUpdate, updateState } from './updates.ts';
 
 let session: ProjectSession | null = null;
+/** Full path of the document that the user double-clicked, until the interface opens it. */
+let requestedFile: string | null = null;
+
+/** Remembers a document to open, and tells the window if there is one. */
+export function requestDocument(file: string, window?: BrowserWindow): void {
+  requestedFile = file;
+  window?.webContents.send(IpcChannel.openRequest);
+}
 
 /** What the handlers need from the starting point of the app. */
 export interface IpcOptions {
@@ -58,14 +69,23 @@ function bytes(value: unknown): Uint8Array {
   return value;
 }
 
-/** Replaces the open project and remembers it for the next start. */
+/**
+ * Replaces the open project and remembers it for the next start.
+ *
+ * @param file Full path of the document to show first.
+ */
 async function openFolder(
   folder: string,
   { compiler, tectonicPath }: IpcOptions,
   page: WebContents,
+  file?: string,
 ): Promise<Project> {
   const next = ProjectSession.open(folder, compiler);
   const project = await next.describe();
+  if (file) {
+    const wanted = relativeToProject(next.folder, fs.realpathSync.native(file));
+    if (project.files.includes(wanted)) project.startFile = wanted;
+  }
   session?.close();
   session = next;
   next.watch((change) => {
@@ -120,7 +140,18 @@ export function registerIpcHandlers(options: IpcOptions): void {
     openFolder(await prepareSample(), options, event.sender),
   );
 
+  /** Opens the document that the user double-clicked; null if there is none. */
+  const openRequested = async (page: WebContents): Promise<Project | null> => {
+    const file = requestedFile;
+    requestedFile = null;
+    return file ? openFolder(await folderOf(file), options, page, file) : null;
+  };
+
+  handle(IpcChannel.openRequested, async (event) => openRequested(event.sender));
+
   handle(IpcChannel.reopenLastFolder, async (event) => {
+    const requested = await openRequested(event.sender);
+    if (requested) return requested;
     const { lastFolder } = await readSettings();
     if (!lastFolder) return null;
     // The folder may have been moved or deleted since; then start without one.
@@ -164,12 +195,12 @@ export function registerIpcHandlers(options: IpcOptions): void {
   );
 
   handle(IpcChannel.getSettings, async () => {
-    const { compileDelayMs, theme } = await readSettings();
-    return { compileDelayMs, theme };
+    const { compileDelayMs, theme, automaticUpdates } = await readSettings();
+    return { compileDelayMs, theme, automaticUpdates };
   });
 
   handle(IpcChannel.saveSettings, async (_event, settings) => {
-    const { compileDelayMs, theme } = Object(settings) as Record<string, unknown>;
+    const { compileDelayMs, theme, automaticUpdates } = Object(settings) as Record<string, unknown>;
     const delay = compileDelayMs === undefined ? null : number(compileDelayMs);
     if (theme !== undefined && !isTheme(theme)) throw new TypeError('Expected a theme');
     // The page follows this without knowing about it, and so do the system's own dialogs.
@@ -177,8 +208,17 @@ export function registerIpcHandlers(options: IpcOptions): void {
     await updateSettings(() => ({
       ...(delay !== null && { compileDelayMs: delay }),
       ...(theme && { theme }),
+      ...(typeof automaticUpdates === 'boolean' && { automaticUpdates }),
     }));
   });
+
+  handle(IpcChannel.getVersion, async () => app.getVersion());
+
+  handle(IpcChannel.getUpdateState, async () => updateState());
+
+  handle(IpcChannel.checkForUpdates, checkForUpdates);
+
+  handle(IpcChannel.restartToUpdate, async () => restartToUpdate());
 
   handle(IpcChannel.getAiAppConfig, async () => aiAppConfig());
 

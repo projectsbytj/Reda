@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "reda",
   "display_name": "Reda",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Read, edit and compile the LaTeX documents that are open in Reda.",
   "long_description": "Connects an AI assistant to Reda, the open-source LaTeX editor. The assistant can list, read, edit and create LaTeX files in the folder that is open in Reda, compile them, read the explained errors and look at the pages of the PDF.\n\nReda must be installed, because this extension uses its LaTeX compiler.",
   "author": { "name": "projectsbytj", "url": "https://github.com/projectsbytj" },
