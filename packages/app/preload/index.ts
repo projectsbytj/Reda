@@ -48,6 +48,7 @@ const api: RedaApi = {
   compareVersion: (id) => request(IpcChannel.compareVersion, id),
   restoreVersion: (id, file) => request(IpcChannel.restoreVersion, id, file),
   restorePassage: (file, passage) => request(IpcChannel.restorePassage, file, passage),
+  describeDocument: (file) => request(IpcChannel.describeDocument, file),
   compile: (file) => request(IpcChannel.compile, file),
   savePdf: (rootFile, chooseAgain) => request(IpcChannel.savePdf, rootFile, chooseAgain),
   savedPdf: (rootFile) => request(IpcChannel.savedPdf, rootFile),

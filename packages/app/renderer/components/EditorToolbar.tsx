@@ -4,19 +4,31 @@
  */
 
 import {
+  BookOpen,
   Bold,
+  Braces,
+  ChevronDown,
   Italic,
   FileSliders,
+  Image,
+  Link,
   List,
   ListOrdered,
+  ListTree,
+  NotebookPen,
+  Plus,
+  SeparatorHorizontal,
   SquareArrowOutUpRight,
   SquareSigma,
   Sigma,
+  Table,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { TextContext } from '@reda/core/browser';
 import type { EditorMode, FormatCommand } from '../editor/latexEditor.ts';
+import { INSERT_COMMANDS, type InsertKind } from '../editor/insertCommands.ts';
 import { Button } from './ui/button.tsx';
+import { MenuButton } from './ui/menuButton.tsx';
 
 interface EditorToolbarProps {
   mode: EditorMode;
@@ -26,6 +38,7 @@ interface EditorToolbarProps {
   context: TextContext | null;
   onMode: (mode: EditorMode) => void;
   onFormat: (command: FormatCommand) => void;
+  onInsert: (kind: InsertKind) => void;
   /** True while the panel with the document settings is open. */
   showsSettings: boolean;
   onSettings: () => void;
@@ -35,6 +48,18 @@ interface EditorToolbarProps {
 
 const PARAGRAPH_STYLES = ['Section', 'Subsection', 'Subsubsection'];
 
+const INSERT_ICONS: Partial<Record<InsertKind, ReactNode>> = {
+  figure: <Image />,
+  table: <Table />,
+  equation: <Sigma />,
+  reference: <Link />,
+  citation: <BookOpen />,
+  footnote: <NotebookPen />,
+  contents: <ListTree />,
+  'page-break': <SeparatorHorizontal />,
+  code: <Braces />,
+};
+
 /** Draws the bar. */
 export function EditorToolbar({
   mode,
@@ -42,6 +67,7 @@ export function EditorToolbar({
   context,
   onMode,
   onFormat,
+  onInsert,
   showsSettings,
   onSettings,
   onShowInPdf,
@@ -104,7 +130,7 @@ export function EditorToolbar({
                 level: target.value === 'text' ? null : Number(target.value),
               })
             }
-            className="h-6 rounded-md border border-input bg-background px-1 text-xs"
+            className="h-6 w-24 rounded-md border border-input bg-background px-1 text-xs @xl:w-auto"
           >
             <option value="text">Text</option>
             {PARAGRAPH_STYLES.map((name, index) => (
@@ -155,6 +181,19 @@ export function EditorToolbar({
           })}
         </>
       )}
+      <MenuButton
+        title="Insert"
+        className="h-6"
+        disabled={!canBeVisual}
+        items={INSERT_COMMANDS.filter(({ isInMenu }) => isInMenu).map(({ kind, label, hint }) => ({
+          label,
+          hint,
+          icon: INSERT_ICONS[kind],
+          onSelect: () => onInsert(kind),
+        }))}
+      >
+        <Plus /> <span className="hidden @xl:inline">Insert</span> <ChevronDown />
+      </MenuButton>
       <Button
         variant="ghost"
         size="sm"

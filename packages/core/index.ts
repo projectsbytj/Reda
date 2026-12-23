@@ -26,6 +26,7 @@ export {
   relativeToProject,
   type ProjectCompile,
 } from './project/compileProjectFile.ts';
+export { describeDocument } from './project/describeDocument.ts';
 export { createFile } from './project/createFile.ts';
 export {
   addTemplate,

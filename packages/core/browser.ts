@@ -13,6 +13,7 @@ export type {
 } from './compiler/compilerAdapter.ts';
 export type { Diagnostic, QuickFix, Severity } from './diagnostics/diagnostic.ts';
 export { formatForAi } from './explain/copyForAi.ts';
+export type { BibliographyEntry, DocumentInfo } from './project/documentInfo.ts';
 export type { ImageResult } from './project/imageResult.ts';
 export type { SaveResult } from './project/saveResult.ts';
 export { compareTexts, type DiffPart, type Passage } from './history/compareTexts.ts';
@@ -34,4 +35,8 @@ export * from './latex/figure.ts';
 export * from './latex/formula.ts';
 export * from './latex/table.ts';
 export * from './latex/tableGrid.ts';
+export { insertFloat } from './latex/insertFloat.ts';
+export * from './latex/references.ts';
+export * from './latex/targets.ts';
+export * from './latex/visibleText.ts';
 export * from './synctex/pdfPlace.ts';

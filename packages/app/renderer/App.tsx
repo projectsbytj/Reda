@@ -10,6 +10,7 @@ import { EditorToolbar } from './components/EditorToolbar.tsx';
 import { FileList } from './components/FileList.tsx';
 import { FolderMenu } from './components/FolderMenu.tsx';
 import { HistoryPage } from './components/HistoryPage.tsx';
+import { InsertPicker } from './components/InsertPicker.tsx';
 import { NewDocumentDialog } from './components/NewDocumentDialog.tsx';
 import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
@@ -123,6 +124,13 @@ export function App() {
         </Button>
       </header>
       {showNew && <NewDocumentDialog onCreate={workspace.createDocument} onClose={closeNew} />}
+      {workspace.picker && (
+        <InsertPicker
+          contents={workspace.picker.contents}
+          onPick={(picked) => workspace.pick(picked, workspace.picker?.replaced ?? null)}
+          onClose={workspace.closePicker}
+        />
+      )}
       {showSettings && (
         <SettingsDialog
           theme={workspace.theme}
@@ -208,6 +216,7 @@ export function App() {
                     context={workspace.context}
                     onMode={workspace.changeMode}
                     onFormat={workspace.format}
+                    onInsert={workspace.insert}
                     showsSettings={workspace.showsDocumentSettings}
                     onSettings={() =>
                       workspace.toggleDocumentSettings(!workspace.showsDocumentSettings)

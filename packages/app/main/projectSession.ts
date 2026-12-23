@@ -12,6 +12,7 @@ import {
   addCitation,
   BUILD_FOLDER,
   compileProjectFile,
+  describeDocument,
   documentTitle,
   History,
   listDocuments,
@@ -28,6 +29,7 @@ import {
   type AddedCitation,
   type CompilerAdapter,
   type CompileProgress,
+  type DocumentInfo,
   type FileChange,
   type ImageResult,
   type PdfArea,
@@ -133,6 +135,11 @@ export class ProjectSession {
   /** Reads an image that a file shows; see readImage in core. */
   async readImage(file: string, image: string): Promise<ImageResult> {
     return readImage(this.#root, file, image);
+  }
+
+  /** Reads what the interface shows about a complete document; see describeDocument in core. */
+  async describeDocument(file: string): Promise<DocumentInfo> {
+    return describeDocument(this.#root, file);
   }
 
   /** Adds a source to the references of a document; see addCitation in core. */

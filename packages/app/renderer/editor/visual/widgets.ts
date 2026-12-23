@@ -36,7 +36,10 @@ export class TextWidget extends WidgetType {
     const element = document.createElement('span');
     element.className = this.#className;
     element.textContent = this.#text;
-    if (element.classList.contains('v-open')) element.title = 'Click to see the LaTeX code';
+    // References have a box of their own when the mouse is on them.
+    const hasTitle =
+      element.classList.contains('v-open') && !element.classList.contains('v-reference');
+    if (hasTitle) element.title = 'Click to see the LaTeX code';
     if (!this.#block) return element;
     const frame = document.createElement('div');
     frame.className = 'v-block';
@@ -54,22 +57,28 @@ export class TextWidget extends WidgetType {
 export class FormulaWidget extends WidgetType {
   readonly #html: string;
   readonly #display: boolean;
+  readonly #number: string;
   readonly #block: boolean;
 
   /**
    * @param display True for an equation that the PDF shows centered on its own line.
    * @param block True when it also has its own line in the source.
+   * @param number Shown at the right side; empty for none.
    */
-  constructor(html: string, display: boolean, block: boolean) {
+  constructor(html: string, display: boolean, block: boolean, number = '') {
     super();
     this.#html = html;
+    this.#number = number;
     this.#display = display;
     this.#block = block;
   }
 
   override eq(other: FormulaWidget): boolean {
     return (
-      other.#html === this.#html && other.#display === this.#display && other.#block === this.#block
+      other.#html === this.#html &&
+      other.#number === this.#number &&
+      other.#display === this.#display &&
+      other.#block === this.#block
     );
   }
 
@@ -78,6 +87,12 @@ export class FormulaWidget extends WidgetType {
     element.className = this.#display ? 'v-open v-formula v-formula-block' : 'v-open v-formula';
     element.title = 'Click to edit the equation';
     element.innerHTML = this.#html;
+    if (this.#number) {
+      const number = document.createElement('span');
+      number.className = 'v-equation-number';
+      number.textContent = this.#number;
+      element.append(number);
+    }
     return element;
   }
 

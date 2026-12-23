@@ -1,0 +1,89 @@
+/**
+ * What the editor knows about the complete document: its numbers, labels and sources.
+ *
+ * The facts come from the last compile. The text in the editor is newer, so its headings,
+ * figures and equations are found again after every change.
+ */
+
+import { StateEffect, StateField, type EditorState, type Text } from '@codemirror/state';
+import {
+  knowDocument,
+  numberDocument,
+  type BibliographyEntry,
+  type KnownDocument,
+  type LatexNode,
+  type PlacedTarget,
+} from '@reda/core/browser';
+
+interface Knowledge {
+  /** Null until the files of the document have been read. */
+  document: KnownDocument | null;
+  openFile: string;
+}
+
+export interface DocumentFacts {
+  /** False while only the open file is known, so that a missing label says nothing. */
+  isComplete: boolean;
+  openFile: string;
+  targets: PlacedTarget[];
+  byLabel: ReadonlyMap<string, PlacedTarget>;
+  /** Numbers by LaTeX, also of labels that Reda does not find itself. */
+  labels: Readonly<Record<string, string>>;
+  /** What the PDF shows for each source. */
+  citations: Readonly<Record<string, string>>;
+  bibliography: readonly BibliographyEntry[];
+  /** Whether the document can use \eqref. */
+  hasEqref: boolean;
+}
+
+/** Gives the editor new knowledge. */
+export const setKnowledge = StateEffect.define<Knowledge>();
+
+/** Holds the knowledge. Every editor state needs this field. */
+export const knowledgeField = StateField.define<Knowledge>({
+  create: () => ({ document: null, openFile: '' }),
+  update: (value, { effects }) => effects.find((effect) => effect.is(setKnowledge))?.value ?? value,
+});
+
+const cache = new WeakMap<Text, { knowledge: Knowledge; facts: DocumentFacts }>();
+
+/**
+ * Returns the facts for the text of now.
+ *
+ * @param nodes The parts of the text, if they are known already.
+ */
+export function factsOf(state: EditorState, nodes?: readonly LatexNode[]): DocumentFacts {
+  const knowledge = state.field(knowledgeField);
+  const known = cache.get(state.doc);
+  if (known?.knowledge === knowledge) return known.facts;
+
+  const text = state.doc.toString();
+  const { openFile } = knowledge;
+  const document =
+    knowledge.document ??
+    knowDocument({
+      rootFile: openFile,
+      sources: [{ file: openFile, text }],
+      labels: {},
+      citations: {},
+      bibliography: [],
+    });
+  const targets = numberDocument(document, openFile, text, nodes);
+  const byLabel = new Map<string, PlacedTarget>();
+  for (const target of targets) for (const label of target.labels) byLabel.set(label, target);
+  const { labels, citations, bibliography, sources } = document.info;
+  const facts: DocumentFacts = {
+    isComplete: knowledge.document !== null,
+    openFile,
+    targets,
+    byLabel,
+    labels,
+    citations,
+    bibliography,
+    hasEqref: [text, ...sources.map((source) => source.text)].some((code) =>
+      /\{[^{}]*\b(?:amsmath|mathtools)\b[^{}]*\}/.test(code),
+    ),
+  };
+  cache.set(state.doc, { knowledge, facts });
+  return facts;
+}

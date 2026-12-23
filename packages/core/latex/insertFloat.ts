@@ -7,13 +7,13 @@
 import type { FrameNode, LatexNode, Range } from './scanLatex.ts';
 import type { TextChange, TextEdit } from './visualEdits.ts';
 
-/** The LaTeX code to insert. */
+/** The LaTeX code to insert. Without a caption, the cursor goes between the two parts. */
 export interface Float {
   /** The code up to the place where the user types the caption. */
   beforeCaption: string;
   afterCaption: string;
-  /** The package that the code needs. */
-  package: string;
+  /** The package that the code needs, if any. */
+  package: string | null;
 }
 
 /** Lines that start something new, so a paragraph before them ends there. */
@@ -58,7 +58,7 @@ export function insertFloat(
   const changes: TextChange[] = [{ from: at, to: at, insert: before + after }];
   let cursor = at + before.length;
   // The settings of an included file are in another file.
-  const load = start && loadPackage(text.slice(0, start.to), float.package);
+  const load = start && float.package && loadPackage(text.slice(0, start.to), float.package);
   if (load) {
     changes.unshift(load);
     cursor += load.insert.length;

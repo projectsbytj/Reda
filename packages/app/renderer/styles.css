@@ -389,6 +389,92 @@
   width: min-content;
 }
 
+.v-formula-block:has(> .v-equation-number) {
+  position: relative;
+  padding-inline: 3em;
+}
+
+.v-equation-number {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  color: var(--muted-foreground);
+  transform: translateY(-50%);
+}
+
+/* Numbers come from LaTeX and cannot be edited, so they are lighter than the text. */
+.v-number {
+  color: var(--muted-foreground);
+  user-select: none;
+}
+
+.v-reference {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--primary) 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.v-reference:hover {
+  text-decoration-color: currentcolor;
+}
+
+.v-reference.v-unknown {
+  color: var(--destructive);
+  text-decoration: underline wavy;
+}
+
+.reference-tip {
+  max-width: 28rem;
+  padding: 8px 10px;
+  font-family: var(--font-code);
+  font-size: 13px;
+}
+
+.reference-name {
+  font-weight: 600;
+}
+
+.reference-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.reference-actions button {
+  height: 26px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  padding: 0 8px;
+  background: var(--background);
+  font-size: 12px;
+}
+
+.reference-actions button:hover {
+  background: var(--accent);
+}
+
+/* The lists that appear while typing. */
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: 22em;
+  font-family: var(--font-code);
+  font-size: 13px;
+}
+
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  padding: 4px 8px;
+}
+
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.cm-editor .cm-completionDetail {
+  color: var(--muted-foreground);
+  font-style: normal;
+}
+
 /* A figure: its picture, and the caption as normal text. */
 .v-figure {
   padding: 0.6em 0 0.2em;

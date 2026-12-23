@@ -12,6 +12,7 @@ import type {
   AddedCitation,
   CompileProgress,
   Diagnostic,
+  DocumentInfo,
   FileChange,
   ImageResult,
   Passage,
@@ -183,6 +184,8 @@ export interface RedaApi {
   restoreVersion(id: string, file?: string): Promise<ProjectChange>;
   /** Brings back one passage of a file. The current state is saved as a version first. */
   restorePassage(file: string, passage: PassagePlace): Promise<ProjectChange>;
+  /** Reads all files of the document that a file belongs to, with the numbers of LaTeX. */
+  describeDocument(file: string): Promise<DocumentInfo>;
   /** Compiles the document that the file belongs to. */
   compile(file: string): Promise<CompileReport>;
   /**
@@ -256,6 +259,7 @@ export const IpcChannel = {
   restoreVersion: 'version:restore',
   restorePassage: 'version:restore-passage',
   projectChange: 'project:change',
+  describeDocument: 'document:describe',
   compile: 'compile:run',
   compileProgress: 'compile:progress',
   savePdf: 'pdf:save',

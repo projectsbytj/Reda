@@ -33,6 +33,7 @@ import {
   isTallImage,
   moveFormula,
   pasteText,
+  readReference,
   removeFigure,
   replaceVisible,
   scanLatex,
@@ -49,12 +50,14 @@ import {
   type TableNode,
   type TextEdit,
 } from '@reda/core/browser';
+import { factsOf, setKnowledge } from '../documentFacts.ts';
 import { documentHost } from './documentHost.ts';
 import { drawDocument, type Drawing } from './drawing.ts';
 import { chooseImage, createFigureControls } from './figureControls.ts';
 import { figureHost } from './figureWidget.ts';
 import { createFormulaEditor } from './formulaEditor.ts';
 import { drawFormula } from './mathRendering.ts';
+import { referenceTips, targetOf } from './references.ts';
 import { tableEditing } from './tableEditing.ts';
 import { tableHost, type CellPlace } from './tableWidget.ts';
 
@@ -129,12 +132,14 @@ const visualState = StateField.define<VisualState>({
       }
     }
 
-    if (docChanged) return build(state, open, formula, picked, cell);
+    const isNew = transaction.effects.some((effect) => effect.is(setKnowledge));
+    if (docChanged || isNew) return build(state, open, formula, picked, cell);
     if (open === value.open && picked === value.picked && cell === value.cell) {
       return formula === value.formula ? value : { ...value, formula };
     }
     const { nodes, macros } = value;
-    const drawing = drawDocument(state, nodes, macros, open, picked, cell);
+    const facts = factsOf(state, nodes);
+    const drawing = drawDocument(state, nodes, macros, facts, open, picked, cell);
     return { nodes, macros, open, formula, picked, cell, drawing };
   },
 
@@ -187,7 +192,8 @@ function build(
           column: Math.min(cellBefore.column, node.grid.columns.length - 1),
         }
       : null;
-  const drawing = drawDocument(state, nodes, macros, open, picked, cell);
+  const facts = factsOf(state, nodes);
+  const drawing = drawDocument(state, nodes, macros, facts, open, picked, cell);
   return { nodes, macros, open, formula, picked, cell, drawing };
 }
 
@@ -616,6 +622,12 @@ function openNode(view: EditorView, node: LatexNode): void {
     host.openSettings();
     return;
   }
+  if (host && readReference(text, node)) {
+    const target = targetOf(text, node, factsOf(view.state, visualNodes(view.state)));
+    if (target) host.goToTarget(target);
+    else host.changeReference(node);
+    return;
+  }
   if (node.kind === 'math') {
     const { latex, editable } = describeFormula(text, node);
     const canDraw = latex === '' || drawFormula(latex, node.display, macros) !== null;
@@ -736,6 +748,7 @@ export function visualView(): Extension {
   return [
     visualState,
     tableHost.of(tables.host),
+    referenceTips((view) => view.state.field(visualState), showCode),
     protectCode,
     Prec.highest([typeAsText, keys]),
     Prec.highest(domEvents),

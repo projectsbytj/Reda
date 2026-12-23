@@ -14,16 +14,20 @@ import {
   figureHeightLimit,
   figureImage,
   figureSize,
+  targetLabel,
   type FigureNode,
   type LatexNode,
   type ListNode,
   type Macro,
   type MathNode,
+  type PlacedTarget,
   type Range,
   type TableNode,
 } from '@reda/core/browser';
+import type { DocumentFacts } from '../documentFacts.ts';
 import { FigureWidget } from './figureWidget.ts';
 import { drawFormula } from './mathRendering.ts';
+import { showReference } from './references.ts';
 import { TableWidget, type CellPlace } from './tableWidget.ts';
 import { FormulaWidget, TextWidget } from './widgets.ts';
 
@@ -48,6 +52,7 @@ const CLASS_OF_BLOCK: Record<string, string> = {
 /**
  * Draws a document.
  *
+ * @param facts The numbers of headings, figures and equations.
  * @param open Code that the user opened, which is shown as it is.
  * @param picked Start of the figure or table whose controls are open.
  * @param cell The open cell of that table.
@@ -56,6 +61,7 @@ export function drawDocument(
   state: EditorState,
   nodes: readonly LatexNode[],
   macros: Record<string, Macro>,
+  facts: DocumentFacts,
   open: Range | null,
   picked: number | null,
   cell: CellPlace | null,
@@ -66,6 +72,19 @@ export function drawDocument(
   const hidden: DecorationRange<Decoration>[] = [];
   /** Lines whose indentation is already hidden or must stay visible. */
   const doneLines = new Set<number>();
+
+  /** The numbered parts of this file by their start; an equation can have several numbers. */
+  const numbered = new Map<number, PlacedTarget[]>();
+  for (const target of facts.targets) {
+    if (target.file !== facts.openFile || target.number === null) continue;
+    numbered.set(target.from, [...(numbered.get(target.from) ?? []), target]);
+  }
+
+  /** Draws a number before a text that can be edited. */
+  const drawNumber = (position: number, number: string, className: string) => {
+    const widget = new TextWidget(`${number}\u2002`, `v-number ${className}`);
+    decorations.push(Decoration.widget({ widget, side: -1 }).range(position));
+  };
 
   const finishLines = ({ from, to }: Range) => {
     const last = doc.lineAt(to).number;
@@ -153,11 +172,13 @@ export function drawDocument(
     const { latex } = describeFormula(text, node);
     const html = latex && drawFormula(latex, node.display, macros);
     const code = text.slice(node.from, node.to).replace(/\s+/g, ' ');
+    const numbers = (numbered.get(node.from) ?? []).map(({ number }) => `(${number})`);
+    const number = numbers.length > 1 ? `${numbers[0]}–${numbers.at(-1)}` : (numbers[0] ?? '');
     replace(
       node,
       (block) =>
         html
-          ? new FormulaWidget(html, node.display, block)
+          ? new FormulaWidget(html, node.display, block, number)
           : new TextWidget(latex ? code : 'New equation', 'v-open v-chip v-chip-code', block),
       node.display,
     );
@@ -238,6 +259,8 @@ export function drawDocument(
     const className = `v-figure-caption${node.isCentered ? ' v-center' : ''}`;
     decorations.push(Decoration.line({ class: className }).range(from));
     if (last.from > first.from) styleLines(className, { from: first.to + 1, to: last.from });
+    const target = numbered.get(node.from)?.[0];
+    if (target) drawNumber(caption.from, `${targetLabel(target)}:`, '');
     if (caption.from === caption.to) {
       const placeholder = new TextWidget('Write a caption', 'v-placeholder');
       decorations.push(Decoration.widget({ widget: placeholder, side: 1 }).range(caption.from));
@@ -263,6 +286,8 @@ export function drawDocument(
         const className =
           node.kind === 'style' ? `v-${node.style}` : `v-heading v-heading-${node.level}`;
         hide({ from: node.from, to: node.inner.from });
+        const number = node.kind === 'heading' && numbered.get(node.from)?.[0]?.number;
+        if (number) drawNumber(node.inner.from, number, className);
         mark(className, node.inner);
         hide({ from: node.inner.to, to: node.to });
         break;
@@ -287,6 +312,12 @@ export function drawDocument(
         drawMath(node);
         break;
       case 'chip': {
+        const shown = node.tone === 'reference' ? showReference(text, node, facts) : null;
+        if (shown) {
+          const tone = shown.isKnown ? 'v-reference' : 'v-reference v-unknown';
+          replaceInline(node, new TextWidget(shown.text, `v-open ${tone}`));
+          break;
+        }
         const label =
           node.label === 'Title' ? `Title: ${documentTitle(text) ?? 'not set'}` : node.label;
         const className = `v-open v-chip v-chip-${node.tone}`;

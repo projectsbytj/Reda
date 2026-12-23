@@ -118,6 +118,8 @@ export class TectonicAdapter implements CompilerAdapter {
       '--untrusted',
       '--synctex',
       '--keep-logs',
+      // For the .aux file with the numbers of all labels.
+      '--keep-intermediates',
       ...(onlyCached ? ['--only-cached'] : []),
       '--outdir',
       buildFolder,

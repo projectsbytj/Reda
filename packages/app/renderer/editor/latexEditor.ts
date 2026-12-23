@@ -14,6 +14,7 @@ import { keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { basicSetup, EditorView, minimalSetup } from 'codemirror';
 import {
+  changeReference,
   citationPlace,
   contextAt,
   escapeText,
@@ -21,9 +22,12 @@ import {
   findWord,
   insertCitation,
   insertFigure,
+  insertFloat,
   insertFormula,
+  insertReference,
   insertTable,
   parseCells,
+  readReference,
   replaceVisible,
   scanLatex,
   setFigureImage,
@@ -34,7 +38,9 @@ import {
   type Bibliography,
   type Diagnostic,
   type ImageResult,
+  type KnownDocument,
   type ListName,
+  type PlacedTarget,
   type QuickFix,
   type Range,
   type TextContext,
@@ -42,7 +48,11 @@ import {
   type TextStyle,
   type WordInPdf,
 } from '@reda/core/browser';
+import { completions } from './completions.ts';
+import { factsOf, knowledgeField, setKnowledge, type DocumentFacts } from './documentFacts.ts';
+import type { InsertKind } from './insertCommands.ts';
 import { documentHost } from './visual/documentHost.ts';
+import { chooseImage } from './visual/figureControls.ts';
 import { figureHost } from './visual/figureWidget.ts';
 import { PictureStore } from './visual/pictures.ts';
 import {
@@ -87,6 +97,16 @@ export interface EditorEvents {
   onText: (text: string) => void;
   /** The user wants to see the settings of the document. */
   onSettings: () => void;
+  /**
+   * The user wants to choose a target or a source.
+   *
+   * @param replaced The reference or citation to change; null to insert a new one.
+   */
+  onPick: (kind: 'reference' | 'citation', replaced: Range | null) => void;
+  /** The user wants to see what a reference points to. */
+  onGoToTarget: (target: PlacedTarget) => void;
+  /** Something could not be inserted, because the document has no text yet. */
+  onNoPlace: () => void;
   /** The user pressed Ctrl+S. */
   onSave: () => void;
   /** The user wants to see the cursor's place in the PDF. */
@@ -214,6 +234,13 @@ export class LatexEditor {
     this.#events = events;
     this.#pictures = new PictureStore(events.readImage);
     this.#extensions = [
+      // Before the keys of the views, because Enter chooses from an open list first.
+      completions({
+        isDocument: events.isDocument,
+        insert: (kind) => this.insert(kind),
+        apply: (view, edit) => view.dispatch(toTransaction(edit, 'input.complete')),
+      }),
+      knowledgeField,
       keymap.of([
         {
           key: 'Mod-s',
@@ -300,7 +327,12 @@ export class LatexEditor {
         pictures: this.#pictures,
         replaceImage: (figure, image) => this.#replaceImage(figure, image),
       }),
-      documentHost.of({ openSettings: events.onSettings }),
+      documentHost.of({
+        openSettings: events.onSettings,
+        goToTarget: events.onGoToTarget,
+        changeReference: ({ from, to }) => events.onPick('reference', { from, to }),
+        addSource: ({ from, to }) => events.onPick('citation', { from, to }),
+      }),
       EditorView.lineWrapping,
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.#loading) events.onEdit();
@@ -367,6 +399,137 @@ export class LatexEditor {
     view.dispatch(toTransaction(edit, 'input'));
     if (command.kind === 'formula' && this.#mode === 'visual')
       openFormulaAt(view, view.state.selection.main.head);
+  }
+
+  /** Numbers, labels and sources of the document, for the text of now. */
+  get facts(): DocumentFacts {
+    return factsOf(this.#view.state);
+  }
+
+  /** Tells the editor about the complete document after a compile. */
+  setKnowledge(document: KnownDocument, openFile: string): void {
+    this.#view.dispatch({ effects: setKnowledge.of({ document, openFile }) });
+  }
+
+  /** Inserts something from the menu at the cursor. */
+  insert(kind: InsertKind): void {
+    const view = this.#view;
+    const { text } = this;
+    const nodes = scanLatex(text);
+    const { main } = view.state.selection;
+    const block = (beforeCaption: string, afterCaption = '') =>
+      this.#insertBlock(
+        insertFloat(text, nodes, main, { beforeCaption, afterCaption, package: null }),
+      ) || this.#events.onNoPlace();
+    switch (kind) {
+      case 'figure':
+        chooseImage((image) => this.#events.onImages([image]));
+        break;
+      case 'table': {
+        const cells = Array.from({ length: 3 }, () => ['', '', '']);
+        if (!this.#insertBlock(insertTable(text, nodes, main, cells))) this.#events.onNoPlace();
+        break;
+      }
+      case 'reference':
+      case 'citation':
+        this.#events.onPick(kind, null);
+        break;
+      case 'footnote': {
+        const from = this.#mode === 'visual' ? textPosition(nodes, main.to) : main.to;
+        const cursor = from + '\\footnote{'.length;
+        const changes = [{ from, to: from, insert: '\\footnote{}' }];
+        view.dispatch(toTransaction({ changes, cursor }, 'input'));
+        if (this.#mode === 'visual') revealCodeAt(view, cursor);
+        view.focus();
+        break;
+      }
+      case 'contents':
+        block('\\tableofcontents');
+        break;
+      case 'page-break':
+        block('\\newpage');
+        break;
+      case 'code':
+        block('\\begin{verbatim}\n', '\n\\end{verbatim}');
+        if (this.#mode === 'visual') revealCodeAt(view, view.state.selection.main.head);
+        break;
+      case 'equation':
+        this.format({ kind: 'formula', display: true });
+        break;
+      case 'section':
+      case 'subsection':
+        this.format({ kind: 'heading', level: kind === 'section' ? 1 : 2 });
+        break;
+      case 'bullets':
+      case 'numbers':
+        this.format({ kind: 'list', name: kind === 'bullets' ? 'itemize' : 'enumerate' });
+        break;
+    }
+  }
+
+  /**
+   * Inserts a reference at the cursor, or changes one.
+   *
+   * @param replaced The reference to change, or null.
+   */
+  insertReference(target: PlacedTarget, replaced: Range | null): void {
+    const view = this.#view;
+    const { text } = this;
+    const { byLabel, labels, hasEqref } = this.facts;
+    const nodes = scanLatex(text);
+    const { main } = view.state.selection;
+    const isUsed = (label: string) => byLabel.has(label) || label in labels;
+    const old = replaced && nodes.find((node) => node.from === replaced.from);
+    const reference = old && readReference(text, old);
+    const from = this.#mode === 'visual' ? textPosition(nodes, main.from) : main.from;
+    const place = { from, to: Math.max(from, main.to) };
+    const edit = reference
+      ? changeReference(reference, target, isUsed)
+      : insertReference(text, place, target, isUsed, hasEqref);
+    view.dispatch(toTransaction(edit, 'input.complete'));
+    view.focus();
+  }
+
+  /**
+   * Cites a source at the cursor, or adds it to a citation.
+   *
+   * @param extended The citation that gets another source, or null.
+   */
+  insertSource(key: string, extended: Range | null): void {
+    const view = this.#view;
+    const { text } = this;
+    const nodes = scanLatex(text);
+    const { main } = view.state.selection;
+    // Directly before the closing bracket, where a key is added to the list.
+    const start = extended
+      ? extended.to - 1
+      : this.#mode === 'visual'
+        ? textPosition(nodes, main.from)
+        : main.from;
+    const place = { from: start, to: extended ? start : Math.max(start, main.to) };
+    const edit = insertCitation(text, nodes, place, key, null, place.to);
+    view.dispatch(toTransaction(edit, 'input.complete'));
+    view.focus();
+  }
+
+  /** Looks up a DOI and cites it at the cursor. */
+  insertDoi(doi: string): void {
+    this.#insertDoi(doi);
+    this.#view.focus();
+  }
+
+  /** Shows a heading, figure, table or equation of the open file. */
+  showTarget({ from, kind }: PlacedTarget): void {
+    const view = this.#view;
+    const position = Math.min(from, view.state.doc.length);
+    const isFloat = kind === 'figure' || kind === 'table';
+    if (this.#mode !== 'visual') this.goToLine(view.state.doc.lineAt(position).number);
+    else if (!isFloat || !pickFigureAt(view, position)) {
+      const anchor = textPosition(visualNodes(view.state), position);
+      view.dispatch({ selection: { anchor } });
+      view.focus();
+    }
+    view.dispatch({ effects: EditorView.scrollIntoView(position, { y: 'center' }) });
   }
 
   /**

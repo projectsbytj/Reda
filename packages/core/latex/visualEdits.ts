@@ -231,12 +231,16 @@ export function isCode(nodes: readonly LatexNode[], position: number): boolean {
 
 /**
  * Moves a position to where text may be written: never before a bullet, because that text
- * would belong to the item above it, or to none. In a figure, only the caption is text.
+ * would belong to the item above it, or to none. The same goes for the start of a heading,
+ * where it would become a paragraph above it. In a figure, only the caption is text.
  */
 export function textPosition(nodes: readonly LatexNode[], position: number): number {
   const caption = captionAt(nodes, position)?.caption;
   if (caption) return Math.min(Math.max(position, caption.from), caption.to);
   for (const node of nodes) {
+    if (node.kind === 'heading' && node.from <= position && position < node.inner.from) {
+      return node.inner.from;
+    }
     if (node.kind !== 'list') continue;
     if (node.begin.from < position && position < node.begin.to) {
       return textPosition(nodes, node.begin.to);

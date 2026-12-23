@@ -3,10 +3,17 @@
  */
 
 import { Facet } from '@codemirror/state';
+import type { PlacedTarget, Range } from '@reda/core/browser';
 
 export interface DocumentHost {
   /** Opens the panel with the settings of the document. */
   openSettings: () => void;
+  /** Shows what a reference points to, which can be in another file. */
+  goToTarget: (target: PlacedTarget) => void;
+  /** Lets the user choose another target for the reference at a place. */
+  changeReference: (reference: Range) => void;
+  /** Lets the user add a source to the citation at a place. */
+  addSource: (citation: Range) => void;
 }
 
 /** Gives the visual view its DocumentHost. */

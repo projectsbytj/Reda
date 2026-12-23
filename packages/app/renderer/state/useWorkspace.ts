@@ -10,9 +10,15 @@ import {
   bibliographyCode,
   changeSetting,
   formatForAi,
+  keepNumbers,
+  knowDocument,
+  referenceTargets,
   type CompileProgress,
   type Diagnostic,
+  type KnownDocument,
   type PdfArea,
+  type PlacedTarget,
+  type Range,
   type SettingName,
   type TextContext,
 } from '@reda/core/browser';
@@ -23,6 +29,8 @@ import type {
   ProjectChange,
   Theme,
 } from '../../shared/api.ts';
+import type { Picked, PickerContents } from '../components/InsertPicker.tsx';
+import type { InsertKind } from '../editor/insertCommands.ts';
 import {
   LatexEditor,
   type EditorMode,
@@ -48,6 +56,13 @@ export interface ShownPdf {
 export interface Conflict {
   /** True when the file was deleted. */
   deleted: boolean;
+}
+
+/** The open list of targets or sources. */
+interface Picker {
+  contents: PickerContents;
+  /** The reference to change or the citation to extend; null to insert a new one. */
+  replaced: Range | null;
 }
 
 /** Saving stopped because of a conflict. The banner explains it, so no extra message. */
@@ -89,6 +104,7 @@ export function useWorkspace() {
   const [showsDocumentSettings, setShowsDocumentSettings] = useState(false);
   /** The text of the open file, for the panels around the editor. */
   const [documentText, setDocumentText] = useState('');
+  const [picker, setPicker] = useState<Picker | null>(null);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
   const editor = useRef<LatexEditor | null>(null);
@@ -98,6 +114,7 @@ export function useWorkspace() {
   const pdfRootRef = useRef<string | null>(null);
   const filesRef = useRef<string[]>([]);
   const unsavedRef = useRef(false);
+  const knownRef = useRef<KnownDocument | null>(null);
   const textTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savingRef = useRef<Promise<void>>(Promise.resolve());
   const diagnosticsRef = useRef<Diagnostic[]>([]);
@@ -157,6 +174,20 @@ export function useWorkspace() {
     );
   }, []);
 
+  /**
+   * Reads all files of the document again, with the numbers that LaTeX gave its labels.
+   *
+   * @param hasNumbers False after a compile that failed, which leaves no new numbers.
+   */
+  const describe = useCallback(async (file: string, hasNumbers: boolean) => {
+    const info = await window.reda.describeDocument(file);
+    if (openFileRef.current !== file) return;
+    const old = knownRef.current;
+    const isSame = old?.info.rootFile === info.rootFile;
+    knownRef.current = !hasNumbers && old && isSame ? keepNumbers(old, info) : knowDocument(info);
+    editor.current?.setKnowledge(knownRef.current, file);
+  }, []);
+
   /** Compiles the open document and shows the result. */
   const compile = useCallback(async () => {
     const file = openFileRef.current;
@@ -169,6 +200,8 @@ export function useWorkspace() {
       if (openFileRef.current !== file) return;
       setNotice(lastingNoticeRef.current);
       setReport(result);
+      await describe(file, result.success);
+      if (openFileRef.current !== file) return;
       diagnosticsRef.current = result.diagnostics;
       showMarks();
       setPdf((shown) => {
@@ -188,7 +221,7 @@ export function useWorkspace() {
     } finally {
       setActivity({ phase: 'idle' });
     }
-  }, [showMarks]);
+  }, [describe, showMarks]);
 
   const scheduler = useRef<AutoCompiler | null>(null);
   scheduler.current ??= new AutoCompiler({ save, compile, onError: showError });
@@ -209,6 +242,8 @@ export function useWorkspace() {
         showLasting(null);
         setConflict(null);
         showMarks();
+        // The numbers of the last compile, until this one is done.
+        await describe(file, true).catch(showError);
         scheduler.current?.compileNow();
         return true;
       } catch (error) {
@@ -216,7 +251,7 @@ export function useWorkspace() {
         return false;
       }
     },
-    [markUnsaved, save, showError, showLasting, showMarks],
+    [describe, markUnsaved, save, showError, showLasting, showMarks],
   );
 
   /** Shows a newly opened project. */
@@ -225,6 +260,7 @@ export function useWorkspace() {
       if (!next) return;
       scheduler.current?.cancel();
       openFileRef.current = null;
+      knownRef.current = null;
       diagnosticsRef.current = [];
       setOpenFile(null);
       setReport(null);
@@ -520,6 +556,37 @@ export function useWorkspace() {
     [save, showLasting],
   );
 
+  /** Opens the list of targets or sources. */
+  const openPicker = useCallback((kind: 'reference' | 'citation', replaced: Range | null) => {
+    if (!editor.current) return;
+    const { targets, openFile: file, bibliography } = editor.current.facts;
+    setPicker({
+      replaced,
+      contents:
+        kind === 'reference'
+          ? { kind, targets: referenceTargets(targets, file) }
+          : { kind, sources: bibliography, canAdd: replaced === null },
+    });
+  }, []);
+  const closePicker = useCallback(() => {
+    setPicker(null);
+    editor.current?.focus();
+  }, []);
+  /** Inserts what the user chose there. */
+  const pick = useCallback((picked: Picked, replaced: Range | null) => {
+    if (picked.kind === 'target') editor.current?.insertReference(picked.target, replaced);
+    else if (picked.kind === 'source') editor.current?.insertSource(picked.key, replaced);
+    else editor.current?.insertDoi(picked.doi);
+  }, []);
+
+  /** Shows a heading, figure, table or equation, which can be in another file. */
+  const goToTarget = useCallback(
+    async (target: PlacedTarget) => {
+      if (await open(target.file)) editor.current?.showTarget(target);
+    },
+    [open],
+  );
+
   /** Creates the editor in an element of the page. Returns a function that removes it. */
   const attachEditor = useCallback(
     (parent: HTMLElement) => {
@@ -533,6 +600,9 @@ export function useWorkspace() {
           clearTimeout(textTimerRef.current);
           textTimerRef.current = setTimeout(() => setDocumentText(text), TEXT_DELAY_MS);
         },
+        onPick: openPicker,
+        onGoToTarget: (target) => void goToTarget(target),
+        onNoPlace: () => setNotice('This file has no text to insert something in yet.'),
         onSettings: () => setShowsDocumentSettings(true),
         onSave: () => scheduler.current?.compileNow(),
         onShowInPdf: () => void showInPdf(),
@@ -553,7 +623,7 @@ export function useWorkspace() {
         editor.current = null;
       };
     },
-    [changeMode, cite, insertImages, markUnsaved, replaceImage, showInPdf],
+    [changeMode, cite, goToTarget, insertImages, markUnsaved, openPicker, replaceImage, showInPdf],
   );
 
   /** Opens the file of a problem and puts the cursor on its line. */
@@ -687,6 +757,10 @@ export function useWorkspace() {
     pdfTarget,
     changeMode,
     format,
+    insert: useCallback((kind: InsertKind) => editor.current?.insert(kind), []),
+    picker,
+    pick,
+    closePicker,
     documentText,
     showsDocumentSettings,
     toggleDocumentSettings,
