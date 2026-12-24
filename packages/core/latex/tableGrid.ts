@@ -64,7 +64,7 @@ const UNUSUAL =
   /^\\(?:begin|end|multicolumn|multirow|multirowcell|cline|cmidrule|specialrule|rowcolor|cellcolor|columncolor|verb|tabularnewline|noalign|omit|par|item|caption|kill|endfoot|endlastfoot|toprule|midrule|bottomrule|hline|endhead|endfirsthead)(?![a-zA-Z@])/;
 /** Code in a table environment that says nothing about the grid. */
 const HARMLESS =
-  /^\\(?:(?:small|med|big)skip|tiny|scriptsize|footnotesize|small|normalsize|large|sffamily)(?![a-zA-Z@])|^\\(?:vspace\*?|setlength\s*\{?\\[a-z]+\}?|renewcommand\s*\{?\\arraystretch\}?)\s*\{[^{}%]*\}/;
+  /^%[^\n]*|^\\(?:(?:small|med|big)skip|tiny|scriptsize|footnotesize|small|normalsize|large|sffamily)(?![a-zA-Z@])|^\\(?:vspace\*?|setlength\s*\{?\\[a-z]+\}?|renewcommand\s*\{?\\arraystretch\}?)\s*\{[^{}%]*\}/;
 
 /**
  * Reads a table environment, a long table or a bare tabular.

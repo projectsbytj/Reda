@@ -14,6 +14,8 @@ export interface Float {
   afterCaption: string;
   /** The package that the code needs, if any. */
   package: string | null;
+  /** Settings for the package, written below it. */
+  setup?: string;
 }
 
 /** Lines that start something new, so a paragraph before them ends there. */
@@ -58,7 +60,8 @@ export function insertFloat(
   const changes: TextChange[] = [{ from: at, to: at, insert: before + after }];
   let cursor = at + before.length;
   // The settings of an included file are in another file.
-  const load = start && float.package && loadPackage(text.slice(0, start.to), float.package);
+  const load =
+    start && float.package && loadPackage(text.slice(0, start.to), float.package, float.setup);
   if (load) {
     changes.unshift(load);
     cursor += load.insert.length;
@@ -108,8 +111,9 @@ function missingBreaksAfter(after: string): number {
  * Loads a package if the settings of the document do not have it yet.
  *
  * @param settings The text up to \begin{document}.
+ * @param setup Code to write below it.
  */
-export function loadPackage(settings: string, name: string): TextChange | null {
+export function loadPackage(settings: string, name: string, setup?: string): TextChange | null {
   const code = withoutComments(settings);
   const loaded = code.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g);
   if ([...loaded].some((match) => match[1]!.split(',').some((item) => item.trim() === name))) {
@@ -122,5 +126,6 @@ export function loadPackage(settings: string, name: string): TextChange | null {
   const end = lineEnd(code, classEnd);
   const isAlone = code.slice(classEnd, end).trim() === '';
   const at = isAlone ? end : classEnd;
-  return { from: at, to: at, insert: `\n\\usepackage{${name}}${isAlone ? '' : '\n'}` };
+  const lines = [`\\usepackage{${name}}`, ...(setup ? [setup] : [])].join('\n');
+  return { from: at, to: at, insert: `\n${lines}${isAlone ? '' : '\n'}` };
 }

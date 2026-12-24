@@ -246,6 +246,14 @@ export function registerIpcHandlers(options: IpcOptions): void {
     currentSession().acceptChange(text(file), text(content)),
   );
 
+  handle(IpcChannel.addData, async (_event, file, name, source, data) =>
+    currentSession().addData(text(file), text(name), text(source), bytes(data)),
+  );
+
+  handle(IpcChannel.readData, async (_event, file, data) =>
+    currentSession().readData(text(file), text(data)),
+  );
+
   handle(IpcChannel.saveImage, async (_event, file, name, data) =>
     currentSession().saveImage(text(file), text(name), bytes(data)),
   );

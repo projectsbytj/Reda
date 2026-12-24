@@ -11,6 +11,8 @@ import { EditorToolbar } from './components/EditorToolbar.tsx';
 import { FileList } from './components/FileList.tsx';
 import { FolderMenu } from './components/FolderMenu.tsx';
 import { HistoryPage } from './components/HistoryPage.tsx';
+import { DataDialog } from './components/DataDialog.tsx';
+import { TableUpdateBar } from './components/TableUpdateBar.tsx';
 import { InsertPicker } from './components/InsertPicker.tsx';
 import { NewDocumentDialog } from './components/NewDocumentDialog.tsx';
 import { Outline } from './components/Outline.tsx';
@@ -134,6 +136,14 @@ export function App() {
           contents={workspace.picker.contents}
           onPick={(picked) => workspace.pick(picked, workspace.picker?.replaced ?? null)}
           onClose={workspace.closePicker}
+        />
+      )}
+      {workspace.dataFile && (
+        <DataDialog
+          name={workspace.dataFile.file.name}
+          data={workspace.dataFile.data}
+          onInsert={workspace.insertData}
+          onClose={workspace.closeData}
         />
       )}
       {showSettings && (
@@ -271,6 +281,12 @@ export function App() {
                     onDecide={workspace.decide}
                     onDecideAll={(isKept) => void workspace.decideAll(isKept)}
                   />
+                  {workspace.tableUpdate && (
+                    <TableUpdateBar
+                      update={workspace.tableUpdate}
+                      onDecide={(isUpdated) => void workspace.decideTable(isUpdated)}
+                    />
+                  )}
                   {workspace.sameNumber && (
                     <div
                       role="region"

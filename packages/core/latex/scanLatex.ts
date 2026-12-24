@@ -629,7 +629,8 @@ class Scanner {
   }
 
   #environmentLabel(name: string, plain: string, from: number, to: number): string {
-    const label = ENVIRONMENT_LABELS.get(plain) ?? name;
+    let label = ENVIRONMENT_LABELS.get(plain) ?? name;
+    if (plain === 'figure' && this.#find('\\begin{axis}', from, to) !== -1) label = 'Plot';
     if (plain !== 'figure' && plain !== 'table') return label;
     const caption = this.#find('\\caption', from, to);
     if (caption === -1) return label;

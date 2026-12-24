@@ -247,3 +247,9 @@ Measured on the development laptop, outside the window:
   `\section{`. `textPosition` now moves it into the heading.
 - **Nothing behind an open `<dialog>` can get the focus.** Keys typed directly after a choice were lost
   until the window was closed before the text was inserted.
+
+## pgfplots with the bundled compiler (2026-12-23)
+
+- `compat=1.18` gives two warnings about a missing character in every plot. `compat=1.17` does not.
+- Decimal commas need the full name `/pgf/number format/read comma as period` inside `table[...]`.
+- File names with spaces, `&`, `_` and accents work in `table {...}`.

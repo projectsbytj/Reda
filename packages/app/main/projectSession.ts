@@ -10,6 +10,8 @@ import path from 'node:path';
 import { net, shell } from 'electron';
 import {
   addCitation,
+  addDataFile,
+  readDataFile,
   changeValue,
   BUILD_FOLDER,
   compileProjectFile,
@@ -131,6 +133,16 @@ export class ProjectSession {
   /** Records that the editor now shows the other program's version. */
   async acceptChange(file: string, text: string): Promise<void> {
     this.#tracked.accept(this.#openedPath(file), text);
+  }
+
+  /** Makes a data file ready for a document; see addDataFile in core. */
+  async addData(file: string, name: string, source: string, data: Uint8Array): Promise<string> {
+    return addDataFile(this.#root, file, name, source, data);
+  }
+
+  /** Reads a data file that a document names; see readDataFile in core. */
+  async readData(file: string, data: string): Promise<string | null> {
+    return readDataFile(this.#root, file, data);
   }
 
   /** Saves an image for the document that a file belongs to; see saveImage in core. */

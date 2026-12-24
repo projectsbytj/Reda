@@ -6,7 +6,7 @@
  * then any script in the page could send any message to the main process.
  */
 
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { IpcChannel, type IpcAnswer, type RedaApi } from '../shared/api.ts';
 
 /** Sends a request to the main process and returns its answer, or throws its message. */
@@ -40,6 +40,16 @@ const api: RedaApi = {
   saveFile: (file, text, overwrite) => request(IpcChannel.saveFile, file, text, overwrite),
   changedText: (file) => request(IpcChannel.changedText, file),
   acceptChange: (file, text) => request(IpcChannel.acceptChange, file, text),
+  addData: async (file, data) =>
+    request(
+      IpcChannel.addData,
+      file,
+      data.name,
+      // Only the preload script can ask for the place of a file. The page never sees it.
+      webUtils.getPathForFile(data),
+      new Uint8Array(await data.arrayBuffer()),
+    ),
+  readData: (file, path) => request(IpcChannel.readData, file, path),
   saveImage: (file, name, data) => request(IpcChannel.saveImage, file, name, data),
   readImage: (file, image) => request(IpcChannel.readImage, file, image),
   addCitation: (file, doi) => request(IpcChannel.addCitation, file, doi),

@@ -40,6 +40,7 @@ export { replaceText } from './project/replaceText.ts';
 export { addCitation } from './citation/addCitation.ts';
 export type { Fetch } from './citation/lookUpDoi.ts';
 export { readImage } from './project/readImage.ts';
+export { addDataFile, readDataFile } from './project/dataFiles.ts';
 export { saveImage } from './project/saveImage.ts';
 export { TrackedFiles } from './project/trackedFiles.ts';
 export { watchProject } from './project/watchProject.ts';

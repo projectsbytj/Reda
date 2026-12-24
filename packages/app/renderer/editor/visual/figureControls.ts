@@ -169,10 +169,13 @@ export function createFigureControls(
 }
 
 /** Lets the user choose an image file. */
-export function chooseImage(onChoice: (image: File) => void): void {
+export function chooseImage(
+  onChoice: (image: File) => void,
+  endings = '.png,.jpg,.jpeg,.pdf',
+): void {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.png,.jpg,.jpeg,.pdf';
+  input.accept = endings;
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     if (file) onChoice(file);

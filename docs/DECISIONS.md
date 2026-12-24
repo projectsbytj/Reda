@@ -436,3 +436,15 @@ The user asked for revision control with Git inside Reda, without GitHub. A back
 - **CodeMirror's merge extension is not used.** It compares the file with one old version, so it would also
   mark what the user typed, and it cannot draw in the visual view.
 - **Both programs use a lock for the folder `.reda`**, the same one as for the history (`withLock`).
+
+## Tables and plots from data (2026-12-23)
+
+- **Plots use pgfplots and read the data file**, instead of an image that Reda makes. The document stays normal
+  LaTeX, and the plot has the fonts of the text.
+- **Columns are chosen by number, and the names are skipped.** Names can contain characters that LaTeX cannot
+  read, and pgfplots does not know quotes. A file with quotes around its numbers can only be a table.
+- **More than 5,000 rows are thinned out** to about 2,000 points. Measured with the bundled compiler: 1,000 rows
+  take 1.0 s, 10,000 rows 2.4 s, and 50,000 rows with thinning 3.2 s.
+- **A table has a comment with the name of its file and a fingerprint of its content.** So Reda also notices a
+  change that was made while it was closed, and asks only once.
+- **The heading of a linked table is never updated**, because people often write better names there.

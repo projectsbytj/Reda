@@ -171,6 +171,13 @@ export interface RedaApi {
    */
   saveImage(file: string, name: string, data: Uint8Array): Promise<string>;
   /**
+   * Makes a data file ready for the document that the file belongs to, and returns the path
+   * to write in that document.
+   */
+  addData(file: string, data: File): Promise<string>;
+  /** Reads a data file that a document names; null if the project does not have it. */
+  readData(file: string, path: string): Promise<string | null>;
+  /**
    * Reads an image that a file shows with \includegraphics, to draw it in the visual view.
    * The path is the one in the document; images outside the project are refused.
    */
@@ -285,6 +292,8 @@ export const IpcChannel = {
   changedText: 'file:changed-text',
   acceptChange: 'file:accept-change',
   saveImage: 'image:save',
+  addData: 'data:add',
+  readData: 'data:read',
   readImage: 'image:read',
   addCitation: 'citation:add',
   listVersions: 'version:list',

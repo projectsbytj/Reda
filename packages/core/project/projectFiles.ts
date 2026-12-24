@@ -11,7 +11,7 @@ import path from 'node:path';
 /** Files the editor can open: text files that belong to a LaTeX document. */
 const TEXT_EXTENSIONS = new Set(['.tex', '.bib', '.sty', '.cls']);
 /** Files that can change the PDF: LaTeX files, images and data for plots and tables. */
-const DOCUMENT_FILE = /\.(?:tex|bib|sty|cls|png|jpe?g|pdf|eps|csv|dat|txt)$/i;
+const DOCUMENT_FILE = /\.(?:tex|bib|sty|cls|png|jpe?g|pdf|eps|csv|tsv|dat|txt)$/i;
 /** Characters that Windows does not allow; refusing them everywhere keeps projects portable. */
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN = /[<>:"|?*\u0000-\u001f]/;

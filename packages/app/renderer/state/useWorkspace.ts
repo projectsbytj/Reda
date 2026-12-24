@@ -5,6 +5,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  dataVersion,
+  decodeData,
+  keepTable,
+  linkComment,
+  linkedTables,
+  readData,
+  updateTable,
   AutoCompiler,
   VALUES_FILE,
   DEFAULT_COMPILE_DELAY_MS,
@@ -31,6 +38,7 @@ import {
   type PlacedTarget,
   type Quantity,
   type Range,
+  type DataFile,
   type ReportValue,
   type ReviewedFile,
   type SettingName,
@@ -47,6 +55,8 @@ import type {
   Theme,
 } from '../../shared/api.ts';
 import type { Picked, PickerContents } from '../components/InsertPicker.tsx';
+import type { DataChoice } from '../components/DataDialog.tsx';
+import type { TableUpdate } from '../components/TableUpdateBar.tsx';
 import { placesOf, type ReviewPlace } from '../components/ReviewBar.tsx';
 import type { ShownValues } from '../components/ValuesPanel.tsx';
 import type { InsertKind } from '../editor/insertCommands.ts';
@@ -150,6 +160,12 @@ export function useWorkspace() {
   const [context, setContext] = useState<TextContext | null>(null);
   const [pdfTarget, setPdfTarget] = useState<PdfArea | null>(null);
   const [theme, setTheme] = useState<Theme>('system');
+  /** The data file in the window for a table or plot. */
+  const [dataFile, setDataFile] = useState<{ file: File; text: string; data: DataFile } | null>(
+    null,
+  );
+  /** A table whose data file has changed. */
+  const [tableUpdate, setTableUpdate] = useState<TableUpdate | null>(null);
   const [reviewAiEdits, setReviewAiEdits] = useState(true);
   const [review, setReview] = useState<ReviewedFile[]>([]);
   /** The change on screen; null while the user has not started to review. */
@@ -206,6 +222,24 @@ export function useWorkspace() {
   /** Shows an unexpected problem to the user. */
   const showError = useCallback((error: unknown) => {
     if (!(error instanceof ConflictError)) setNotice(messageOf(error));
+  }, []);
+
+  /** Looks for a table in the open file whose data file has changed. */
+  const checkTables = useCallback(async () => {
+    const file = openFileRef.current;
+    if (!file || !canBeVisual(file) || !editor.current) return;
+    let found: TableUpdate | null = null;
+    for (const linked of linkedTables(editor.current.text)) {
+      const text = await window.reda.readData(file, linked.path);
+      if (text === null || dataVersion(text) === linked.version) continue;
+      const data = readData(text);
+      const update = data && updateTable(editor.current.text, linked, data, text);
+      // The user can have typed a new value already, or only the end of the file is different.
+      if (update?.cells.length === 0) continue;
+      found = { path: linked.path, cells: update?.cells ?? null };
+      break;
+    }
+    if (openFileRef.current === file) setTableUpdate(found);
   }, []);
 
   /** Shows a list of changes by an assistant, and remembers it for the actions. */
@@ -395,6 +429,7 @@ export function useWorkspace() {
         setConflict(null);
         showMarks();
         await loadReview().catch(showError);
+        checkTables().catch(showError);
         // The numbers of the last compile, until this one is done.
         await describe(file, true).catch(showError);
         scheduler.current?.compileNow();
@@ -404,7 +439,7 @@ export function useWorkspace() {
         return false;
       }
     },
-    [describe, loadReview, markUnsaved, save, showError, showLasting, showMarks],
+    [checkTables, describe, loadReview, markUnsaved, save, showError, showLasting, showMarks],
   );
 
   /** Shows a newly opened project. */
@@ -419,6 +454,7 @@ export function useWorkspace() {
       setFindings(null);
       setShownValues(null);
       setSameNumber(null);
+      setTableUpdate(null);
       updateReview([], null);
       diagnosticsRef.current = [];
       setOpenFile(null);
@@ -480,10 +516,11 @@ export function useWorkspace() {
       }
       // Also for files that are not open.
       await loadReview();
+      await checkTables();
       // Reda's own save of the open file needs no extra compile; anything else does.
       if (text !== null || changed.some((name) => name !== file)) scheduler.current?.compileNow();
     },
-    [loadReview],
+    [checkTables, loadReview],
   );
 
   /**
@@ -676,6 +713,75 @@ export function useWorkspace() {
       }
     },
     [showError, showLasting],
+  );
+
+  /** Reads a dropped or chosen data file and asks what to make of it. */
+  const showData = useCallback(
+    async (file: File) => {
+      try {
+        const text = decodeData(new Uint8Array(await file.arrayBuffer()));
+        const data = readData(text);
+        if (data) setDataFile({ file, text, data });
+        else setNotice(`${file.name} does not look like a table with at least two columns.`);
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [showError],
+  );
+
+  /** Inserts the table or plot. The window shows the message if this throws. */
+  const insertData = useCallback(
+    async (choice: DataChoice) => {
+      const file = openFileRef.current;
+      if (!file || !dataFile) return;
+      const { data, text } = dataFile;
+      const path = await window.reda.addData(file, dataFile.file);
+      const isInserted =
+        openFileRef.current === file &&
+        (choice.kind === 'table'
+          ? editor.current?.insertDataTable(data.cells, linkComment(path, text))
+          : editor.current?.insertPlot(data, { ...choice.options, path }));
+      if (!isInserted) {
+        throw new Error(
+          `The file is in the project as ${path}, but there was no place to insert it.`,
+        );
+      }
+      scheduler.current?.compileNow();
+    },
+    [dataFile],
+  );
+
+  /** Closes the window for data. */
+  const closeData = useCallback(() => {
+    setDataFile(null);
+    editor.current?.focus();
+  }, []);
+
+  /** Updates the table with a newer data file, or leaves it until the file changes again. */
+  const decideTable = useCallback(
+    async (isUpdated: boolean) => {
+      try {
+        const file = openFileRef.current;
+        if (!file || !tableUpdate || !editor.current) return;
+        const dataText = await window.reda.readData(file, tableUpdate.path);
+        const { text } = editor.current;
+        const linked = linkedTables(text).find(
+          ({ path, version }) =>
+            path === tableUpdate.path && dataText !== null && version !== dataVersion(dataText),
+        );
+        if (linked && dataText !== null && openFileRef.current === file) {
+          const data = readData(dataText);
+          const update = isUpdated && data && updateTable(text, linked, data, dataText);
+          editor.current.apply(update ? update.edit : keepTable(linked, dataText));
+          scheduler.current?.compileNow();
+        }
+        await checkTables();
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [checkTables, showError, tableUpdate],
   );
 
   /** Saves an image in the project and shows it in a figure that is there already. */
@@ -983,6 +1089,7 @@ export function useWorkspace() {
         isDocument: () => canBeVisual(openFileRef.current),
         onDoi: (doi, replace) => void cite(doi, replace),
         onImages: (images) => void insertImages(images),
+        onData: (file) => void showData(file),
         onReplaceImage: (image, show) => void replaceImage(image, show),
         readImage: async (path) => {
           const file = openFileRef.current;
@@ -1006,6 +1113,7 @@ export function useWorkspace() {
       openPicker,
       replaceImage,
       saveReview,
+      showData,
       showError,
       showInPdf,
       showValues,
@@ -1226,6 +1334,11 @@ export function useWorkspace() {
     ignoreFindings,
     startCheck,
     closeCheck,
+    dataFile,
+    insertData,
+    closeData,
+    tableUpdate,
+    decideTable,
     review,
     reviewPlace,
     showChange,

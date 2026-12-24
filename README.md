@@ -189,6 +189,18 @@ Click **Visual** above the editor, or press Ctrl+Alt+V.
 Double-click in the PDF to go to that word in the editor. "Show in PDF" (Ctrl+Alt+J) goes the other
 way.
 
+## Tables and plots from data
+
+Drop a `.csv` or `.tsv` file into the text, or choose **Data** in the Insert menu, and pick **Table** or
+**Plot**. For a plot you choose the columns, the labels and whether to show lines or points, with a preview.
+
+- **A plot reads the file** at every compile, so it is right again as soon as the file changes.
+- **A table remembers its file.** When the file changes, Reda shows which cells would change, and updates
+  them when you say so. Your own heading stays.
+- A file from outside the project is copied to the folder `data`. A file that is in the project already stays
+  where it is.
+- Decimal commas, semicolons, a line with units and notes at the top all work.
+
 ## Changes by an AI assistant
 
 When an assistant edits your document through Reda's own connection, a bar above the editor says how many

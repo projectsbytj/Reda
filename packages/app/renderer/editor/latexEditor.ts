@@ -27,6 +27,7 @@ import {
   insertFloat,
   insertFormula,
   insertReference,
+  insertPlot,
   insertTable,
   parseCells,
   readReference,
@@ -39,6 +40,8 @@ import {
   toggleStyle,
   type AiChange,
   type Bibliography,
+  type DataFile,
+  type PlotOptions,
   type Diagnostic,
   type ImageResult,
   type KnownDocument,
@@ -138,6 +141,8 @@ export interface EditorEvents {
   onDoi: (doi: string, replace: ReplaceDoi) => void;
   /** The user pasted or dropped images. */
   onImages: (images: File[]) => void;
+  /** A data file was dropped or chosen, for a table or a plot. */
+  onData: (file: File) => void;
   /** The user chose another image for a figure. */
   onReplaceImage: (image: File, show: ShowImage) => void;
   /** Reads an image of the open document. */
@@ -330,8 +335,17 @@ export class LatexEditor {
         },
         drop: (event, view) => {
           const images = imagesIn(event.dataTransfer);
-          if (images.length === 0) return false;
+          const data = [...(event.dataTransfer?.files ?? [])].find(({ name }) =>
+            /\.[ct]sv$/i.test(name),
+          );
+          if (images.length === 0 && !(data && events.isDocument())) return false;
           event.preventDefault();
+          if (images.length === 0) {
+            const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY });
+            if (anchor !== null) view.dispatch({ selection: { anchor } });
+            events.onData(data!);
+            return true;
+          }
           const figure = this.#mode === 'visual' && figureOfElement(view, event.target);
           if (figure) {
             this.#replaceImage(figure.from, images[0]!);
@@ -456,6 +470,9 @@ export class LatexEditor {
     switch (kind) {
       case 'figure':
         chooseImage((image) => this.#events.onImages([image]));
+        break;
+      case 'data':
+        chooseImage((file) => this.#events.onData(file), '.csv,.tsv');
         break;
       case 'table': {
         const cells = Array.from({ length: 3 }, () => ['', '', '']);
@@ -732,6 +749,20 @@ export class LatexEditor {
         main.head < to,
     );
     return !isInCode && this.#insertBlock(insertTable(text, nodes, main, cells));
+  }
+
+  /** Inserts a plot of a data file near the cursor. Returns false if there is no place. */
+  insertPlot(data: DataFile, options: PlotOptions): boolean {
+    const { text } = this;
+    const { main } = this.#view.state.selection;
+    return this.#insertBlock(insertPlot(text, scanLatex(text), main, data, options));
+  }
+
+  /** Inserts the cells of a data file as a table that knows its file. */
+  insertDataTable(cells: string[][], comment: string): boolean {
+    const { text } = this;
+    const { main } = this.#view.state.selection;
+    return this.#insertBlock(insertTable(text, scanLatex(text), main, cells, comment));
   }
 
   /** Applies an edit that inserts a figure or table. Returns false if there is none. */

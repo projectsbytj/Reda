@@ -7,6 +7,7 @@ import {
   BookOpen,
   Bold,
   Braces,
+  ChartLine,
   ChevronDown,
   Italic,
   FileSliders,
@@ -52,6 +53,7 @@ const PARAGRAPH_STYLES = ['Section', 'Subsection', 'Subsubsection'];
 const INSERT_ICONS: Partial<Record<InsertKind, ReactNode>> = {
   figure: <Image />,
   table: <Table />,
+  data: <ChartLine />,
   equation: <Sigma />,
   reference: <Link />,
   citation: <BookOpen />,

@@ -17,30 +17,38 @@ const NUMBER = /^[-+−]?\s?[$€£]?\s?(?:\d[\d.,  ]*|[.,]\d+)(?:[eE][-+−]?\d
  *
  * Empty rows and columns at the edges are left out, and short rows are filled up.
  *
+ * @param separator The character between the cells.
+ * @param keepsColumns Also keeps empty columns at the edges.
  * @returns Null if the text is not a table with at least two columns.
  */
-export function parseCells(copied: string): string[][] | null {
-  if (!copied.includes('\t')) return null;
+export function parseCells(
+  copied: string,
+  separator = '\t',
+  keepsColumns = false,
+): string[][] | null {
+  if (!copied.includes(separator)) return null;
   const rows: string[][] = [[]];
   // A cell with a line break or tab inside is in quotes, and its own quotes are doubled.
   // Any other quote is a normal character, for example in 5".
-  const cell = /(?:"((?:[^"]|"")*)"(?=[\t\n]|$)|([^\t\n]*))(\t|\n|$)/y;
+  const s = separator;
+  const cell = new RegExp(`(?:"((?:[^"]|"")*)"(?=[${s}\\n]|$)|([^${s}\\n]*))(${s}|\\n|$)`, 'y');
   const text = copied.replace(/\r\n?/g, '\n');
   while (cell.lastIndex < text.length) {
     const [, quoted, plain, end] = cell.exec(text)!;
     const value = quoted === undefined ? plain! : quoted.replaceAll('""', '"');
     rows.at(-1)!.push(value.replace(/\s+/g, ' ').trim());
     if (end === '\n') rows.push([]);
-    // A tab at the very end is followed by one more, empty cell.
-    else if (end === '\t' && cell.lastIndex === text.length) rows.at(-1)!.push('');
+    // A separator at the very end is followed by one more, empty cell.
+    else if (end === separator && cell.lastIndex === text.length) rows.at(-1)!.push('');
   }
 
   const isUsed = (row: string[]) => row.some((value) => value !== '');
   const used = rows.flatMap((row, index) => (isUsed(row) ? [index] : []));
   const columns = rows.flatMap((row) => row.flatMap((value, index) => (value ? [index] : [])));
   if (used.length === 0) return null;
-  const first = Math.min(...new Set(columns));
-  const last = Math.max(...new Set(columns));
+  const all = new Set(keepsColumns ? rows.flatMap((row) => [...row.keys()]) : columns);
+  const first = Math.min(...all);
+  const last = Math.max(...all);
   if (first === last) return null;
   return rows
     .slice(used[0], used.at(-1)! + 1)
@@ -69,12 +77,15 @@ function rowToLatex(cells: readonly string[]): string {
  *
  * Columns of numbers are aligned to the right. The first row becomes the heading, unless it
  * only has numbers.
+ *
+ * @param comment A comment to write in the table.
  */
 export function insertTable(
   text: string,
   nodes: readonly LatexNode[],
   selection: Range,
   cells: readonly string[][],
+  comment?: string,
 ): TextEdit | null {
   const isNumeric = (values: readonly string[]) =>
     values.some((value) => value !== '') &&
@@ -94,6 +105,7 @@ export function insertTable(
     afterCaption: [
       '}',
       `  \\label{tab:table-${number}}`,
+      ...(comment ? [`  ${comment}`] : []),
       // LaTeX only leaves space above a caption, so it would touch the first line.
       '  \\medskip',
       `  \\begin{tabular}{${alignment.join('')}}`,
