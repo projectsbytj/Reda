@@ -1,0 +1,67 @@
+% A technical memo. Change anything you like: this file is yours.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+
+% The page shows the lines To, From, Date and Subject below, not these two.
+% Reda uses the title as the name of the PDF.
+\title{Document Title}
+\author{Your Name}
+
+\begin{document}
+
+\begin{center}
+\textbf{TECHNICAL MEMORANDUM}
+\end{center}
+
+\begin{description}[labelwidth=1.6cm, leftmargin=2.1cm, nosep, after=\medskip\hrule]
+  \item[To:] Name of the reader, role
+  \item[From:] Your Name
+  \item[Date:] \today
+  \item[Subject:] Document Title
+\end{description}
+
+\section{Summary}
+Say in two or three sentences what you found and what you recommend. Many readers stop here.
+
+\section{Background}
+Explain why this work was done, and which question it answers.
+
+\section{Analysis}
+Describe the method and the assumptions, with the equations that you used. The stiffness of a
+spring, for example, follows from
+\begin{equation}
+  F = k x,
+  \label{eq:spring}
+\end{equation}
+where $F$ is the force, $k$ the stiffness and $x$ the extension.
+
+\section{Results}
+Table~\ref{tab:results} lists the results. The stiffness follows from equation~\ref{eq:spring}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Example results}
+  \label{tab:results}
+  \medskip
+  \begin{tabular}{rr}
+    \toprule
+    Force (N) & Extension (mm) \\
+    \midrule
+    1.0 & 4.9 \\
+    2.0 & 10.1 \\
+    3.0 & 15.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusions and recommendations}
+\begin{enumerate}
+  \item Answer the question from the background.
+  \item Say what should happen next, who does it and when.
+\end{enumerate}
+
+\end{document}

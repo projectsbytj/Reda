@@ -17,10 +17,8 @@ import {
 import type { NewDocument, NewDocumentOptions, Template } from '../shared/api.ts';
 import article from '../templates/article/main.tex?raw';
 import blank from '../templates/blank/main.tex?raw';
-import labReport from '../templates/lab-report/main.tex?raw';
-import letter from '../templates/letter/main.tex?raw';
 import report from '../templates/report/main.tex?raw';
-import resume from '../templates/resume/main.tex?raw';
+import techMemo from '../templates/tech-memo/main.tex?raw';
 import { readSettings, updateSettings } from './settings.ts';
 
 /** The built-in templates. Each id is also the folder that holds its picture. */
@@ -28,14 +26,12 @@ const BUILT_IN = [
   { id: 'blank', name: 'Blank', description: 'An empty page to type on', text: blank },
   { id: 'report', name: 'Report', description: 'Title page, contents and chapters', text: report },
   {
-    id: 'lab-report',
-    name: 'Lab report',
-    description: 'Objective, theory, procedure and results',
-    text: labReport,
+    id: 'tech-memo',
+    name: 'Tech memo',
+    description: 'To, from, date and subject, then short sections',
+    text: techMemo,
   },
   { id: 'article', name: 'Article', description: 'Two columns with an abstract', text: article },
-  { id: 'letter', name: 'Letter', description: 'Addresses, greeting and signature', text: letter },
-  { id: 'resume', name: 'Résumé', description: 'One page with your experience', text: resume },
 ];
 
 /** Marks the id of a template of the user, so that it never equals a built-in one. */

@@ -8,20 +8,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { NewDocument, NewDocumentOptions } from '../../shared/api.ts';
 import article from '../../templates/article/preview.png';
 import blank from '../../templates/blank/preview.png';
-import labReport from '../../templates/lab-report/preview.png';
-import letter from '../../templates/letter/preview.png';
 import report from '../../templates/report/preview.png';
-import resume from '../../templates/resume/preview.png';
+import techMemo from '../../templates/tech-memo/preview.png';
 import { Button } from './ui/button.tsx';
 
 /** The first page of each built-in template; made by scripts/make-template-previews.mjs. */
 const PREVIEWS: Readonly<Record<string, string>> = {
   article,
   blank,
-  'lab-report': labReport,
-  letter,
   report,
-  resume,
+  'tech-memo': techMemo,
 };
 
 const FIELD = 'w-full rounded-xs border border-input bg-background px-2 py-1';

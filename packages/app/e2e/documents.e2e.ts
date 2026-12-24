@@ -52,8 +52,8 @@ describe('a new document', () => {
     driver = await AppDriver.launch({}, () => ({}));
     await driver.click('New document');
     const dialog = driver.page.getByRole('dialog', { name: 'New document' });
-    await dialog.getByText('Lab report').click();
-    await dialog.getByLabel('Title').fill('Lab 1: Beams & bars');
+    await dialog.getByText('Tech memo').click();
+    await dialog.getByLabel('Title').fill('Test 1: Beams & bars');
     await dialog.getByLabel('Author').fill('A. Student');
     await dialog.getByRole('button', { name: 'Create' }).click();
     await dialog.waitFor({ state: 'hidden' });
@@ -62,10 +62,12 @@ describe('a new document', () => {
     // The example text is there to be typed over, so it opens in the visual view.
     await driver.page.locator('.cm-visual').waitFor();
 
-    const folder = path.join(driver.folder, 'Lab 1 Beams & bars');
+    const folder = path.join(driver.folder, 'Test 1 Beams & bars');
     const text = fs.readFileSync(path.join(folder, 'main.tex'), 'utf8');
-    expect(text).toContain('\\title{Lab 1: Beams \\& bars}');
+    expect(text).toContain('\\title{Test 1: Beams \\& bars}');
     expect(text).toContain('\\author{A. Student}');
+    expect(text).toContain('\\item[From:] A. Student');
+    expect(text).toContain('\\item[Subject:] Test 1: Beams \\& bars');
     expect(driver.settings()).toMatchObject({ author: 'A. Student' });
   });
 

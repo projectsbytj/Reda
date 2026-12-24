@@ -39,7 +39,7 @@ The colors are based on [Rosé Pine](https://rosepinetheme.com), and the font is
 
 Click **New** at the top, or press Ctrl+N.
 
-1. Choose a template: blank, report, lab report, article, letter or resume. Each shows a picture of its
+1. Choose a template: blank, report, tech memo or article. Each shows a picture of its
    first page.
 2. Type a title and your name. Reda remembers the name for the next document.
 3. Click **Create**. Reda makes a folder named after the title and opens the document in it.

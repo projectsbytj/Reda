@@ -204,6 +204,7 @@ const ENVIRONMENT_LABELS = new Map([
 /** Names for common commands without visible text. */
 const COMMAND_LABELS = new Map([
   ['maketitle', 'Title'],
+  ['today', "Today's date"],
   ['tableofcontents', 'Table of contents'],
   ['listoffigures', 'List of figures'],
   ['listoftables', 'List of tables'],
