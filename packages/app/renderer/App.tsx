@@ -12,11 +12,13 @@ import { FolderMenu } from './components/FolderMenu.tsx';
 import { HistoryPage } from './components/HistoryPage.tsx';
 import { InsertPicker } from './components/InsertPicker.tsx';
 import { NewDocumentDialog } from './components/NewDocumentDialog.tsx';
+import { Outline } from './components/Outline.tsx';
 import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { WelcomePage } from './components/WelcomePage.tsx';
+import { WordCount } from './components/WordCount.tsx';
 import { Button } from './components/ui/button.tsx';
 import {
   ResizableHandle,
@@ -195,14 +197,24 @@ export function App() {
         )}
         <ResizablePanelGroup orientation="horizontal" inert={!project || showsHistory}>
           <ResizablePanel defaultSize="16" minSize={120}>
-            <div className={TILE}>
-              <FileList
-                files={project?.files ?? null}
-                openFile={openFile}
-                filesWithErrors={new Set(errors.map(({ file }) => file))}
-                onOpen={(file) => void workspace.open(file)}
-                onNew={() => setShowNew(true)}
-              />
+            <div className={`flex flex-col ${TILE}`}>
+              <div className="max-h-1/2 shrink-0 overflow-y-auto">
+                <FileList
+                  files={project?.files ?? null}
+                  openFile={openFile}
+                  filesWithErrors={new Set(errors.map(({ file }) => file))}
+                  onOpen={(file) => void workspace.open(file)}
+                  onNew={() => setShowNew(true)}
+                />
+              </div>
+              {openFile && workspace.canBeVisual && (
+                <div className="min-h-0 flex-1">
+                  <Outline
+                    headings={workspace.summary.headings}
+                    onGoTo={(heading) => void workspace.goToTarget(heading)}
+                  />
+                </div>
+              )}
             </div>
           </ResizablePanel>
           <ResizableHandle />
@@ -258,6 +270,7 @@ export function App() {
                 pdf={workspace.pdf}
                 target={workspace.pdfTarget}
                 onDoubleClick={workspace.showSource}
+                onPages={workspace.setPages}
                 onSave={(chooseAgain) => void workspace.savePdf(chooseAgain)}
                 onPrint={() => void workspace.print()}
                 onShowSaved={workspace.showSavedPdf}
@@ -279,6 +292,18 @@ export function App() {
         activity={activity}
         report={report}
         unsaved={workspace.unsaved}
+        count={
+          openFile &&
+          workspace.canBeVisual && (
+            <WordCount
+              words={workspace.summary.words}
+              selected={workspace.summary.selected}
+              pages={workspace.pages}
+              limit={workspace.limit}
+              onChangeLimit={workspace.changeLimit}
+            />
+          )
+        }
         update={update}
         onUpdate={() => window.reda.restartToUpdate().catch(workspace.showError)}
         compileDelayMs={workspace.compileDelayMs}

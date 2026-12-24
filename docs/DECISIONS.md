@@ -378,3 +378,23 @@ The user asked for revision control with Git inside Reda, without GitHub. A back
 | -------------- | ------- | ------------ | ---------------------------------- |
 | isomorphic-git | 1.45.16 | MIT          | Saving and reading versions        |
 | diff           | 9.0.0   | BSD-3-Clause | Comparing lists of lines and words |
+
+## Inserting, numbers, outline and word count (2026-12-23)
+
+- **Reda counts, and LaTeX decides.** The `.aux` file has the numbers of all labels, but none for parts
+  without one, and it is as old as the last PDF. Reda counts sections, figures, tables and equations by
+  itself, so numbers follow every keystroke. If one of its numbers differs from LaTeX, or the document
+  changes the counting, it only shows the numbers of LaTeX for that kind.
+- **After a failed compile the last good numbers stay.** LaTeX has written none for the new text.
+- **Unknown document classes get no counted numbers**, only those of labels.
+- **A reference includes its word**, joined with `~`, unless the word is there already. LaTeX itself only
+  prints the number, which people forget.
+- **Labels are made when they are needed**, from the caption. Only in the open file, because Reda does not
+  change files that are not on screen.
+- **A click on a reference goes to its target**, as in the PDF. Changing it is in the box that appears
+  under the mouse.
+- **Numbers cannot be selected or edited**, because they are not part of the text.
+- **The word count leaves out equations, cells, citations and code.** Rules differ between universities,
+  so the tooltip says what counts.
+- **Limits are in Reda's settings, not in the document**, like the place of the saved PDF.
+- **`@codemirror/autocomplete`** (6.20.4, MIT) was already part of the editor. It draws the lists.

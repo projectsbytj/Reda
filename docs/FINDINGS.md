@@ -239,3 +239,11 @@ Measured on the development laptop, outside the window:
   matches. One letter then arrived together with all the hidden code behind it, and was written a second
   time. Figures with the caption above the image had this mistake too. `withoutHiddenRest` in
   `visualView.ts` removes the part that is the same.
+
+## Numbers and lists (2026-12-23, Windows 11)
+
+- **`--keep-intermediates` keeps the `.aux` file** in `.build`, at almost no extra time.
+- **Typing at the start of a heading went before it.** Home puts the cursor in front of the hidden
+  `\section{`. `textPosition` now moves it into the heading.
+- **Nothing behind an open `<dialog>` can get the focus.** Keys typed directly after a choice were lost
+  until the window was closed before the text was inserted.

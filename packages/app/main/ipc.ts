@@ -29,7 +29,7 @@ import { savedPdf, savePdf, showSavedPdf } from './pdfExport.ts';
 import { ProjectSession } from './projectSession.ts';
 import { findRecent, folderOf, listRecent, rememberFolder } from './recentFolders.ts';
 import { prepareSample } from './sample.ts';
-import { isTheme, readSettings, updateSettings } from './settings.ts';
+import { isTheme, readLimit, readSettings, updateSettings } from './settings.ts';
 import { checkForUpdates, restartToUpdate, updateState } from './updates.ts';
 
 let session: ProjectSession | null = null;
@@ -274,6 +274,23 @@ export function registerIpcHandlers(options: IpcOptions): void {
   handle(IpcChannel.pdfAreaOf, async (_event, rootFile, file, line) =>
     currentSession().pdfAreaOf(text(rootFile), text(file), number(line)),
   );
+
+  handle(IpcChannel.lengthLimit, async (_event, rootFile) => {
+    const document = currentSession().fullPath(text(rootFile));
+    return (await readSettings()).lengthLimits[document] ?? null;
+  });
+
+  handle(IpcChannel.saveLengthLimit, async (_event, rootFile, value) => {
+    const document = currentSession().fullPath(text(rootFile));
+    const limit = readLimit(value);
+    await updateSettings(({ lengthLimits }) => {
+      // Added again at the end, because the oldest ones are forgotten first.
+      const others = Object.entries(lengthLimits).filter(([name]) => name !== document);
+      return {
+        lengthLimits: { ...Object.fromEntries(others), ...(limit && { [document]: limit }) },
+      };
+    });
+  });
 
   handle(IpcChannel.getSettings, async () => {
     const { compileDelayMs, theme, automaticUpdates } = await readSettings();

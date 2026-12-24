@@ -95,6 +95,8 @@ export interface EditorEvents {
   onEdit: () => void;
   /** The text is different, by the user or because another file was opened. */
   onText: (text: string) => void;
+  /** The user selected something else. */
+  onSelection: () => void;
   /** The user wants to see the settings of the document. */
   onSettings: () => void;
   /**
@@ -337,6 +339,7 @@ export class LatexEditor {
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.#loading) events.onEdit();
         if (update.docChanged) events.onText(update.state.doc.toString());
+        if (update.selectionSet) events.onSelection();
         if (update.docChanged) {
           for (const range of this.#waiting) {
             range.from = update.changes.mapPos(range.from, 1);
@@ -352,6 +355,12 @@ export class LatexEditor {
   /** The complete text. */
   get text(): string {
     return this.#view.state.doc.toString();
+  }
+
+  /** The selected part of the text. */
+  get selection(): Range {
+    const { from, to } = this.#view.state.selection.main;
+    return { from, to };
   }
 
   /** The line of the cursor, counted from 1. */

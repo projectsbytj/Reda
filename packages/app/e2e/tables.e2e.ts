@@ -159,7 +159,6 @@ describe('table cards', () => {
     await press('Add a column on the right');
     await page.keyboard.type('new');
     await press('Center the column');
-    if (process.env['SHOTS']) await page.screenshot({ path: process.env['SHOTS'] + '/t.png' });
     let text = await driver.saved();
     expect(text).toContain('{lcr}');
     expect(text).toMatch(/hline\n +Two & new & 20 \\\\\n +One & {2}& \$x\^2\$/);

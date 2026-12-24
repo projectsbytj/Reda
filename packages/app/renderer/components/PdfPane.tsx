@@ -32,6 +32,8 @@ interface PdfPaneProps {
   target: PdfArea | null;
   /** Must stay the same function, because the display is created only once. */
   onDoubleClick: (click: PdfClick) => Promise<void>;
+  /** Called with the number of pages, or null without a PDF. */
+  onPages: (pages: number | null) => void;
   /** Saves the PDF; with `chooseAgain` in another place than before. */
   onSave: (chooseAgain: boolean) => void;
   onPrint: () => void;
@@ -45,6 +47,7 @@ export function PdfPane({
   placeholder,
   target,
   onDoubleClick,
+  onPages,
   onSave,
   onPrint,
   onShowSaved,
@@ -71,6 +74,9 @@ export function PdfPane({
       shownRoot.current = null;
     };
   }, [onDoubleClick]);
+
+  const pages = pdf && state ? state.pageCount : null;
+  useEffect(() => onPages(pages), [onPages, pages]);
 
   useEffect(() => {
     if (target) display.current?.highlight(target);

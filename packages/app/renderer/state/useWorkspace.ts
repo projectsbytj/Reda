@@ -9,6 +9,7 @@ import {
   DEFAULT_COMPILE_DELAY_MS,
   bibliographyCode,
   changeSetting,
+  countWords,
   formatForAi,
   keepNumbers,
   knowDocument,
@@ -24,6 +25,7 @@ import {
 } from '@reda/core/browser';
 import type {
   CompileReport,
+  LengthLimit,
   NewDocument,
   Project,
   ProjectChange,
@@ -57,6 +59,16 @@ export interface Conflict {
   /** True when the file was deleted. */
   deleted: boolean;
 }
+
+/** What the panels show about the complete document. */
+interface DocumentSummary {
+  headings: PlacedTarget[];
+  words: number;
+  /** Words in the selection; 0 without one. */
+  selected: number;
+}
+
+const EMPTY_SUMMARY: DocumentSummary = { headings: [], words: 0, selected: 0 };
 
 /** The open list of targets or sources. */
 interface Picker {
@@ -104,6 +116,10 @@ export function useWorkspace() {
   const [showsDocumentSettings, setShowsDocumentSettings] = useState(false);
   /** The text of the open file, for the panels around the editor. */
   const [documentText, setDocumentText] = useState('');
+  const [summary, setSummary] = useState<DocumentSummary>(EMPTY_SUMMARY);
+  const [rootFile, setRootFile] = useState<string | null>(null);
+  const [pages, setPages] = useState<number | null>(null);
+  const [limit, setLimit] = useState<LengthLimit | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
@@ -114,6 +130,8 @@ export function useWorkspace() {
   const pdfRootRef = useRef<string | null>(null);
   const filesRef = useRef<string[]>([]);
   const unsavedRef = useRef(false);
+  /** Words in the other files of the document. */
+  const otherWordsRef = useRef(0);
   const knownRef = useRef<KnownDocument | null>(null);
   const textTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savingRef = useRef<Promise<void>>(Promise.resolve());
@@ -174,19 +192,48 @@ export function useWorkspace() {
     );
   }, []);
 
+  /** Shows the headings and words of the text of now. */
+  const summarize = useCallback(() => {
+    if (!editor.current || !canBeVisual(openFileRef.current)) {
+      setSummary(EMPTY_SUMMARY);
+      return;
+    }
+    const { text, selection, facts } = editor.current;
+    setSummary({
+      headings: facts.targets.filter(({ kind }) => kind === 'heading'),
+      words: countWords(text) + otherWordsRef.current,
+      selected: selection.from < selection.to ? countWords(text, selection) : 0,
+    });
+  }, []);
+  /** Does this a moment after the last change. */
+  const summarizeSoon = useCallback(() => {
+    clearTimeout(textTimerRef.current);
+    textTimerRef.current = setTimeout(() => {
+      setDocumentText(editor.current?.text ?? '');
+      summarize();
+    }, TEXT_DELAY_MS);
+  }, [summarize]);
+
   /**
    * Reads all files of the document again, with the numbers that LaTeX gave its labels.
    *
    * @param hasNumbers False after a compile that failed, which leaves no new numbers.
    */
-  const describe = useCallback(async (file: string, hasNumbers: boolean) => {
-    const info = await window.reda.describeDocument(file);
-    if (openFileRef.current !== file) return;
-    const old = knownRef.current;
-    const isSame = old?.info.rootFile === info.rootFile;
-    knownRef.current = !hasNumbers && old && isSame ? keepNumbers(old, info) : knowDocument(info);
-    editor.current?.setKnowledge(knownRef.current, file);
-  }, []);
+  const describe = useCallback(
+    async (file: string, hasNumbers: boolean) => {
+      const info = await window.reda.describeDocument(file);
+      if (openFileRef.current !== file) return;
+      const old = knownRef.current;
+      const isSame = old?.info.rootFile === info.rootFile;
+      knownRef.current = !hasNumbers && old && isSame ? keepNumbers(old, info) : knowDocument(info);
+      editor.current?.setKnowledge(knownRef.current, file);
+      const others = info.sources.filter((source) => source.file !== file);
+      otherWordsRef.current = others.reduce((sum, { text }) => sum + countWords(text), 0);
+      summarize();
+      setRootFile(info.rootFile);
+    },
+    [summarize],
+  );
 
   /** Compiles the open document and shows the result. */
   const compile = useCallback(async () => {
@@ -261,6 +308,7 @@ export function useWorkspace() {
       scheduler.current?.cancel();
       openFileRef.current = null;
       knownRef.current = null;
+      setRootFile(null);
       diagnosticsRef.current = [];
       setOpenFile(null);
       setReport(null);
@@ -596,10 +644,8 @@ export function useWorkspace() {
           markUnsaved(true);
           scheduler.current?.onEdit();
         },
-        onText: (text) => {
-          clearTimeout(textTimerRef.current);
-          textTimerRef.current = setTimeout(() => setDocumentText(text), TEXT_DELAY_MS);
-        },
+        onText: summarizeSoon,
+        onSelection: summarizeSoon,
         onPick: openPicker,
         onGoToTarget: (target) => void goToTarget(target),
         onNoPlace: () => setNotice('This file has no text to insert something in yet.'),
@@ -623,7 +669,17 @@ export function useWorkspace() {
         editor.current = null;
       };
     },
-    [changeMode, cite, goToTarget, insertImages, markUnsaved, openPicker, replaceImage, showInPdf],
+    [
+      changeMode,
+      cite,
+      goToTarget,
+      insertImages,
+      markUnsaved,
+      openPicker,
+      replaceImage,
+      showInPdf,
+      summarizeSoon,
+    ],
   );
 
   /** Opens the file of a problem and puts the cursor on its line. */
@@ -680,6 +736,25 @@ export function useWorkspace() {
       .saveSettings({ automaticUpdates: automatic })
       .catch((error: unknown) => setNotice(messageOf(error)));
   }, []);
+
+  // Every document has its own limit.
+  useEffect(() => {
+    let isCurrent = true;
+    const load = rootFile === null ? Promise.resolve(null) : window.reda.lengthLimit(rootFile);
+    load.then((loaded) => {
+      if (isCurrent) setLimit(loaded);
+    }, showError);
+    return () => {
+      isCurrent = false;
+    };
+  }, [rootFile, showError]);
+  const changeLimit = useCallback(
+    (next: LengthLimit | null) => {
+      setLimit(next);
+      if (rootFile !== null) window.reda.saveLengthLimit(rootFile, next).catch(showError);
+    },
+    [rootFile, showError],
+  );
 
   // The actions above need these, but must not be created again for every change.
   useEffect(() => {
@@ -761,6 +836,12 @@ export function useWorkspace() {
     picker,
     pick,
     closePicker,
+    summary,
+    goToTarget,
+    pages,
+    setPages,
+    limit,
+    changeLimit,
     documentText,
     showsDocumentSettings,
     toggleDocumentSettings,

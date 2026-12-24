@@ -4,6 +4,7 @@
  */
 
 import { LoaderCircle } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { CompileReport, UpdateState } from '../../shared/api.ts';
 import type { Activity } from '../state/useWorkspace.ts';
 import { DelaySelect } from './DelaySelect.tsx';
@@ -13,6 +14,8 @@ interface StatusBarProps {
   activity: Activity;
   report: CompileReport | null;
   unsaved: boolean;
+  /** The number of words; null while no document is open. */
+  count: ReactNode;
   update: UpdateState;
   onUpdate: () => void;
   compileDelayMs: number;
@@ -31,6 +34,7 @@ export function StatusBar({
   activity,
   report,
   unsaved,
+  count,
   update,
   onUpdate,
   compileDelayMs,
@@ -45,6 +49,7 @@ export function StatusBar({
         {activity.phase === 'idle' && (report ? describeResult(report) : 'Ready')}
       </span>
       {unsaved && <span>Unsaved changes</span>}
+      {count}
       {update.phase === 'ready' && (
         <Button size="sm" className="ml-auto h-5 text-xs" onClick={onUpdate}>
           Restart to update to {update.version}

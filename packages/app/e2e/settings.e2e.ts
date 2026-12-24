@@ -51,8 +51,6 @@ describe('document settings', () => {
     await panel().getByText('Custom (1)').waitFor();
     await driver.compiled();
     await driver.see('No problems found.');
-    if (process.env['SHOTS'])
-      await driver.page.screenshot({ path: process.env['SHOTS'] + '/q.png' });
     expect(await panel().getByLabel('Citations').isDisabled()).toBe(true);
 
     // Every choice is one step for undo, and the panel follows.

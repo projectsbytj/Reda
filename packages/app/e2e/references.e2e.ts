@@ -65,11 +65,6 @@ describe('numbers', () => {
     await page.locator('.v-equation-number', { hasText: '(1)' }).waitFor();
     await page.locator('.cm-line', { hasText: 'Table 1:' }).waitFor();
     expect(await page.locator('.v-heading.v-number').textContent()).toContain('1');
-    if (process.env['SHOTS']) {
-      await page.locator('.v-reference').first().hover();
-      await page.locator('.reference-tip').waitFor();
-      await page.screenshot({ path: `${process.env['SHOTS']}/r.png` });
-    }
 
     await page.locator('.v-reference', { hasText: '[1]' }).hover();
     await page.locator('.reference-tip', { hasText: 'Watson, J.; Crick, F., 1953' }).waitFor();
@@ -109,7 +104,6 @@ describe('references', () => {
     await driver.typeAfter('See', ' ');
     await page.getByRole('button', { name: 'Insert', exact: true }).click();
     await page.getByRole('button', { name: /^Reference/ }).click();
-    if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/s.png` });
     await page.getByRole('combobox', { name: 'Search' }).fill('measured');
     await page.keyboard.press('Enter');
     await page.keyboard.type(' now.');
@@ -158,12 +152,6 @@ describe('the list after "/"', () => {
     await page.locator('.cm-line', { hasText: 'Hello.' }).click();
     await page.keyboard.press('ArrowDown');
     if (view === 'Code') await page.keyboard.press('ArrowDown');
-    if (process.env['SHOTS'] && view === 'Visual') {
-      await page.keyboard.type('/');
-      await option(/Figure/).waitFor();
-      await page.screenshot({ path: `${process.env['SHOTS']}/u.png` });
-      await page.keyboard.press('Backspace');
-    }
     await insert('grid');
     await page.keyboard.type('Sizes');
     const text = await driver.saved();

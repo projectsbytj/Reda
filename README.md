@@ -126,6 +126,27 @@ references yet, Reda creates `references.bib` and shows the list at the end of t
 
 The DOI, which goes to doi.org, is the only thing from your document that Reda sends anywhere.
 
+## Inserting and referring
+
+Click **Insert** (the plus above the editor), or type `/` on an empty line and go on typing to search:
+figure, table, equation, reference, citation, footnote, table of contents, page break or code.
+
+- **Reference** lists the figures, tables, equations and sections with their captions. Reda writes the
+  word too, as in "Figure 2", and gives the target a label if it has none.
+- **Citation** searches your sources by author and title. Paste a DOI there to add a new source.
+- In the code view, the same lists open inside `\ref{` and `\cite{`.
+
+The visual view shows the numbers of the PDF. Hold the mouse on a reference to see what it points to, and
+click it to go there. A reference to something that does not exist is red.
+
+## Outline and word count
+
+The headings are listed below the files, also those of included files. Click one to go there.
+
+The bar at the bottom counts the words of the whole document, or of the selection. Headings and captions
+count; equations, tables and citations do not. Click the number to set a limit in words or pages. The
+number turns red above it.
+
 ## The visual view
 
 Click **Visual** above the editor, or press Ctrl+Alt+V.
