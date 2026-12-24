@@ -7,12 +7,15 @@
 
 import { StateEffect, StateField, type EditorState, type Text } from '@codemirror/state';
 import {
+  VALUES_FILE,
   knowDocument,
   numberDocument,
+  readValues,
   type BibliographyEntry,
   type KnownDocument,
   type LatexNode,
   type PlacedTarget,
+  type ReportValue,
 } from '@reda/core/browser';
 
 interface Knowledge {
@@ -32,6 +35,8 @@ export interface DocumentFacts {
   /** What the PDF shows for each source. */
   citations: Readonly<Record<string, string>>;
   bibliography: readonly BibliographyEntry[];
+  /** The numbers that the text uses by name. */
+  values: readonly ReportValue[];
   /** Whether the document can use \eqref. */
   hasEqref: boolean;
 }
@@ -80,6 +85,9 @@ export function factsOf(state: EditorState, nodes?: readonly LatexNode[]): Docum
     labels,
     citations,
     bibliography,
+    values: sources
+      .filter(({ file }) => file.split('/').at(-1) === VALUES_FILE)
+      .flatMap((source) => readValues(source.text)),
     hasEqref: [text, ...sources.map((source) => source.text)].some((code) =>
       /\{[^{}]*\b(?:amsmath|mathtools)\b[^{}]*\}/.test(code),
     ),

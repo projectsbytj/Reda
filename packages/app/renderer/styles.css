@@ -424,6 +424,28 @@
   text-decoration: underline wavy;
 }
 
+/* A number that the text uses by its name. */
+.v-value {
+  text-decoration: underline dotted var(--muted-foreground);
+  text-underline-offset: 3px;
+}
+
+.v-value:hover {
+  background: var(--accent);
+}
+
+/* The button above a selected number. */
+.value-button {
+  height: 26px;
+  padding: 0 8px;
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+
+.value-button:hover {
+  background: var(--accent);
+}
+
 .reference-tip {
   max-width: 28rem;
   padding: 8px 10px;

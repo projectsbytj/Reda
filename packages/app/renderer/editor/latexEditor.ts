@@ -46,11 +46,13 @@ import {
   type TextContext,
   type TextEdit,
   type TextStyle,
+  type ValueDraft,
   type WordInPdf,
 } from '@reda/core/browser';
 import { completions } from './completions.ts';
 import { factsOf, knowledgeField, setKnowledge, type DocumentFacts } from './documentFacts.ts';
 import type { InsertKind } from './insertCommands.ts';
+import { draftOf, valueButton } from './valueButton.ts';
 import { documentHost } from './visual/documentHost.ts';
 import { chooseImage } from './visual/figureControls.ts';
 import { figureHost } from './visual/figureWidget.ts';
@@ -107,6 +109,13 @@ export interface EditorEvents {
   onPick: (kind: 'reference' | 'citation', replaced: Range | null) => void;
   /** The user wants to see what a reference points to. */
   onGoToTarget: (target: PlacedTarget) => void;
+  /**
+   * The user wants to see the values of the report.
+   *
+   * @param shown The selected number to make a value of, or the command of a value; null for
+   *   all of them.
+   */
+  onValues: (shown: ValueDraft | string | null) => void;
   /** Something could not be inserted, because the document has no text yet. */
   onNoPlace: () => void;
   /** The user pressed Ctrl+S. */
@@ -243,6 +252,7 @@ export class LatexEditor {
         apply: (view, edit) => view.dispatch(toTransaction(edit, 'input.complete')),
       }),
       knowledgeField,
+      valueButton(events.isDocument, events.onValues),
       keymap.of([
         {
           key: 'Mod-s',
@@ -333,6 +343,7 @@ export class LatexEditor {
         openSettings: events.onSettings,
         goToTarget: events.onGoToTarget,
         changeReference: ({ from, to }) => events.onPick('reference', { from, to }),
+        openValue: events.onValues,
         addSource: ({ from, to }) => events.onPick('citation', { from, to }),
       }),
       EditorView.lineWrapping,
@@ -442,6 +453,9 @@ export class LatexEditor {
       case 'reference':
       case 'citation':
         this.#events.onPick(kind, null);
+        break;
+      case 'value':
+        this.#events.onValues(draftOf(view.state, true));
         break;
       case 'footnote': {
         const from = this.#mode === 'visual' ? textPosition(nodes, main.to) : main.to;
@@ -561,6 +575,25 @@ export class LatexEditor {
       ...toTransaction(edit, 'input.panel'),
       annotations: [isRuled.of(true), isolateHistory.of('full')],
       scrollIntoView: false,
+    });
+  }
+
+  /** Inserts code at the cursor, as if the user had typed it. */
+  insertCode(code: string): void {
+    const view = this.#view;
+    const { main } = view.state.selection;
+    const from =
+      this.#mode === 'visual' ? textPosition(visualNodes(view.state), main.from) : main.from;
+    const changes = [{ from, to: Math.max(from, main.to), insert: code }];
+    view.dispatch(toTransaction({ changes, cursor: from + code.length }, 'input.complete'));
+    view.focus();
+  }
+
+  /** Selects a part of the text and scrolls to it. */
+  select({ from, to }: Range): void {
+    this.#view.dispatch({
+      selection: { anchor: from, head: to },
+      effects: EditorView.scrollIntoView(from, { y: 'center' }),
     });
   }
 

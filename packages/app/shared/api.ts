@@ -21,6 +21,7 @@ import type {
   SaveResult,
   SourceLine,
   VersionList,
+  ValueChange,
 } from '@reda/core/browser';
 
 /** The open project folder. */
@@ -214,6 +215,12 @@ export interface RedaApi {
   sourceAt(rootFile: string, page: number, x: number, y: number): Promise<SourceLine | null>;
   /** Finds where a source line is in the PDF of a main document. */
   pdfAreaOf(rootFile: string, file: string, line: number): Promise<PdfArea | null>;
+  /**
+   * Changes a value in the file values.tex of the document that a file belongs to.
+   *
+   * @returns Whether the open file must still read that file, which the editor adds.
+   */
+  changeValue(file: string, change: ValueChange): Promise<{ mustInclude: boolean }>;
   /** What the user has chosen for a main document. */
   documentChoices(rootFile: string): Promise<DocumentChoices>;
   saveDocumentChoices(rootFile: string, choices: DocumentChoices): Promise<void>;
@@ -278,6 +285,7 @@ export const IpcChannel = {
   showSavedPdf: 'pdf:show-saved',
   sourceAt: 'pdf:source-at',
   pdfAreaOf: 'pdf:area-of',
+  changeValue: 'values:change',
   documentChoices: 'choices:get',
   saveDocumentChoices: 'choices:save',
   getSettings: 'settings:get',

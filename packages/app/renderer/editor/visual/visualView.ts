@@ -19,6 +19,8 @@ import {
 } from '@codemirror/state';
 import { EditorView, keymap, showTooltip, type Tooltip } from '@codemirror/view';
 import {
+  readValueUse,
+  valueMacros,
   addCaption,
   backspace,
   copyVisible,
@@ -180,7 +182,6 @@ function build(
 ): VisualState {
   const text = state.doc.toString();
   const nodes = scanLatex(text);
-  const macros = findMacros(text);
   // It can be gone, or not simple enough to be drawn anymore.
   const node = nodes.find((part) => isFloat(part) && part.from === pickedBefore);
   const picked = node ? pickedBefore : null;
@@ -193,6 +194,8 @@ function build(
         }
       : null;
   const facts = factsOf(state, nodes);
+  // Equations can use the values too, and these cannot be drawn as LaTeX defines them.
+  const macros = { ...findMacros(text), ...valueMacros(facts.values) };
   const drawing = drawDocument(state, nodes, macros, facts, open, picked, cell);
   return { nodes, macros, open, formula, picked, cell, drawing };
 }
@@ -620,6 +623,11 @@ function openNode(view: EditorView, node: LatexNode): void {
   const host = view.state.facet(documentHost);
   if (isSettings && host) {
     host.openSettings();
+    return;
+  }
+  const value = readValueUse(text, node, factsOf(view.state, visualNodes(view.state)).values);
+  if (host && value) {
+    host.openValue(value.command);
     return;
   }
   if (host && readReference(text, node)) {

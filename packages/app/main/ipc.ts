@@ -15,7 +15,13 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
-import { findDoi, ProjectFileError, relativeToProject, type CompilerAdapter } from '@reda/core';
+import {
+  findDoi,
+  ProjectFileError,
+  relativeToProject,
+  type CompilerAdapter,
+  type ValueChange,
+} from '@reda/core';
 import { IpcChannel, type IpcAnswer, type PassagePlace, type Project } from '../shared/api.ts';
 import { aiAppConfig, shareFolder, showClaudeBundle } from './aiSetup.ts';
 import {
@@ -93,6 +99,26 @@ function windowOf(event: IpcMainInvokeEvent): BrowserWindow {
 function passagePlace(value: unknown): PassagePlace {
   const { from, to, oldText, newText } = Object(value) as Record<string, unknown>;
   return { from: number(from), to: number(to), oldText: text(oldText), newText: text(newText) };
+}
+
+/** Checks that an argument from the interface describes a change of a value. */
+function valueChange(value: unknown): ValueChange {
+  const change = Object(value) as Record<string, unknown>;
+  const command = (name: unknown) => {
+    if (!/^[a-zA-Z]+$/.test(text(name))) throw new TypeError('Expected the name of a command');
+    return text(name);
+  };
+  if (change['kind'] === 'remove') return { kind: 'remove', command: command(change['command']) };
+  const entry = Object(change['value']) as Record<string, unknown>;
+  return {
+    kind: 'set',
+    value: {
+      name: text(entry['name']),
+      command: command(entry['command']),
+      number: text(entry['number']),
+      unit: text(entry['unit']),
+    },
+  };
 }
 
 /**
@@ -273,6 +299,10 @@ export function registerIpcHandlers(options: IpcOptions): void {
 
   handle(IpcChannel.pdfAreaOf, async (_event, rootFile, file, line) =>
     currentSession().pdfAreaOf(text(rootFile), text(file), number(line)),
+  );
+
+  handle(IpcChannel.changeValue, async (_event, file, change) =>
+    currentSession().changeValue(text(file), valueChange(change)),
   );
 
   handle(IpcChannel.documentChoices, async (_event, rootFile) => {

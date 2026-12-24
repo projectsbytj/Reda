@@ -12,6 +12,8 @@ export interface DocumentHost {
   goToTarget: (target: PlacedTarget) => void;
   /** Lets the user choose another target for the reference at a place. */
   changeReference: (reference: Range) => void;
+  /** Shows a value in the panel where it can be changed. */
+  openValue: (command: string) => void;
   /** Lets the user add a source to the citation at a place. */
   addSource: (citation: Range) => void;
 }

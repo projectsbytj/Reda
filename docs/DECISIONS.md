@@ -408,3 +408,18 @@ The user asked for revision control with Git inside Reda, without GitHub. A back
   names, so images are matched by their number of dots. Below 150 dots per inch is reported.
 - **"that that" and "had had" are not reported**, because they are often correct.
 - **Commands before `\begin{document}` are not searched for notes.** They define commands and print nothing.
+
+## Report values (2026-12-23)
+
+- **Values are ordinary commands in `values.tex`.** The document compiles without Reda, and a script can
+  write the file. The package `siunitx` prints the unit. The file loads it itself, so the main document
+  only needs `\input{values}`.
+- **The text uses `\maxDeflection{}`, with the braces.** Without them LaTeX removes the space after it.
+- **A name needs two words.** LaTeX has many commands with one word, such as `\angle`, and a value with that
+  name would stop the compile. Digits become words, because commands can only have letters.
+- **The name as typed is a comment behind the value**, if the command alone does not say it.
+- **The user decides about every other place with the same number.** Two equal numbers can mean different
+  things. Numbers in tables and equations are not offered.
+- **A number inside a command is never offered**, such as the width of an image.
+- **An existing `values.tex` with other contents is not touched.** Reda asks to rename it.
+- **Reda does not calculate with values.**

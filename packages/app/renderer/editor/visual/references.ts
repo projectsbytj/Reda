@@ -1,11 +1,14 @@
 /**
- * Shows references and citations as in the PDF, and explains them when the mouse is on them.
+ * Shows references and citations as in the PDF, and explains them, and values, when the mouse
+ * is on them.
  */
 
 import { hoverTooltip, type EditorView } from '@codemirror/view';
 import {
   readCitation,
   readReference,
+  readValueUse,
+  showQuantity,
   targetLabel,
   targetName,
   targetTitle,
@@ -107,6 +110,21 @@ export function referenceTips(
         (part) => part.kind === 'chip' && part.from <= position && position < part.to,
       );
       if (!node) return null;
+      const value = readValueUse(text, node, factsOf(view.state, nodes).values);
+      if (value) {
+        const { command, name } = value;
+        const create = () => {
+          const tip = createTip();
+          addLine(tip, name).className = 'reference-name';
+          addLine(tip, showQuantity(value));
+          addButtons(tip, [
+            button('Change', () => view.state.facet(documentHost)?.openValue(command)),
+            button('Edit code', () => showCode(view, node)),
+          ]);
+          return { dom: tip };
+        };
+        return { pos: node.from, end: node.to, above: true, create };
+      }
       const reference = readReference(text, node);
       const keys = reference ? null : readCitation(text, node);
       if (!reference && !keys) return null;

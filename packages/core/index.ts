@@ -27,6 +27,7 @@ export {
   type ProjectCompile,
 } from './project/compileProjectFile.ts';
 export { describeDocument } from './project/describeDocument.ts';
+export { changeValue } from './project/changeValue.ts';
 export { createFile } from './project/createFile.ts';
 export {
   addTemplate,

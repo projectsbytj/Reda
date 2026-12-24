@@ -10,6 +10,7 @@ import path from 'node:path';
 import { net } from 'electron';
 import {
   addCitation,
+  changeValue,
   BUILD_FOLDER,
   compileProjectFile,
   describeDocument,
@@ -36,6 +37,7 @@ import {
   type SaveResult,
   type SourceLine,
   type SyncTex,
+  type ValueChange,
 } from '@reda/core';
 import type {
   CompileReport,
@@ -146,6 +148,11 @@ export class ProjectSession {
   async addCitation(file: string, doi: string): Promise<AddedCitation> {
     // Electron's own fetch uses the proxy settings of the computer, unlike that of Node.js.
     return addCitation(this.#root, file, doi, (url, options) => net.fetch(url, options));
+  }
+
+  /** Changes a value of a report; see changeValue in core. */
+  async changeValue(file: string, change: ValueChange): Promise<{ mustInclude: boolean }> {
+    return changeValue(this.#root, file, change);
   }
 
   /** Reports changes in the folder until the project is closed. */

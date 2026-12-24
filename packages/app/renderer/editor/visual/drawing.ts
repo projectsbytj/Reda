@@ -8,6 +8,8 @@
 import type { EditorState, Range as DecorationRange } from '@codemirror/state';
 import { Decoration, type DecorationSet, type WidgetType } from '@codemirror/view';
 import {
+  readValueUse,
+  showQuantity,
   cellCode,
   describeFormula,
   documentTitle,
@@ -312,6 +314,11 @@ export function drawDocument(
         drawMath(node);
         break;
       case 'chip': {
+        const value = readValueUse(text, node, facts.values);
+        if (value) {
+          replaceInline(node, new TextWidget(showQuantity(value), 'v-open v-value'));
+          break;
+        }
         const shown = node.tone === 'reference' ? showReference(text, node, facts) : null;
         if (shown) {
           const tone = shown.isKnown ? 'v-reference' : 'v-reference v-unknown';

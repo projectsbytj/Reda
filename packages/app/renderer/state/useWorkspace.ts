@@ -6,17 +6,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AutoCompiler,
+  VALUES_FILE,
   DEFAULT_COMPILE_DELAY_MS,
   bibliographyCode,
   checkDocument,
   changeSetting,
+  countUses,
   countWords,
   findBlurry,
+  findQuantity,
   formatForAi,
   imageSize,
+  includeValues,
   keepNumbers,
   knowDocument,
   referenceTargets,
+  valueCode,
   type CompileProgress,
   type Diagnostic,
   type Finding,
@@ -24,9 +29,13 @@ import {
   type LengthLimit,
   type PdfArea,
   type PlacedTarget,
+  type Quantity,
   type Range,
+  type ReportValue,
   type SettingName,
   type TextContext,
+  type ValueChange,
+  type ValueDraft,
 } from '@reda/core/browser';
 import type {
   CompileReport,
@@ -37,6 +46,7 @@ import type {
   Theme,
 } from '../../shared/api.ts';
 import type { Picked, PickerContents } from '../components/InsertPicker.tsx';
+import type { ShownValues } from '../components/ValuesPanel.tsx';
 import type { InsertKind } from '../editor/insertCommands.ts';
 import {
   LatexEditor,
@@ -72,9 +82,29 @@ interface DocumentSummary {
   words: number;
   /** Words in the selection; 0 without one. */
   selected: number;
+  values: readonly ReportValue[];
+  /** How often the document uses each command. */
+  uses: ReadonlyMap<string, number>;
 }
 
-const EMPTY_SUMMARY: DocumentSummary = { headings: [], words: 0, selected: 0 };
+const EMPTY_SUMMARY: DocumentSummary = {
+  headings: [],
+  words: 0,
+  selected: 0,
+  values: [],
+  uses: new Map(),
+};
+
+/** A new value whose number is in other places too. The user decides about each of them. */
+interface SameNumber {
+  value: ReportValue;
+  /** The number as it was in the text. */
+  quantity: Quantity;
+  /** The files that are left, starting with the one on screen. */
+  files: string[];
+  /** The place that is selected now. */
+  range: Range;
+}
 
 const NO_CHOICES: DocumentChoices = { limit: null, ignored: [] };
 
@@ -131,6 +161,8 @@ export function useWorkspace() {
   const [checkCount, setCheckCount] = useState(0);
   const [showsCheck, setShowsCheck] = useState(false);
   const [findings, setFindings] = useState<Finding[] | null>(null);
+  const [shownValues, setShownValues] = useState<ShownValues | null>(null);
+  const [sameNumber, setSameNumber] = useState<SameNumber | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
@@ -143,6 +175,8 @@ export function useWorkspace() {
   const unsavedRef = useRef(false);
   /** Words in the other files of the document. */
   const otherWordsRef = useRef(0);
+  /** How often the files of the document use each command. */
+  const otherUsesRef = useRef<[file: string, uses: Map<string, number>][]>([]);
   const knownRef = useRef<KnownDocument | null>(null);
   const textTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savingRef = useRef<Promise<void>>(Promise.resolve());
@@ -210,10 +244,17 @@ export function useWorkspace() {
       return;
     }
     const { text, selection, facts } = editor.current;
+    const uses = countUses(text);
+    for (const [file, counts] of otherUsesRef.current) {
+      if (file === openFileRef.current) continue;
+      for (const [command, count] of counts) uses.set(command, (uses.get(command) ?? 0) + count);
+    }
     setSummary({
       headings: facts.targets.filter(({ kind }) => kind === 'heading'),
       words: countWords(text) + otherWordsRef.current,
       selected: selection.from < selection.to ? countWords(text, selection) : 0,
+      values: facts.values,
+      uses,
     });
   }, []);
   /** Does this a moment after the last change. */
@@ -240,6 +281,10 @@ export function useWorkspace() {
       editor.current?.setKnowledge(knownRef.current, file);
       const others = info.sources.filter((source) => source.file !== file);
       otherWordsRef.current = others.reduce((sum, { text }) => sum + countWords(text), 0);
+      otherUsesRef.current = others
+        // The definition of a value does not use it.
+        .filter((source) => source.file.split('/').at(-1) !== VALUES_FILE)
+        .map((source) => [source.file, countUses(source.text)]);
       summarize();
       setRootFile(info.rootFile);
     },
@@ -322,6 +367,8 @@ export function useWorkspace() {
       setRootFile(null);
       setShowsCheck(false);
       setFindings(null);
+      setShownValues(null);
+      setSameNumber(null);
       diagnosticsRef.current = [];
       setOpenFile(null);
       setReport(null);
@@ -542,6 +589,7 @@ export function useWorkspace() {
 
   /** Opens or closes the panel with the settings. After closing, typing goes on in the text. */
   const toggleDocumentSettings = useCallback((isShown: boolean) => {
+    setShownValues(null);
     setShowsDocumentSettings(isShown);
     if (!isShown) editor.current?.focus();
   }, []);
@@ -648,6 +696,111 @@ export function useWorkspace() {
     [open],
   );
 
+  /** Opens the panel with the values; see EditorEvents.onValues. */
+  const showValues = useCallback((shown: ValueDraft | string | null) => {
+    setShowsDocumentSettings(false);
+    const command = typeof shown === 'string' ? shown : null;
+    setShownValues({ command, draft: typeof shown === 'string' ? null : shown });
+  }, []);
+  const closeValues = useCallback(() => {
+    setShownValues(null);
+    editor.current?.focus();
+  }, []);
+
+  /** Changes the file with the values. Returns false if that failed. */
+  const changeValue = useCallback(
+    async (change: ValueChange, edit?: () => void): Promise<boolean> => {
+      const file = openFileRef.current;
+      if (!file) return false;
+      try {
+        // The main process reads the document from the disk.
+        await save();
+        const { mustInclude } = await window.reda.changeValue(file, change);
+        if (openFileRef.current !== file || !editor.current) return false;
+        edit?.();
+        const include = mustInclude && includeValues(editor.current.text);
+        if (include) editor.current.apply(include);
+        await save();
+        await describe(file, true);
+        scheduler.current?.compileNow();
+        return true;
+      } catch (error) {
+        showError(error);
+        return false;
+      }
+    },
+    [describe, save, showError],
+  );
+
+  /** Shows the next place with the same number, from a position in the first file on. */
+  const showNextSame = useCallback(
+    async (job: Omit<SameNumber, 'range'>, from: number) => {
+      for (const [index, file] of job.files.entries()) {
+        const isOpen = file === openFileRef.current;
+        const known = knownRef.current?.info.sources.find((source) => source.file === file)?.text;
+        const text = isOpen ? editor.current?.text : known;
+        if (!text || findQuantity(text, job.quantity).length === 0) continue;
+        if (!(await open(file)) || !editor.current) break;
+        const start = index === 0 ? from : 0;
+        const range = findQuantity(editor.current.text, job.quantity).find(
+          (place) => place.from >= start,
+        );
+        if (!range) continue;
+        editor.current.select(range);
+        setSameNumber({ ...job, files: job.files.slice(index), range });
+        return;
+      }
+      setSameNumber(null);
+      editor.current?.focus();
+    },
+    [open],
+  );
+
+  /** Adds a value. With a draft, the selected number becomes this value. */
+  const addValue = useCallback(
+    async (value: ReportValue, draft: ValueDraft | null) => {
+      const file = openFileRef.current;
+      const code =
+        editor.current && draft && editor.current.text.slice(draft.range.from, draft.range.to);
+      const isAdded = await changeValue({ kind: 'set', value }, () => {
+        if (!draft || !editor.current) return;
+        const { from, to } = draft.range;
+        // The user can have typed since the panel was opened.
+        if (editor.current.text.slice(from, to) !== code) return;
+        editor.current.apply({ changes: [{ from, to, insert: valueCode(value) }] });
+      });
+      if (!isAdded || !file) return;
+      setShownValues({ draft: null, command: null });
+      if (!draft) return;
+      const sources = knownRef.current?.info.sources.map((source) => source.file) ?? [];
+      const others = sources.filter(
+        (name) => name !== file && name.split('/').at(-1) !== VALUES_FILE,
+      );
+      const quantity = { number: draft.number, unit: draft.unit };
+      await showNextSame({ value, quantity, files: [file, ...others] }, 0);
+    },
+    [changeValue, showNextSame],
+  );
+
+  /** Uses the value at the selected place, or leaves the number there, and goes on. */
+  const decideSame = useCallback(
+    async (isReplaced: boolean) => {
+      if (!sameNumber || !editor.current) return;
+      const { range, value, quantity } = sameNumber;
+      const isThere = findQuantity(editor.current.text, quantity).some(
+        ({ from, to }) => from === range.from && to === range.to,
+      );
+      const code = valueCode(value);
+      const isChanged = isReplaced && isThere;
+      if (isChanged) {
+        editor.current.apply({ changes: [{ ...range, insert: code }] });
+        scheduler.current?.onEdit();
+      }
+      await showNextSame(sameNumber, isChanged ? range.from + code.length : range.to);
+    },
+    [sameNumber, showNextSame],
+  );
+
   /** Creates the editor in an element of the page. Returns a function that removes it. */
   const attachEditor = useCallback(
     (parent: HTMLElement) => {
@@ -662,7 +815,8 @@ export function useWorkspace() {
         onPick: openPicker,
         onGoToTarget: (target) => void goToTarget(target),
         onNoPlace: () => setNotice('This file has no text to insert something in yet.'),
-        onSettings: () => setShowsDocumentSettings(true),
+        onSettings: () => toggleDocumentSettings(true),
+        onValues: showValues,
         onSave: () => scheduler.current?.compileNow(),
         onShowInPdf: () => void showInPdf(),
         onSwitchMode: () => changeMode(modeRef.current === 'code' ? 'visual' : 'code'),
@@ -691,7 +845,9 @@ export function useWorkspace() {
       openPicker,
       replaceImage,
       showInPdf,
+      showValues,
       summarizeSoon,
+      toggleDocumentSettings,
     ],
   );
 
@@ -906,6 +1062,32 @@ export function useWorkspace() {
     ignoreFindings,
     startCheck,
     closeCheck,
+    shownValues,
+    closeValues,
+    addValue,
+    changeValue: useCallback(
+      (value: ReportValue) => void changeValue({ kind: 'set', value }),
+      [changeValue],
+    ),
+    removeValue: useCallback(
+      (command: string) => void changeValue({ kind: 'remove', command }),
+      [changeValue],
+    ),
+    insertValue: useCallback(
+      (value: ReportValue) => editor.current?.insertCode(valueCode(value)),
+      [],
+    ),
+    allTexts: useCallback(() => {
+      const others = knownRef.current?.info.sources ?? [];
+      return [
+        editor.current?.text ?? '',
+        ...others.filter(({ file }) => file !== openFileRef.current).map(({ text }) => text),
+      ];
+    }, []),
+    // It belongs to the file where it was found.
+    sameNumber: sameNumber?.files[0] === openFile ? sameNumber : null,
+    decideSame,
+    stopSame: useCallback(() => setSameNumber(null), []),
     documentText,
     showsDocumentSettings,
     toggleDocumentSettings,

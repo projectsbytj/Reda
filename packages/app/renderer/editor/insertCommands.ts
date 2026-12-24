@@ -9,6 +9,7 @@ export type InsertKind =
   | 'equation'
   | 'reference'
   | 'citation'
+  | 'value'
   | 'footnote'
   | 'contents'
   | 'page-break'
@@ -42,6 +43,12 @@ export const INSERT_COMMANDS: readonly InsertCommand[] = [
   command('equation', 'Equation', 'Centered on its own line', 'formula math'),
   command('reference', 'Reference', 'To a figure, table, equation or section', 'link label cross'),
   command('citation', 'Citation', 'A source from the list of references', 'cite source doi'),
+  command(
+    'value',
+    'Value',
+    'A number that you can change in one place',
+    'number result unit variable',
+  ),
   command('footnote', 'Footnote', 'A note at the bottom of the page', 'note'),
   command('contents', 'Table of contents', 'All headings with their pages', 'toc overview'),
   command('page-break', 'Page break', 'The text goes on at the top of a page', 'new page'),

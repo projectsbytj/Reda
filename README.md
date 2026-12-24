@@ -147,6 +147,22 @@ The bar at the bottom counts the words of the whole document, or of the selectio
 count; equations, tables and citations do not. Click the number to set a limit in words or pages. The
 number turns red above it.
 
+## Values
+
+A value is a number with a name. Select a number such as "4.27 mm", click **Make this a value** and give
+it a name of at least two words, such as "max deflection". Reda then shows the other places with the same
+number, and you choose for each one whether it uses the value too.
+
+Click a value in the visual view, or choose **Value** in the Insert menu, to open the list of all values.
+Changing a number there changes it everywhere.
+
+The values are in the file `values.tex` next to your document, as ordinary LaTeX commands, so a script can
+write them too:
+
+```latex
+\newcommand{\maxDeflection}{\qty{4.27}{\milli\metre}}
+```
+
 ## Check before handing in
 
 Open the problem list and click **Check document**. Reda compiles once more and lists what LaTeX accepts

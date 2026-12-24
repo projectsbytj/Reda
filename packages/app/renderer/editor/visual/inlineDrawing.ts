@@ -40,6 +40,14 @@ export function drawInline(code: string, macros: Record<string, Macro>): Documen
       }
     }
     if (node.kind === 'comment') return document.createTextNode('');
+    // A value of the report, which is known as a macro.
+    const command = /^\\([a-zA-Z]+)\s*(?:\{\})?$/.exec(code.slice(node.from, node.to))?.[1];
+    const drawn =
+      command && macros[command]?.args === 0 && drawFormula(`\\${command}`, false, macros);
+    if (node.kind === 'chip' && drawn) {
+      element.innerHTML = drawn;
+      return element;
+    }
     element.className = node.kind === 'chip' ? `v-chip v-chip-${node.tone}` : 'v-chip v-chip-code';
     element.textContent = node.kind === 'chip' ? node.label : code.slice(node.from, node.to);
     return element;

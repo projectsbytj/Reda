@@ -40,5 +40,6 @@ export * from './check/images.ts';
 export { insertFloat } from './latex/insertFloat.ts';
 export * from './latex/references.ts';
 export * from './latex/targets.ts';
+export * from './latex/values.ts';
 export * from './latex/visibleText.ts';
 export * from './synctex/pdfPlace.ts';

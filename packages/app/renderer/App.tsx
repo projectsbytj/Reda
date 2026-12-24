@@ -4,6 +4,7 @@
 
 import { FilePlus, History, Play, Settings, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { showQuantity } from '@reda/core/browser';
 import { DocumentSettingsPanel } from './components/DocumentSettingsPanel.tsx';
 import { EditorPane } from './components/EditorPane.tsx';
 import { EditorToolbar } from './components/EditorToolbar.tsx';
@@ -17,6 +18,7 @@ import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
+import { ValuesPanel } from './components/ValuesPanel.tsx';
 import { WelcomePage } from './components/WelcomePage.tsx';
 import { WordCount } from './components/WordCount.tsx';
 import { Button } from './components/ui/button.tsx';
@@ -245,6 +247,44 @@ export function App() {
                       onEditCode={workspace.showSettingsCode}
                       onClose={() => workspace.toggleDocumentSettings(false)}
                     />
+                  )}
+                  {workspace.shownValues && openFile && workspace.canBeVisual && (
+                    <ValuesPanel
+                      shown={workspace.shownValues}
+                      values={workspace.summary.values}
+                      uses={workspace.summary.uses}
+                      texts={workspace.allTexts}
+                      onAdd={(value, draft) => void workspace.addValue(value, draft)}
+                      onChange={workspace.changeValue}
+                      onRemove={workspace.removeValue}
+                      onInsert={workspace.insertValue}
+                      onClose={workspace.closeValues}
+                    />
+                  )}
+                  {workspace.sameNumber && (
+                    <div
+                      role="region"
+                      aria-label="The same number"
+                      className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-banner px-3 py-1.5"
+                    >
+                      <span className="flex-1 text-banner-foreground">
+                        {showQuantity(workspace.sameNumber.quantity)} is here too. Use{' '}
+                        {workspace.sameNumber.value.name}?
+                      </span>
+                      <Button size="sm" onClick={() => void workspace.decideSame(true)}>
+                        Replace
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void workspace.decideSame(false)}
+                      >
+                        Skip
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={workspace.stopSame}>
+                        Stop
+                      </Button>
+                    </div>
                   )}
                   <EditorPane attach={workspace.attachEditor} />
                 </div>

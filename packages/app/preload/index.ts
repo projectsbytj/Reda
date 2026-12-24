@@ -55,6 +55,7 @@ const api: RedaApi = {
   showSavedPdf: (rootFile) => request(IpcChannel.showSavedPdf, rootFile),
   sourceAt: (rootFile, page, x, y) => request(IpcChannel.sourceAt, rootFile, page, x, y),
   pdfAreaOf: (rootFile, file, line) => request(IpcChannel.pdfAreaOf, rootFile, file, line),
+  changeValue: (file, change) => request(IpcChannel.changeValue, file, change),
   documentChoices: (rootFile) => request(IpcChannel.documentChoices, rootFile),
   saveDocumentChoices: (rootFile, choices) =>
     request(IpcChannel.saveDocumentChoices, rootFile, choices),
