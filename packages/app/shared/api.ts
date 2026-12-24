@@ -22,6 +22,7 @@ import type {
   SourceLine,
   VersionList,
   ReviewedFile,
+  VersionChange,
   AiChange,
   ValueChange,
 } from '@reda/core/browser';
@@ -215,6 +216,13 @@ export interface RedaApi {
    * @returns The name of the saved file, or null if the user cancels.
    */
   savePdf(rootFile: string, chooseAgain: boolean): Promise<string | null>;
+  /**
+   * Makes a PDF of every version of a document and saves them in a folder that the user
+   * chooses. Returns the names of the files, or null if the user cancels.
+   */
+  saveAllVersions(rootFile: string): Promise<string[] | null>;
+  /** Changes the versions in a main document that is not in the editor. */
+  changeVersion(rootFile: string, change: VersionChange): Promise<void>;
   /** The name of the file that "Save PDF" updates, or null if there is none yet. */
   savedPdf(rootFile: string): Promise<string | null>;
   /** Shows that file in the file manager. */
@@ -306,6 +314,8 @@ export const IpcChannel = {
   compile: 'compile:run',
   compileProgress: 'compile:progress',
   savePdf: 'pdf:save',
+  saveAllVersions: 'pdf:save-versions',
+  changeVersion: 'document:version',
   savedPdf: 'pdf:saved',
   showSavedPdf: 'pdf:show-saved',
   sourceAt: 'pdf:source-at',

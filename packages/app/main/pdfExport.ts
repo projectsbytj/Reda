@@ -8,7 +8,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { dialog, shell, type BrowserWindow } from 'electron';
-import { fileNameFor, ProjectFileError } from '@reda/core';
+import { documentTitle, fileNameFor, ProjectFileError } from '@reda/core';
 import type { BuiltPdf } from './projectSession.ts';
 import { readSettings, updateSettings } from './settings.ts';
 
@@ -30,6 +30,66 @@ async function confirmOutdated(window: BrowserWindow): Promise<boolean> {
     cancelId: 0,
   });
   return response === 1;
+}
+
+/** Writes a file, and explains the most common problem. */
+async function write(target: string, data: Uint8Array): Promise<void> {
+  try {
+    await fs.writeFile(target, data);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    // Some PDF readers do not let other programs change a file that they show.
+    if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') {
+      throw new ProjectFileError(
+        `${path.basename(target)} could not be saved. Close it in other programs, or choose another place.`,
+      );
+    }
+    throw error;
+  }
+}
+
+/**
+ * Saves a PDF of every version of a document in one folder.
+ *
+ * @param document Full path of the main document.
+ * @param make Makes the PDFs. Called after the user has chosen the folder, because it takes long.
+ * @returns The names of the files, or null if the user cancels.
+ */
+export async function saveVersions(
+  window: BrowserWindow,
+  document: string,
+  make: () => Promise<{ name: string; data: Uint8Array }[]>,
+): Promise<string[] | null> {
+  const choice = await dialog.showOpenDialog(window, {
+    title: 'Choose a folder for the versions',
+    defaultPath: path.dirname(document),
+    buttonLabel: 'Save here',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  const folder = choice.filePaths[0];
+  if (choice.canceled || !folder) return null;
+  const own = path.basename(document, path.extname(document));
+  const title = documentTitle(await fs.readFile(document, 'utf8'));
+  const files = (await make()).map(({ name, data }) => ({
+    name: `${fileNameFor(title ?? '', own)} - ${name}.pdf`,
+    data,
+  }));
+
+  const checks = await Promise.all(files.map(({ name }) => isThere(path.join(folder, name))));
+  const old = files.filter((_, index) => checks[index]);
+  if (old.length > 0) {
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'warning',
+      message: 'Replace the files that are there already?',
+      detail: old.map(({ name }) => name).join('\n'),
+      buttons: ['Cancel', 'Replace'],
+      defaultId: 1,
+      cancelId: 0,
+    });
+    if (response !== 1) return null;
+  }
+  for (const { name, data } of files) await write(path.join(folder, name), data);
+  return files.map(({ name }) => name);
 }
 
 /**
@@ -60,18 +120,7 @@ export async function savePdf(
     target = choice.filePath;
   }
 
-  try {
-    await fs.writeFile(target, pdf.data);
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    // Some PDF readers do not let other programs change a file that they show.
-    if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') {
-      throw new ProjectFileError(
-        `${path.basename(target)} could not be saved. Close it in other programs, or choose another place.`,
-      );
-    }
-    throw error;
-  }
+  await write(target, pdf.data);
   const saved = target;
   await updateSettings(({ savedPdfs }) => {
     // Added again at the end, because the oldest ones are forgotten first.

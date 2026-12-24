@@ -5,6 +5,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  activeSources,
+  activeText,
+  changeVersions,
   dataVersion,
   decodeData,
   keepTable,
@@ -39,6 +42,8 @@ import {
   type Quantity,
   type Range,
   type DataFile,
+  type VersionChange,
+  type Versions,
   type ReportValue,
   type ReviewedFile,
   type SettingName,
@@ -97,6 +102,7 @@ interface DocumentSummary {
   values: readonly ReportValue[];
   /** How often the document uses each command. */
   uses: ReadonlyMap<string, number>;
+  versions: Versions | null;
 }
 
 const EMPTY_SUMMARY: DocumentSummary = {
@@ -105,6 +111,7 @@ const EMPTY_SUMMARY: DocumentSummary = {
   selected: 0,
   values: [],
   uses: new Map(),
+  versions: null,
 };
 
 /** A new value whose number is in other places too. The user decides about each of them. */
@@ -166,6 +173,8 @@ export function useWorkspace() {
   );
   /** A table whose data file has changed. */
   const [tableUpdate, setTableUpdate] = useState<TableUpdate | null>(null);
+  /** Texts of the files of the document that are not open. */
+  const [otherTexts, setOtherTexts] = useState<string[]>([]);
   const [reviewAiEdits, setReviewAiEdits] = useState(true);
   const [review, setReview] = useState<ReviewedFile[]>([]);
   /** The change on screen; null while the user has not started to review. */
@@ -334,7 +343,8 @@ export function useWorkspace() {
     }
     setSummary({
       headings: facts.targets.filter(({ kind }) => kind === 'heading'),
-      words: countWords(text) + otherWordsRef.current,
+      words: countWords(activeText(text, facts.versions)) + otherWordsRef.current,
+      versions: facts.versions,
       selected: selection.from < selection.to ? countWords(text, selection) : 0,
       values: facts.values,
       uses,
@@ -363,7 +373,11 @@ export function useWorkspace() {
       knownRef.current = !hasNumbers && old && isSame ? keepNumbers(old, info) : knowDocument(info);
       editor.current?.setKnowledge(knownRef.current, file);
       const others = info.sources.filter((source) => source.file !== file);
-      otherWordsRef.current = others.reduce((sum, { text }) => sum + countWords(text), 0);
+      setOtherTexts(others.map(({ text }) => text));
+      const active = activeSources(info.sources, info.rootFile);
+      otherWordsRef.current = active
+        .filter((source) => source.file !== file)
+        .reduce((sum, { text }) => sum + countWords(text), 0);
       otherUsesRef.current = others
         // The definition of a value does not use it.
         .filter((source) => source.file.split('/').at(-1) !== VALUES_FILE)
@@ -672,6 +686,55 @@ export function useWorkspace() {
 
   /** Runs a formatting button. */
   const format = useCallback((command: FormatCommand) => editor.current?.format(command), []);
+
+  /** Adds, removes or shows a version of the document. */
+  const changeVersion = useCallback(
+    async (change: VersionChange) => {
+      const root = knownRef.current?.info.rootFile;
+      if (!editor.current || !root) return;
+      try {
+        if (openFileRef.current === root) {
+          const edit = changeVersions(editor.current.text, change);
+          if (edit) editor.current.apply(edit);
+        } else {
+          await save();
+          await window.reda.changeVersion(root, change);
+        }
+        summarize();
+        scheduler.current?.compileNow();
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [save, showError, summarize],
+  );
+
+  /** Puts the selection in only one version, or in all of them. */
+  const setVersion = useCallback((version: string | null) => {
+    if (!editor.current) return;
+    if (editor.current.setVersion(version)) scheduler.current?.compileNow();
+    else {
+      setNotice(
+        version === null
+          ? 'The cursor is not in text that is in only one version.'
+          : 'Select the text first. It cannot contain text that is in only one version already.',
+      );
+    }
+  }, []);
+
+  /** Saves a PDF of every version. */
+  const saveVersions = useCallback(async () => {
+    try {
+      const rootFile = await newestPdf();
+      if (!rootFile) return;
+      setNotice('Making the PDF of every version...');
+      const names = await window.reda.saveAllVersions(rootFile);
+      if (names) showLasting(`Saved ${names.join(' and ')}.`);
+      else setNotice(null);
+    } catch (error) {
+      showError(error);
+    }
+  }, [newestPdf, showError, showLasting]);
 
   /** Changes a setting of the open document and shows the effect in the PDF. */
   const changeDocumentSetting = useCallback((name: SettingName, value: string) => {
@@ -1221,8 +1284,10 @@ export function useWorkspace() {
   useEffect(() => {
     // Zero until the first check has the newest text.
     if (!showsCheck || checkCount === 0 || !report || !knownRef.current) return;
-    const { info } = knownRef.current;
-    if (info.rootFile !== report.rootFile) return;
+    const known = knownRef.current.info;
+    if (known.rootFile !== report.rootFile) return;
+    // The PDF does not have the text of the other versions.
+    const info = { ...known, sources: activeSources(known.sources, known.rootFile) };
     let isCurrent = true;
     const run = async () => {
       const printed = report.pdf ? await printedImages(report.pdf) : [];
@@ -1376,6 +1441,10 @@ export function useWorkspace() {
     showsDocumentSettings,
     toggleDocumentSettings,
     changeDocumentSetting,
+    otherTexts,
+    changeVersion,
+    setVersion,
+    saveVersions,
     showSettingsCode: useCallback(() => editor.current?.showSettingsCode(), []),
     showInPdf,
     showSource,

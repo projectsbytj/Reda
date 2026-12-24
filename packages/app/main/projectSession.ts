@@ -11,6 +11,8 @@ import { net, shell } from 'electron';
 import {
   addCitation,
   addDataFile,
+  changeDocumentVersion,
+  compileVersions,
   readDataFile,
   changeValue,
   BUILD_FOLDER,
@@ -41,6 +43,7 @@ import {
   type SourceLine,
   type SyncTex,
   type ValueChange,
+  type VersionChange,
 } from '@reda/core';
 import type {
   CompileReport,
@@ -264,6 +267,16 @@ export class ProjectSession {
       isOutdated: this.#outdated.has(rootFile),
       title: documentTitle(await fs.promises.readFile(document, 'utf8')),
     };
+  }
+
+  /** Makes a PDF of every version of a document; see compileVersions in core. */
+  async pdfsOf(rootFile: string): Promise<{ name: string; data: Uint8Array }[]> {
+    return compileVersions(this.#compiler, this.#root, rootFile, this.#stop.signal);
+  }
+
+  /** Changes the versions of a document that is not in the editor. */
+  async changeVersion(rootFile: string, change: VersionChange): Promise<void> {
+    await changeDocumentVersion(this.#root, rootFile, change);
   }
 
   /** Finds the source line of a place in a PDF; null if it does not come from the project. */

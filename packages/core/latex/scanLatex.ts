@@ -15,7 +15,7 @@ export interface Range {
   to: number;
 }
 
-export type TextStyle = 'bold' | 'italic' | 'underline' | 'mono' | 'smallcaps';
+export type TextStyle = 'bold' | 'italic' | 'underline' | 'mono' | 'smallcaps' | 'version';
 export type ListName = 'itemize' | 'enumerate' | 'description';
 
 /** Formatted text: the command around it is hidden, the inner part stays visible. */
@@ -277,6 +277,8 @@ export function scanLatex(text: string): LatexNode[] {
 
 class Scanner {
   readonly #text: string;
+  /** The version whose lines are being read; see versions.ts. */
+  #version: string | null = null;
   readonly #nodes: LatexNode[] = [];
 
   constructor(text: string) {
@@ -383,6 +385,26 @@ class Scanner {
       const close = this.#text.indexOf(this.#text[end] ?? '', end + 1);
       if (close === -1 || close > this.#lineEnd(end)) return this.#chip(from, end, '\\verb');
       return this.#chip(from, close + 1, this.#text.slice(end + 1, close));
+    }
+
+    if (name === 'ifversion' || name === 'onlyin') {
+      const version = this.#group(end, limit, '{');
+      const group = name === 'onlyin' && version && this.#group(version.to, limit, '{');
+      if (group) {
+        const inner = { from: group.from + 1, to: group.to - 1 };
+        this.#nodes.push({ kind: 'style', style: 'version', from, to: group.to, inner });
+        this.#scan(inner.from, inner.to, null, depth);
+        return group.to;
+      }
+      if (version && name === 'ifversion') {
+        this.#version = this.#text.slice(version.from + 1, version.to - 1);
+        return this.#chip(from, version.to, `Only in ${this.#version}`);
+      }
+    }
+    if (name === 'fi' && this.#version !== null) {
+      const label = `End of the part for ${this.#version}`;
+      this.#version = null;
+      return this.#chip(from, end, label);
     }
 
     const symbol = COMMAND_SYMBOLS.get(name);

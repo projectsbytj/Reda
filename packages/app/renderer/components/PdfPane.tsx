@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Download,
   FolderOpen,
+  Layers,
   Minus,
   MoveHorizontal,
   Plus,
@@ -13,7 +14,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { PdfArea } from '@reda/core/browser';
+import type { PdfArea, Versions } from '@reda/core/browser';
 import { PdfDisplay, type PdfClick, type PdfState } from '../pdf/pdfDisplay.ts';
 import type { ShownPdf } from '../state/useWorkspace.ts';
 import { Button } from './ui/button.tsx';
@@ -36,6 +37,10 @@ interface PdfPaneProps {
   onPages: (pages: number | null) => void;
   /** Saves the PDF; with `chooseAgain` in another place than before. */
   onSave: (chooseAgain: boolean) => void;
+  /** The versions of the document; null if it has none. */
+  versions: Versions | null;
+  onShowVersion: (name: string) => void;
+  onSaveVersions: () => void;
   onPrint: () => void;
   onShowSaved: () => void;
 }
@@ -49,6 +54,9 @@ export function PdfPane({
   onDoubleClick,
   onPages,
   onSave,
+  versions,
+  onShowVersion,
+  onSaveVersions,
   onPrint,
   onShowSaved,
 }: PdfPaneProps) {
@@ -129,6 +137,16 @@ export function PdfPane({
                   icon: <Download />,
                   onSelect: () => onSave(true),
                 },
+                ...(versions
+                  ? [
+                      {
+                        label: 'Save every version',
+                        hint: versions.names.join(', '),
+                        icon: <Layers />,
+                        onSelect: onSaveVersions,
+                      },
+                    ]
+                  : []),
                 {
                   label: 'Show in folder',
                   hint: saved ?? 'Not saved yet',
@@ -141,6 +159,19 @@ export function PdfPane({
               <ChevronDown />
             </MenuButton>
           </div>
+          {versions && (
+            <select
+              aria-label="Version"
+              title="The version of the document to show"
+              value={versions.current}
+              onChange={({ target }) => onShowVersion(target.value)}
+              className="h-6 max-w-32 min-w-0 rounded-md border border-input bg-background px-1 text-xs"
+            >
+              {versions.names.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          )}
           <span className="mr-auto pl-1 text-xs text-muted-foreground tabular-nums">
             Page {state.page} of {state.pageCount}
           </span>

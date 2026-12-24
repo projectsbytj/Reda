@@ -75,7 +75,11 @@ export class TectonicAdapter implements CompilerAdapter {
   async compile(request: CompileRequest): Promise<CompileResult> {
     const started = performance.now();
     const folder = path.dirname(request.texFile);
-    const baseName = path.basename(request.texFile, path.extname(request.texFile));
+    // LaTeX itself chooses this name for a text that has no file.
+    const baseName =
+      request.text === undefined
+        ? path.basename(request.texFile, path.extname(request.texFile))
+        : 'texput';
     const buildFolder = path.join(folder, request.outputFolder ?? BUILD_FOLDER);
     const logPath = path.join(buildFolder, `${baseName}.log`);
 
@@ -124,7 +128,7 @@ export class TectonicAdapter implements CompilerAdapter {
       '--outdir',
       buildFolder,
       // "./" keeps a file name that starts with "-" from being read as an option.
-      `./${path.basename(request.texFile)}`,
+      request.text === undefined ? `./${path.basename(request.texFile)}` : '-',
     ];
 
     return new Promise((resolve) => {
@@ -132,7 +136,7 @@ export class TectonicAdapter implements CompilerAdapter {
       // characters in file names cannot turn into commands.
       const child = spawn(this.#executable, args, {
         cwd: path.dirname(request.texFile),
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: [request.text === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         windowsHide: true,
         ...(request.signal && { signal: request.signal }),
       });
@@ -159,8 +163,11 @@ export class TectonicAdapter implements CompilerAdapter {
         }
       };
 
-      child.stdout.setEncoding('utf8').on('data', readText);
-      child.stderr.setEncoding('utf8').on('data', readText);
+      // The program can stop before it has read everything, which its exit code tells.
+      child.stdin?.on('error', () => {});
+      child.stdin?.end(request.text);
+      child.stdout!.setEncoding('utf8').on('data', readText);
+      child.stderr!.setEncoding('utf8').on('data', readText);
       child.on('error', (error) => (startError = error.message));
       child.on('close', (exitCode) => {
         resolve({

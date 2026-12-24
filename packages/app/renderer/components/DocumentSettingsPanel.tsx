@@ -12,8 +12,10 @@ import {
   TODAY,
   type Setting,
   type SettingName,
+  type VersionChange,
 } from '@reda/core/browser';
 import { Button } from './ui/button.tsx';
+import { VersionSettings } from './VersionSettings.tsx';
 
 interface DocumentSettingsPanelProps {
   /** The text of the open file. */
@@ -21,7 +23,10 @@ interface DocumentSettingsPanelProps {
   openFile: string;
   /** The main document, whose settings count for an included file; null if it is not known. */
   rootFile: string | null;
+  /** The texts of the other files of the document. */
+  otherTexts: readonly string[];
   onChange: (name: SettingName, value: string) => void;
+  onChangeVersion: (change: VersionChange) => void;
   onOpenRoot: (file: string) => void;
   onEditCode: () => void;
   onClose: () => void;
@@ -210,7 +215,9 @@ export function DocumentSettingsPanel({
   text,
   openFile,
   rootFile,
+  otherTexts,
   onChange,
+  onChangeVersion,
   onOpenRoot,
   onEditCode,
   onClose,
@@ -329,6 +336,7 @@ export function DocumentSettingsPanel({
               onChange={set('citationStyle')}
             />
           </div>
+          <VersionSettings text={text} otherTexts={otherTexts} onChange={onChangeVersion} />
           {settings.custom.length > 0 && (
             <details className="mt-2 text-xs">
               <summary className="cursor-pointer text-muted-foreground">

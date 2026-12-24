@@ -201,6 +201,15 @@ Drop a `.csv` or `.tsv` file into the text, or choose **Data** in the Insert men
   where it is.
 - Decimal commas, semicolons, a line with units and notes at the top all work.
 
+## One document, several versions
+
+Make a full and a short version from the same text. Add their names under **Versions** in the document
+settings. Then select text and choose **Only in** above the editor. A line at the side shows such text, and it
+is pale when the PDF does not contain it.
+
+The menu above the PDF switches between the versions. The word count, the numbers of figures and the check
+follow the version that is shown. **Save every version**, in the menu next to Save PDF, saves them all at once.
+
 ## Changes by an AI assistant
 
 When an assistant edits your document through Reda's own connection, a bar above the editor says how many

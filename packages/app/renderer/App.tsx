@@ -244,6 +244,8 @@ export function App() {
                     onMode={workspace.changeMode}
                     onFormat={workspace.format}
                     onInsert={workspace.insert}
+                    versions={workspace.summary.versions?.names ?? null}
+                    onVersion={workspace.setVersion}
                     showsSettings={workspace.showsDocumentSettings}
                     onSettings={() =>
                       workspace.toggleDocumentSettings(!workspace.showsDocumentSettings)
@@ -255,7 +257,9 @@ export function App() {
                       text={workspace.documentText}
                       openFile={openFile}
                       rootFile={report?.rootFile ?? null}
+                      otherTexts={workspace.otherTexts}
                       onChange={workspace.changeDocumentSetting}
+                      onChangeVersion={(change) => void workspace.changeVersion(change)}
                       onOpenRoot={(file) => void workspace.open(file)}
                       onEditCode={workspace.showSettingsCode}
                       onClose={() => workspace.toggleDocumentSettings(false)}
@@ -346,6 +350,9 @@ export function App() {
                 onDoubleClick={workspace.showSource}
                 onPages={workspace.setPages}
                 onSave={(chooseAgain) => void workspace.savePdf(chooseAgain)}
+                versions={workspace.summary.versions}
+                onShowVersion={(name) => void workspace.changeVersion({ kind: 'show', name })}
+                onSaveVersions={() => void workspace.saveVersions()}
                 onPrint={() => void workspace.print()}
                 onShowSaved={workspace.showSavedPdf}
                 outdated={report !== null && !report.success}

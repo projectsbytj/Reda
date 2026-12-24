@@ -6,6 +6,7 @@
  * own numbers as long as they agree with those of LaTeX.
  */
 
+import { activeSources, activeText, readVersions } from './versions.ts';
 import type { DocumentInfo } from '../project/documentInfo.ts';
 import { findCommands } from './commands.ts';
 import { scanLatex, type LatexNode, type Range } from './scanLatex.ts';
@@ -272,7 +273,8 @@ const withoutComments = (text: string) => text.replace(/(?<!\\)%.*$/gm, '');
 
 /** Prepares what is known about a document after a compile. */
 export function knowDocument(info: DocumentInfo): KnownDocument {
-  const items = new Map(info.sources.map(({ file, text }) => [file, findTargets(text)]));
+  const sources = activeSources(info.sources, info.rootFile);
+  const items = new Map(sources.map(({ file, text }) => [file, findTargets(text)]));
   const trusted = new Set<TargetKind>();
   const root = info.sources.find(({ file }) => file === info.rootFile)?.text ?? '';
   const numbering = numberingOf(root);
@@ -312,9 +314,10 @@ export function numberDocument(
   nodes?: readonly LatexNode[],
 ): PlacedTarget[] {
   const files = new Map(items);
-  files.set(openFile, findTargets(text, nodes));
   const isRoot = openFile === info.rootFile;
   const root = isRoot ? text : info.sources.find(({ file }) => file === info.rootFile)?.text;
+  const active = activeText(text, readVersions(root ?? ''));
+  files.set(openFile, findTargets(active, active === text ? nodes : undefined));
   const targets: PlacedTarget[] = [];
   walk(files, info.rootFile, numberingOf(root ?? ''), (file, target, own) => {
     const known = target.labels.map((label) => info.labels[label]).find(Boolean);

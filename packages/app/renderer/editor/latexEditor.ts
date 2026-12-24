@@ -29,6 +29,7 @@ import {
   insertReference,
   insertPlot,
   insertTable,
+  setVersionOf,
   parseCells,
   readReference,
   replaceVisible,
@@ -58,6 +59,7 @@ import {
 import { completions } from './completions.ts';
 import { factsOf, knowledgeField, setKnowledge, type DocumentFacts } from './documentFacts.ts';
 import type { InsertKind } from './insertCommands.ts';
+import { versionMarks } from './versionMarks.ts';
 import { reviewField, reviewMarks, setReview } from './reviewMarks.ts';
 import { draftOf, valueButton } from './valueButton.ts';
 import { documentHost } from './visual/documentHost.ts';
@@ -265,6 +267,7 @@ export class LatexEditor {
         apply: (view, edit) => view.dispatch(toTransaction(edit, 'input.complete')),
       }),
       knowledgeField,
+      versionMarks,
       reviewMarks(events.onDecide),
       valueButton(events.isDocument, events.onValues),
       keymap.of([
@@ -605,6 +608,22 @@ export class LatexEditor {
       annotations: [isRuled.of(true), isolateHistory.of('full')],
       scrollIntoView: false,
     });
+  }
+
+  /**
+   * Puts the selection in only one version, or in all of them with null.
+   *
+   * @returns False if that is not possible.
+   */
+  setVersion(version: string | null): boolean {
+    const { text } = this;
+    const { main } = this.#view.state.selection;
+    const edit = setVersionOf(text, scanLatex(text), main, version);
+    if (edit) this.apply(edit);
+    // Typing now must not replace the text, and the marks are easier to see without it.
+    if (edit) this.#view.dispatch({ selection: { anchor: this.#view.state.selection.main.from } });
+    this.#view.focus();
+    return edit !== null;
   }
 
   /** The changes by an assistant that are left, at their places of now. */

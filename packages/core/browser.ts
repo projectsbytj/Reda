@@ -37,6 +37,7 @@ export * from './latex/formula.ts';
 export * from './latex/table.ts';
 export * from './latex/tableGrid.ts';
 export * from './latex/plot.ts';
+export * from './latex/versions.ts';
 export * from './latex/linkedTable.ts';
 export * from './data/readData.ts';
 export * from './check/checkDocument.ts';

@@ -5,6 +5,7 @@
  * as it is and is listed as custom, so that the panel never hides that it is there.
  */
 
+import { isVersionCode } from './versions.ts';
 import { findCommands, groupEnd, preambleOf, type Command } from './commands.ts';
 import { documentTitle } from './documentTitle.ts';
 import { loadPackage } from './insertFloat.ts';
@@ -268,7 +269,7 @@ function customCode(preamble: Preamble): string[] {
   return rest
     .split('\n')
     .map((line) => line.trim())
-    .filter(Boolean);
+    .filter((line) => line !== '' && !isVersionCode(line));
 }
 
 /** Collects the changes for one setting. */

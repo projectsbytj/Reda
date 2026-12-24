@@ -11,11 +11,13 @@ import {
   knowDocument,
   numberDocument,
   readValues,
+  readVersions,
   type BibliographyEntry,
   type KnownDocument,
   type LatexNode,
   type PlacedTarget,
   type ReportValue,
+  type Versions,
 } from '@reda/core/browser';
 
 interface Knowledge {
@@ -37,6 +39,8 @@ export interface DocumentFacts {
   bibliography: readonly BibliographyEntry[];
   /** The numbers that the text uses by name. */
   values: readonly ReportValue[];
+  /** The versions of the document; null if it has none. */
+  versions: Versions | null;
   /** Whether the document can use \eqref. */
   hasEqref: boolean;
 }
@@ -76,7 +80,9 @@ export function factsOf(state: EditorState, nodes?: readonly LatexNode[]): Docum
   const targets = numberDocument(document, openFile, text, nodes);
   const byLabel = new Map<string, PlacedTarget>();
   for (const target of targets) for (const label of target.labels) byLabel.set(label, target);
-  const { labels, citations, bibliography, sources } = document.info;
+  const { labels, citations, bibliography, sources, rootFile } = document.info;
+  const isRoot = openFile === rootFile;
+  const rootText = isRoot ? text : sources.find(({ file }) => file === rootFile)?.text;
   const facts: DocumentFacts = {
     isComplete: knowledge.document !== null,
     openFile,
@@ -88,6 +94,7 @@ export function factsOf(state: EditorState, nodes?: readonly LatexNode[]): Docum
     values: sources
       .filter(({ file }) => file.split('/').at(-1) === VALUES_FILE)
       .flatMap((source) => readValues(source.text)),
+    versions: readVersions(rootText ?? ''),
     hasEqref: [text, ...sources.map((source) => source.text)].some((code) =>
       /\{[^{}]*\b(?:amsmath|mathtools)\b[^{}]*\}/.test(code),
     ),

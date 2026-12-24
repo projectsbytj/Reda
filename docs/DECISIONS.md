@@ -448,3 +448,17 @@ The user asked for revision control with Git inside Reda, without GitHub. A back
 - **A table has a comment with the name of its file and a fingerprint of its content.** So Reda also notices a
   change that was made while it was closed, and asks only once.
 - **The heading of a linked table is never updated**, because people often write better names there.
+
+## Several versions of a document (2026-12-23)
+
+- **The versions are normal LaTeX in the main document**: two commands and one line with the current version.
+  So the document also compiles without Reda, and a history of the project includes the choice.
+- **There are two forms**, `\onlyin{Short}{...}` in a sentence and `\ifversion{Short} ... \fi` around lines.
+  With only the first, code listings would not work, and errors in a long passage would all point to its end.
+- **The commands use the LaTeX kernel and no package**, and they also work in headings and PDF bookmarks.
+- **Passages cannot be nested, and a selection grows to whole commands and lists**, so that the braces always
+  match.
+- **Reda blanks the text of other versions with spaces** before it counts words and numbers. All positions stay
+  the same, so nothing else had to change.
+- **To save every version, Reda gives the changed text to the compiler directly** (standard input). No extra file
+  appears in the project, and the document is not changed.

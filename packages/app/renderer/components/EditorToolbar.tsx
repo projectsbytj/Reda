@@ -8,6 +8,7 @@ import {
   Bold,
   Braces,
   ChartLine,
+  Layers,
   ChevronDown,
   Italic,
   FileSliders,
@@ -42,6 +43,10 @@ interface EditorToolbarProps {
   onFormat: (command: FormatCommand) => void;
   onInsert: (kind: InsertKind) => void;
   /** True while the panel with the document settings is open. */
+  /** Names of the versions of the document; null if it has none. */
+  versions: readonly string[] | null;
+  /** Puts the selection in only one version, or in all of them. */
+  onVersion: (name: string | null) => void;
   showsSettings: boolean;
   onSettings: () => void;
   /** Shows the cursor's place in the PDF; null while there is no PDF. */
@@ -72,6 +77,8 @@ export function EditorToolbar({
   onMode,
   onFormat,
   onInsert,
+  versions,
+  onVersion,
   showsSettings,
   onSettings,
   onShowInPdf,
@@ -196,8 +203,31 @@ export function EditorToolbar({
           onSelect: () => onInsert(kind),
         }))}
       >
-        <Plus /> <span className="hidden @xl:inline">Insert</span> <ChevronDown />
+        <Plus /> <span className="hidden @xl:inline">Insert</span>
+        <ChevronDown className="hidden @xl:block" />
       </MenuButton>
+      {versions && canBeVisual && (
+        <MenuButton
+          title="Only in one version"
+          className="h-6"
+          items={[
+            ...versions.map((name) => ({
+              label: `Only in ${name}`,
+              icon: <Layers />,
+              onSelect: () => onVersion(name),
+            })),
+            {
+              label: 'In all versions',
+              hint: 'For text that is in only one',
+              icon: <Layers />,
+              onSelect: () => onVersion(null),
+            },
+          ]}
+        >
+          <Layers /> <span className="hidden @2xl:inline">Only in</span>
+          <ChevronDown className="hidden @xl:block" />
+        </MenuButton>
+      )}
       <Button
         variant="ghost"
         size="sm"

@@ -45,6 +45,7 @@ const COMMAND_OF_STYLE: Record<TextStyle, string> = {
   underline: 'underline',
   mono: 'texttt',
   smallcaps: 'textsc',
+  version: 'onlyin',
 };
 const COMMAND_OF_LEVEL = ['chapter', 'section', 'subsection', 'subsubsection', 'paragraph'];
 

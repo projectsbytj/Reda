@@ -13,6 +13,8 @@ export type CompileProgress =
 export interface CompileRequest {
   /** Full path of the main document, the one with \documentclass. */
   texFile: string;
+  /** Compiles this text in place of the content of texFile. */
+  text?: string;
   /**
    * Folder for the results, relative to the document. Two programs that compile the same
    * document at the same time need different folders. The default is BUILD_FOLDER.

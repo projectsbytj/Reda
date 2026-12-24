@@ -101,7 +101,9 @@ export function WordCount({ words, selected, pages, limit, onChangeLimit }: Word
               className="h-7 w-24 rounded-xs border border-input bg-background px-2"
             />
           )}
-          <Button size="sm">Set</Button>
+          <Button type="submit" size="sm">
+            Set
+          </Button>
         </div>
       </form>
     </>

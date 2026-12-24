@@ -32,7 +32,7 @@ import {
   newDocumentOptions,
   removeOwnTemplate,
 } from './newDocuments.ts';
-import { savedPdf, savePdf, showSavedPdf } from './pdfExport.ts';
+import { saveVersions, savedPdf, savePdf, showSavedPdf } from './pdfExport.ts';
 import { ProjectSession } from './projectSession.ts';
 import { findRecent, folderOf, listRecent, rememberFolder } from './recentFolders.ts';
 import { prepareSample } from './sample.ts';
@@ -299,6 +299,20 @@ export function registerIpcHandlers(options: IpcOptions): void {
   handle(IpcChannel.savePdf, async (event, rootFile, chooseAgain) =>
     savePdf(windowOf(event), await currentSession().pdfOf(text(rootFile)), chooseAgain === true),
   );
+
+  handle(IpcChannel.saveAllVersions, async (event, rootFile) => {
+    const session = currentSession();
+    const file = text(rootFile);
+    return saveVersions(windowOf(event), session.fullPath(file), () => session.pdfsOf(file));
+  });
+
+  handle(IpcChannel.changeVersion, async (_event, rootFile, change) => {
+    const { kind, name } = Object(change) as Record<string, unknown>;
+    if (kind !== 'add' && kind !== 'remove' && kind !== 'show') {
+      throw new TypeError('Expected a change of a version');
+    }
+    await currentSession().changeVersion(text(rootFile), { kind, name: text(name) });
+  });
 
   handle(IpcChannel.savedPdf, async (_event, rootFile) =>
     savedPdf(currentSession().fullPath(text(rootFile))),

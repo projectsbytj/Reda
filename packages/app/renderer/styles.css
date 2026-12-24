@@ -144,6 +144,34 @@
   text-decoration: line-through;
 }
 
+/* Text that is in only one version of the document. */
+.cm-line.version-lines {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.cm-visual .cm-line.version-lines {
+  position: relative;
+  box-shadow: none;
+}
+
+/* Beside the text, because the lines of the visual view have no space at their left edge. */
+.cm-visual .cm-line.version-lines::before {
+  position: absolute;
+  inset: 0 auto 0 -12px;
+  width: 3px;
+  background: var(--primary);
+  content: '';
+}
+
+.version-text {
+  text-decoration: underline 2px var(--primary);
+  text-underline-offset: 3px;
+}
+
+.version-off {
+  opacity: 0.55;
+}
+
 /* Changes by an AI assistant in the editor. */
 .review-added {
   background: color-mix(in oklab, var(--code-argument) 22%, transparent);
