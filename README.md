@@ -146,8 +146,7 @@ click it to go there. A reference to something that does not exist is red.
 The headings are listed below the files, also those of included files. Click one to go there.
 
 The bar at the bottom counts the words of the whole document, or of the selection. Headings and captions
-count; equations, tables and citations do not. Click the number to set a limit in words or pages. The
-number turns red above it.
+count; equations, tables and citations do not.
 
 ## Values
 
@@ -169,8 +168,7 @@ write them too:
 
 Open the problem list and click **Check document**. Reda compiles once more and lists what LaTeX accepts
 but a reader would notice: broken references, figures and tables without a caption or never mentioned in
-the text, leftover notes such as TODO, repeated words, text that runs into the margin, blurry images, and
-a document above its limit. Click a line to go there.
+the text, leftover notes such as TODO, repeated words, text that runs into the margin, and blurry images. Click a line to go there.
 
 **Ignore** hides something that is there on purpose, also the next time. The list follows your changes,
 and when it is empty you can save the PDF from there.

@@ -98,11 +98,8 @@ export function updateSettings(
 
 /** Checks choices that come from the interface or the file. Anything invalid is left out. */
 export function readChoices(stored: unknown): DocumentChoices {
-  const { limit, ignored } = Object(stored) as Record<string, unknown>;
-  const { unit, value } = Object(limit) as Record<string, unknown>;
-  const isLimit = (unit === 'words' || unit === 'pages') && typeof value === 'number' && value >= 1;
+  const { ignored } = Object(stored) as Record<string, unknown>;
   return {
-    limit: isLimit ? { unit, value: Math.round(value) } : null,
     ignored: Array.isArray(ignored)
       ? ignored.filter((id): id is string => typeof id === 'string').slice(-MAX_IGNORED)
       : [],

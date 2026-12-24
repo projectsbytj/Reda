@@ -18,7 +18,6 @@ import type {
   MergeEnds,
   MergePlan,
   ImageResult,
-  LengthLimit,
   Passage,
   PdfArea,
   SaveResult,
@@ -121,7 +120,6 @@ export interface Settings {
 
 /** What the user has chosen for one document, which is not part of the document itself. */
 export interface DocumentChoices {
-  limit: LengthLimit | null;
   /** Ids of findings of the check that are there on purpose. */
   ignored: string[];
 }

@@ -21,9 +21,6 @@ const check = (body: string, facts: Partial<CheckFacts> = {}) =>
     info: infoOf(body),
     diagnostics: [],
     images: [],
-    words: 0,
-    pages: 1,
-    limit: null,
     ...facts,
   });
 const titles = (body: string) => check(body).map(({ title, line }) => `${line}: ${title}`);
@@ -74,22 +71,16 @@ describe('checkDocument', () => {
     expect(new Set(twice).size).toBe(2);
   });
 
-  it('includes the problems of the compile and the limit', () => {
+  it('includes the problems of the compile', () => {
     const diagnostics = [
       { file: 'main.tex', line: 3, severity: 'error' as const, raw: 'x', title: 'Bad' },
       { file: 'main.tex', line: 4, severity: 'badbox' as const, raw: 'y', title: 'Wide' },
     ];
-    const findings = check('Text', {
-      diagnostics,
-      words: 500,
-      limit: { unit: 'words', value: 400 },
-    });
+    const findings = check('Text', { diagnostics });
     expect(findings.map(({ title, canIgnore }) => [title, canIgnore])).toEqual([
       ['Bad', false],
       ['Wide', true],
-      ['The document has 500 words, but the limit is 400', true],
     ]);
-    expect(check('Text', { pages: 2, limit: { unit: 'pages', value: 2 } })).toEqual([]);
   });
 });
 

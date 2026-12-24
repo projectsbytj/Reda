@@ -354,7 +354,6 @@ export function App() {
                 pdf={workspace.pdf}
                 target={workspace.pdfTarget}
                 onDoubleClick={workspace.showSource}
-                onPages={workspace.setPages}
                 onSave={(chooseAgain) => void workspace.savePdf(chooseAgain)}
                 versions={workspace.summary.versions}
                 onShowVersion={(name) => void workspace.changeVersion({ kind: 'show', name })}
@@ -382,13 +381,7 @@ export function App() {
         count={
           openFile &&
           workspace.canBeVisual && (
-            <WordCount
-              words={workspace.summary.words}
-              selected={workspace.summary.selected}
-              pages={workspace.pages}
-              limit={workspace.limit}
-              onChangeLimit={workspace.changeLimit}
-            />
+            <WordCount words={workspace.summary.words} selected={workspace.summary.selected} />
           )
         }
         update={update}

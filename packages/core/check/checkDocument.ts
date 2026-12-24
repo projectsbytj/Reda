@@ -25,12 +25,6 @@ export interface Finding extends Diagnostic {
   canIgnore: boolean;
 }
 
-/** The most words or pages that a document may have. */
-export interface LengthLimit {
-  unit: 'words' | 'pages';
-  value: number;
-}
-
 /** An image whose dots are too large on paper. */
 export interface BlurryImage {
   /** The file with the \includegraphics command. */
@@ -49,9 +43,6 @@ export interface CheckFacts {
   /** Problems of the last compile. */
   diagnostics: readonly Diagnostic[];
   images: readonly BlurryImage[];
-  words: number;
-  pages: number | null;
-  limit: LengthLimit | null;
 }
 
 /** Images with fewer dots per inch look blurry on paper. */
@@ -77,7 +68,6 @@ export function checkDocument(facts: CheckFacts): Finding[] {
   const sources = info.sources.map(({ file, text }) => ({ file, text, nodes: scanLatex(text) }));
   return withUniqueIds([
     ...compileFindings(facts.diagnostics),
-    ...checkLength(facts),
     ...sources.flatMap((source) =>
       [
         ...findNotes(source),
@@ -107,23 +97,6 @@ function compileFindings(diagnostics: readonly Diagnostic[]): Finding[] {
     id: `compile:${diagnostic.file}:${diagnostic.title}`,
     canIgnore: diagnostic.severity !== 'error',
   }));
-}
-
-function checkLength({ info, words, pages, limit }: CheckFacts): Finding[] {
-  const used = limit?.unit === 'pages' ? pages : words;
-  if (!limit || used === null || used <= limit.value) return [];
-  return [
-    {
-      id: 'length',
-      canIgnore: true,
-      file: info.rootFile,
-      line: null,
-      severity: 'warning',
-      raw: '',
-      title: `The document has ${used} ${limit.unit}, but the limit is ${limit.value}`,
-      explanation: 'The limit is the one that you set in the bar at the bottom.',
-    },
-  ];
 }
 
 /** Describes a finding at a position. */

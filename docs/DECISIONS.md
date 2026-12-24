@@ -440,7 +440,8 @@ The user asked to merge branches "just like git".
 - **Numbers cannot be selected or edited**, because they are not part of the text.
 - **The word count leaves out equations, cells, citations and code.** Rules differ between universities,
   so the tooltip says what counts.
-- **Limits are in Reda's settings, not in the document**, like the place of the saved PDF.
+- **There is no limit for the words or pages.** It was built and then removed again on 2026-12-23; the
+  count is enough.
 - **`@codemirror/autocomplete`** (6.20.4, MIT) was already part of the editor. It draws the lists.
 
 ## Check before handing in (2026-12-23)

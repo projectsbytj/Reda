@@ -36,7 +36,6 @@ import {
   type Diagnostic,
   type Finding,
   type KnownDocument,
-  type LengthLimit,
   type PdfArea,
   type PlacedTarget,
   type Quantity,
@@ -125,7 +124,7 @@ interface SameNumber {
   range: Range;
 }
 
-const NO_CHOICES: DocumentChoices = { limit: null, ignored: [] };
+const NO_CHOICES: DocumentChoices = { ignored: [] };
 
 /** The open list of targets or sources. */
 interface Picker {
@@ -187,7 +186,6 @@ export function useWorkspace() {
   const [documentText, setDocumentText] = useState('');
   const [summary, setSummary] = useState<DocumentSummary>(EMPTY_SUMMARY);
   const [rootFile, setRootFile] = useState<string | null>(null);
-  const [pages, setPages] = useState<number | null>(null);
   const [choices, setChoices] = useState<DocumentChoices>(NO_CHOICES);
   const [checkCount, setCheckCount] = useState(0);
   const [showsCheck, setShowsCheck] = useState(false);
@@ -1262,7 +1260,7 @@ export function useWorkspace() {
       .catch((error: unknown) => setNotice(messageOf(error)));
   }, []);
 
-  // Every document has its own limit and ignored findings.
+  // Every document has its own ignored findings.
   useEffect(() => {
     let isCurrent = true;
     const load =
@@ -1274,21 +1272,13 @@ export function useWorkspace() {
       isCurrent = false;
     };
   }, [rootFile, showError]);
-  const changeChoices = useCallback(
-    (change: Partial<DocumentChoices>) => {
-      const next = { ...choices, ...change };
-      setChoices(next);
-      if (rootFile !== null) window.reda.saveDocumentChoices(rootFile, next).catch(showError);
-    },
-    [choices, rootFile, showError],
-  );
-  const changeLimit = useCallback(
-    (limit: LengthLimit | null) => changeChoices({ limit }),
-    [changeChoices],
-  );
   const ignoreFindings = useCallback(
-    (ignored: string[]) => changeChoices({ ignored }),
-    [changeChoices],
+    (ignored: string[]) => {
+      setChoices({ ignored });
+      if (rootFile !== null)
+        window.reda.saveDocumentChoices(rootFile, { ignored }).catch(showError);
+    },
+    [rootFile, showError],
   );
 
   /** Starts the check with the newest text. After that, it runs again with every compile. */
@@ -1302,7 +1292,6 @@ export function useWorkspace() {
     setShowsCheck(false);
     setFindings(null);
   }, []);
-  const { limit } = choices;
   useEffect(() => {
     // Zero until the first check has the newest text.
     if (!showsCheck || checkCount === 0 || !report || !knownRef.current) return;
@@ -1317,16 +1306,15 @@ export function useWorkspace() {
         const image = await window.reda.readImage(file, name);
         return image.status === 'found' ? imageSize(image.bytes) : null;
       });
-      const words = info.sources.reduce((sum, { text }) => sum + countWords(text), 0);
       const { diagnostics } = report;
-      const found = checkDocument({ info, diagnostics, images, words, pages, limit });
+      const found = checkDocument({ info, diagnostics, images });
       if (isCurrent) setFindings(found);
     };
     run().catch(showError);
     return () => {
       isCurrent = false;
     };
-  }, [checkCount, limit, pages, report, showError, showsCheck]);
+  }, [checkCount, report, showError, showsCheck]);
 
   // The actions above need these, but must not be created again for every change.
   useEffect(() => {
@@ -1411,10 +1399,6 @@ export function useWorkspace() {
     closePicker,
     summary,
     goToTarget,
-    pages,
-    setPages,
-    limit,
-    changeLimit,
     showsCheck,
     findings,
     ignored: choices.ignored,
