@@ -59,7 +59,8 @@ export function WordCount({ words, selected, pages, limit, onChangeLimit }: Word
         id={id}
         popover="auto"
         aria-label="Limit"
-        onToggle={({ newState }) => {
+        // Before it opens, because onToggle comes a moment later and could undo a quick choice.
+        onBeforeToggle={({ newState }) => {
           if (newState !== 'open') return;
           setUnit(limit?.unit ?? 'none');
           setValue(limit ? String(limit.value) : '');
