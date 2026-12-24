@@ -123,10 +123,17 @@ describe('the PDF', () => {
     // Not compiled yet when the button is clicked.
     await driver.typeAfter('Hello', ' Much more text than before.');
     await driver.click('Save PDF');
-    await expect.poll(() => fs.readFileSync(target).equals(first), { timeout: 20_000 }).toBe(false);
-    expect(fs.readFileSync(target)).toEqual(
-      fs.readFileSync(path.join(driver.folder, 'project/.build/main.pdf')),
-    );
+    const compiled = path.join(driver.folder, 'project/.build/main.pdf');
+    // Both at once, because the file is empty for a moment while it is written.
+    await expect
+      .poll(
+        () => {
+          const saved = fs.readFileSync(target);
+          return !saved.equals(first) && saved.equals(fs.readFileSync(compiled));
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
     expect(await dialogCounts()).toMatchObject({ save: 1, message: 0 });
   });
 

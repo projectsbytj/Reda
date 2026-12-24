@@ -131,6 +131,8 @@ describe('references', () => {
     const page = await start(FILES, 'Code');
     await driver.typeAfter('See', ' \\ref{force');
     await option(/Equation 1/).waitFor();
+    // The editor ignores Enter in a list that has only just opened, so that it is not by accident.
+    await page.waitForTimeout(150);
     await page.keyboard.press('Enter');
     await page.keyboard.type(' and \\cite{knu');
     await option(/Knuth, D., 1984, The TeXbook/).click();

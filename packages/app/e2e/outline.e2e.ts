@@ -50,6 +50,8 @@ it('lists the headings of all files, and counts words', async () => {
   await expect.poll(() => count.textContent()).toBe('411 words');
   await outline.getByRole('button', { name: 'Detail' }).click();
   await page.locator('.cm-line', { hasText: 'Two more' }).waitFor();
+  // The cursor goes to the heading a moment after the text appears.
+  await page.locator('.cm-content:focus').waitFor();
   await page.keyboard.type('New ');
   expect(await driver.saved()).toContain('\\subsection{New Detail}');
   await outline.getByRole('button', { name: 'New Detail' }).waitFor();
