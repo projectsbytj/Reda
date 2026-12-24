@@ -57,7 +57,7 @@ export const INSERT_COMMANDS: readonly InsertCommand[] = [
   command('code', 'Code', 'Text that is printed exactly as it is', 'verbatim program listing'),
   command('section', 'Section', 'A heading', 'heading title', false),
   command('subsection', 'Subsection', 'A smaller heading', 'heading title', false),
-  command('bullets', 'Bullet list', 'A list with points', 'items itemize', false),
+  command('bullets', 'Bullet list', 'A list with points', 'points items itemize', false),
   command('numbers', 'Numbered list', 'A list with numbers', 'items enumerate steps', false),
 ];
 

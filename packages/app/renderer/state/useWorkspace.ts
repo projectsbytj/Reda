@@ -1387,6 +1387,7 @@ export function useWorkspace() {
     changeMode,
     format,
     insert: useCallback((kind: InsertKind) => editor.current?.insert(kind), []),
+    find: useCallback(() => editor.current?.find(), []),
     picker,
     pick,
     closePicker,

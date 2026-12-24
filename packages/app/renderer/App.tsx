@@ -2,9 +2,10 @@
  * The layout of the window: toolbar, file list, editor, PDF, error panel and status bar.
  */
 
-import { FilePlus, History, Play, Settings, X } from 'lucide-react';
+import { FilePlus, History, Play, Search, Settings, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { showQuantity } from '@reda/core/browser';
+import { CommandBox } from './components/CommandBox.tsx';
 import { DocumentSettingsPanel } from './components/DocumentSettingsPanel.tsx';
 import { EditorPane } from './components/EditorPane.tsx';
 import { EditorToolbar } from './components/EditorToolbar.tsx';
@@ -30,6 +31,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from './components/ui/resizable.tsx';
+import type { AppAction, QuickAction } from './editor/quickCommands.ts';
 import { useUpdates } from './state/useUpdates.ts';
 import { useWorkspace } from './state/useWorkspace.ts';
 
@@ -44,17 +46,20 @@ export function App() {
   const diagnostics = report?.diagnostics ?? [];
   const [showSettings, setShowSettings] = useState(false);
   const [showNew, setShowNew] = useState(false);
+  const [showCommands, setShowCommands] = useState(false);
+  const closeCommands = useCallback(() => setShowCommands(false), []);
   const closeNew = useCallback(() => setShowNew(false), []);
   const closeSettings = useCallback(() => setShowSettings(false), []);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
-      if (key !== ',' && key !== 'n') return;
+      if (key !== ',' && key !== 'n' && key !== 'k') return;
       event.preventDefault();
       // One window at a time: a second one would hide the first.
       if (document.querySelector('dialog[open]')) return;
       if (key === 'n') setShowNew(true);
+      else if (key === 'k') setShowCommands(true);
       else setShowSettings(true);
     };
     window.addEventListener('keydown', onKeyDown);
@@ -83,6 +88,44 @@ export function App() {
     onSample: () => void workspace.openSample(),
     onError: workspace.showError,
   };
+  const { canBeVisual } = workspace;
+  const hasPdf = workspace.pdf !== null;
+  /** Why the command box cannot do something now, or null. */
+  const problemWith = useCallback(
+    (action: QuickAction): string | null => {
+      const isApp = action.kind === 'app';
+      if (isApp && ['new', 'open-folder', 'settings'].includes(action.app)) return null;
+      if (!hasProject) return 'Open a folder or make a new document first.';
+      if (isApp && action.app === 'history') return null;
+      if (showsHistory) return 'Close the version history first.';
+      const needsPdf = isApp && ['save-pdf', 'print', 'show-in-pdf'].includes(action.app);
+      if (needsPdf && !hasPdf) return 'There is no PDF yet.';
+      if (!openFile) return 'Open a file first.';
+      const needsDocument =
+        !isApp || ['document-settings', 'switch-view', 'show-in-pdf'].includes(action.app);
+      return needsDocument && !canBeVisual ? 'Open a .tex file first.' : null;
+    },
+    [canBeVisual, hasPdf, hasProject, openFile, showsHistory],
+  );
+  const appActions: Record<AppAction, () => void> = {
+    compile: workspace.compileNow,
+    'save-pdf': () => void workspace.savePdf(false),
+    print: () => void workspace.print(),
+    new: () => setShowNew(true),
+    'open-folder': () => void workspace.chooseFolder(),
+    history: toggleHistory,
+    check: () => void workspace.startCheck(),
+    settings: () => setShowSettings(true),
+    'document-settings': () => workspace.toggleDocumentSettings(true),
+    'switch-view': () => workspace.changeMode(workspace.mode === 'code' ? 'visual' : 'code'),
+    'show-in-pdf': () => void workspace.showInPdf(),
+    find: workspace.find,
+  };
+  const runCommand = (action: QuickAction) => {
+    if (action.kind === 'insert') workspace.insert(action.insert);
+    else if (action.kind === 'format') workspace.format(action.format);
+    else appActions[action.app]();
+  };
   const errors = diagnostics.filter(({ severity }) => severity === 'error');
 
   return (
@@ -105,6 +148,14 @@ export function App() {
           variant="ghost"
           size="sm"
           className="ml-auto"
+          title="Find a command, or how to do something (Ctrl+K)"
+          onClick={() => setShowCommands(true)}
+        >
+          <Search /> Commands
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
           title="Older versions of this project (Ctrl+Shift+H)"
           aria-pressed={showsHistory}
           disabled={!project}
@@ -136,6 +187,9 @@ export function App() {
           onCreated={workspace.startTyping}
           onClose={closeNew}
         />
+      )}
+      {showCommands && (
+        <CommandBox problemWith={problemWith} onRun={runCommand} onClose={closeCommands} />
       )}
       {workspace.picker && (
         <InsertPicker

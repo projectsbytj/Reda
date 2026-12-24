@@ -506,3 +506,14 @@ The user asked to merge branches "just like git".
   the same, so nothing else had to change.
 - **To save every version, Reda gives the changed text to the compiler directly** (standard input). No extra file
   appears in the project, and the document is not changed.
+
+## The command box (2026-12-23)
+
+- **The shortcut is Ctrl+K.** Neither Reda nor its editor used it on Windows and Linux, and many programs open such
+  a box with it.
+- **It explains and acts.** Every entry says how to do it by hand and shows the code, so that the user learns it.
+  What Reda cannot do, such as centering text, is there too, but only explained.
+- **An action that is not possible now stays in the list**, with the reason, instead of disappearing.
+- **The search needs no AI.** Every entry has a list of everyday words. Words such as "how do I add" do not have to
+  fit. Typos and words that do not fit are only allowed when nothing else is found.
+- **Commands from the Insert menu are defined once**, in `insertCommands.ts`, for the menu, the "/" list and this box.
