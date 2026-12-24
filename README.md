@@ -229,24 +229,42 @@ computer, and no account is needed.
    changes, and when you close it. It also saves one before an AI assistant starts to edit.
 2. At a moment that matters, click **History** at the top right (Ctrl+Shift+H), type a name such as "Sent
    to professor" and click "Save a version". Named versions are bold in the list.
-3. Click a version to see what has changed since then. Added words are underlined and removed words are
+3. The versions are drawn as a tree, the newest at the top. Every point is a version, and a line leads to
+   the one it was made from. The filled label shows where you are.
+4. Click a version to see what has changed since then. Added words are underlined and removed words are
    crossed out, each with its own color.
-4. Bring back one passage, one file, or everything with "Restore this version". Reda saves the current text
+5. Bring back one passage, one file, or everything with "Restore this version". Reda saves the current text
    first, as "Before restoring", so you can undo this too.
-5. Press Escape to go back to writing.
+6. Press Escape to go back to writing.
+
+### Branches
+
+A branch is a line of versions of its own. With branches you can try something without losing what you have.
+
+- **By going back.** Restore an older version and write on. Your new versions become a branch beside the
+  newer ones, named "Branch 2" at first. "Rename" gives it a better name.
+- **On purpose.** Click a version, then "New branch from here", and type a name such as "Shorter
+  introduction".
+- **To go to another branch,** click the version with its label, then "Go to ...". Reda saves the current
+  text on its own branch first.
+
+Reda does not join two branches into one text. To take something over, open the version that has it and
+copy it, or restore the one file.
 
 Good to know:
 
 - A version contains the LaTeX files, images and data files (`.csv`, `.dat`, `.txt`). The PDF of a
   document is left out, because it can be made again.
-- Restoring a version never deletes files that are newer than it.
+- Restoring a version or going to another branch never deletes files. A file that you added on one branch
+  is therefore still in the folder after going to another.
+- A branch without a name disappears again when you leave it without writing anything.
 - Files larger than 50 MB are left out. A folder with more than 2000 files or 500 MB gets no history; open
   the folder of one document instead.
 - **It is not a backup.** The history is on the same disk as the document. Deleting the folder `.reda`
   deletes the history, and nothing else.
 - Behind the scenes this is [Git](https://git-scm.com), which does not have to be installed. If your
   project already uses Git, Reda leaves that alone. With Git installed, you can read the history with
-  `git --git-dir=.reda/history log`.
+  `git --git-dir=.reda/history log --graph --all`.
 
 ## AI assistants
 

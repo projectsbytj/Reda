@@ -189,20 +189,27 @@ export interface RedaApi {
    */
   addCitation(file: string, doi: string): Promise<AddedCitation>;
   /**
-   * Lists saved versions of the project, the newest first.
+   * Lists the newest saved versions of the project, on all branches.
    *
-   * @param before Id of a version, to list the ones before it.
+   * @param limit How many versions, if the usual number is not enough.
    */
-  listVersions(before?: string): Promise<ShownVersions>;
+  listVersions(limit?: number): Promise<ShownVersions>;
   /** Saves the files as they are on disk under a name. */
   saveVersion(name: string): Promise<void>;
   /** Lists the files that are different now from what they were in a version. */
   compareVersion(id: string): Promise<FileChange[]>;
   /**
    * Brings back a version, or one file of it. The current state is saved as a version first.
+   * After a whole version, new versions go on from there, on a branch of their own if needed.
    * Returns the project after that.
    */
   restoreVersion(id: string, file?: string): Promise<ProjectChange>;
+  /** Goes on to the newest version of a branch. The current state is saved first. */
+  switchBranch(branch: string): Promise<ProjectChange>;
+  /** Starts a branch at a version, or at the current text, and goes on there. */
+  startBranch(name: string, id?: string): Promise<ProjectChange>;
+  /** Gives a branch another name. */
+  renameBranch(branch: string, name: string): Promise<void>;
   /** Brings back one passage of a file. The current state is saved as a version first. */
   restorePassage(file: string, passage: PassagePlace): Promise<ProjectChange>;
   /** Reads all files of the document that a file belongs to, with the numbers of LaTeX. */
@@ -309,6 +316,9 @@ export const IpcChannel = {
   compareVersion: 'version:compare',
   restoreVersion: 'version:restore',
   restorePassage: 'version:restore-passage',
+  switchBranch: 'branch:switch',
+  startBranch: 'branch:start',
+  renameBranch: 'branch:rename',
   projectChange: 'project:change',
   describeDocument: 'document:describe',
   compile: 'compile:run',

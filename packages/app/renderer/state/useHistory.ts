@@ -1,6 +1,6 @@
 /**
- * What the history page knows and does: the list of versions, the selected one and what has
- * changed since then, saving a version and bringing one back.
+ * What the history page knows and does: the versions and branches, the selected version and
+ * what has changed since then, saving a version, bringing one back and going to another branch.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,6 +13,9 @@ interface HistoryOptions {
   onError: (error: unknown) => void;
 }
 
+/** Versions that "Show older versions" adds. */
+const MORE = 200;
+
 /** Loads the history. Use it only while the page is visible. */
 export function useHistory({ onRestored, onError }: HistoryOptions) {
   const [list, setList] = useState<ShownVersions | null>(null);
@@ -22,6 +25,8 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const selectedRef = useRef<Version | null>(null);
+  /** How many versions to list; more after the user asked for older ones. */
+  const limitRef = useRef<number | undefined>(undefined);
   /** Counts the requests, so that a slow answer cannot replace a newer one. */
   const requestRef = useRef(0);
 
@@ -34,23 +39,16 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
     if (request === requestRef.current) setComparison({ id: version.id, changes });
   }, []);
 
-  /** Reads the newest versions again and compares once more. */
+  /** Reads the versions again and compares once more, maybe with where the user is now. */
   const refresh = useCallback(
-    async (selectNewest = false) => {
-      const newest = await window.reda.listVersions();
-      setList((current) => {
-        // Keeps the older versions that were loaded by hand.
-        const last = newest.versions.at(-1);
-        const index = current?.versions.findIndex(({ id }) => id === last?.id) ?? -1;
-        if (!current || index === -1) return newest;
-        return {
-          ...newest,
-          versions: [...newest.versions, ...current.versions.slice(index + 1)],
-          hasOlder: current.hasOlder,
-        };
-      });
-      const version = (selectNewest ? null : selectedRef.current) ?? newest.versions[0];
+    async (selectCurrent = false) => {
+      const list = await window.reda.listVersions(limitRef.current);
+      setList(list);
+      const version =
+        (selectCurrent ? null : selectedRef.current) ??
+        list.versions.find(({ id }) => id === list.current?.newest);
       if (version) await compare(version);
+      return list;
     },
     [compare],
   );
@@ -95,14 +93,12 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
   );
 
   const loadOlder = useCallback(
-    (last: Version) =>
+    (shown: number) =>
       run(async () => {
-        const older = await window.reda.listVersions(last.id);
-        setList(
-          (current) => current && { ...older, versions: [...current.versions, ...older.versions] },
-        );
+        limitRef.current = shown + MORE;
+        await refresh();
       }),
-    [run],
+    [refresh, run],
   );
 
   const save = useCallback(
@@ -126,6 +122,30 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
     [onRestored, refresh, run],
   );
 
+  /** Runs a request that goes to another place in the tree, and shows where the user is then. */
+  const go = useCallback(
+    (request: () => Promise<ProjectChange>) =>
+      run(async () => {
+        await onRestored(await request());
+        const { current } = await refresh(true);
+        if (current) {
+          setMessage(
+            `You are on the branch ${current.name} now. All other versions are still here.`,
+          );
+        }
+      }),
+    [onRestored, refresh, run],
+  );
+
+  const renameBranch = useCallback(
+    (branch: string, name: string) =>
+      run(async () => {
+        await window.reda.renameBranch(branch, name);
+        await refresh();
+      }),
+    [refresh, run],
+  );
+
   return {
     list,
     selected,
@@ -136,8 +156,12 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
     select,
     loadOlder,
     save,
-    restoreVersion: (id: string, file?: string) =>
-      restore(() => window.reda.restoreVersion(id, file)),
+    restoreVersion: (id: string) => go(() => window.reda.restoreVersion(id)),
+    switchBranch: (branch: string) => go(() => window.reda.switchBranch(branch)),
+    /** Without an id, the branch starts at the current text. */
+    startBranch: (name: string, id?: string) => go(() => window.reda.startBranch(name, id)),
+    renameBranch,
+    restoreFile: (id: string, file: string) => restore(() => window.reda.restoreVersion(id, file)),
     restorePassage: (file: string, { from, to, oldText, newText }: PassagePlace) =>
       restore(() => window.reda.restorePassage(file, { from, to, oldText, newText })),
   };

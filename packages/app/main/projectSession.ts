@@ -200,8 +200,8 @@ export class ProjectSession {
   }
 
   /** Lists saved versions; see History.list. */
-  async listVersions(before?: string): Promise<ShownVersions> {
-    const list = await this.#history.list(before);
+  async listVersions(limit?: number): Promise<ShownVersions> {
+    const list = await this.#history.list(limit);
     return { ...list, problem: this.#historyProblem };
   }
 
@@ -217,12 +217,30 @@ export class ProjectSession {
 
   /** Brings back a version or one file of it; see History.restore. */
   async restoreVersion(id: string, file?: string): Promise<ProjectChange> {
-    return this.#describeChange(await this.#history.restore(id, file));
+    const history = this.#history;
+    return this.#describeChange(
+      await (file === undefined ? history.restore(id) : history.restoreFile(id, file)),
+    );
   }
 
   /** Brings back one passage; see History.restorePassage. */
   async restorePassage(file: string, passage: PassagePlace): Promise<ProjectChange> {
     return this.#describeChange(await this.#history.restorePassage(file, passage));
+  }
+
+  /** Goes on to another branch; see History.switchBranch. */
+  async switchBranch(branch: string): Promise<ProjectChange> {
+    return this.#describeChange(await this.#history.switchBranch(branch));
+  }
+
+  /** Starts a branch; see History.startBranch. */
+  async startBranch(name: string, id?: string): Promise<ProjectChange> {
+    return this.#describeChange(await this.#history.startBranch(name, id));
+  }
+
+  /** Gives a branch another name. */
+  async renameBranch(branch: string, name: string): Promise<void> {
+    await this.#history.renameBranch(branch, name);
   }
 
   /** Compiles the main document that a file belongs to. */

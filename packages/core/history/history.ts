@@ -8,8 +8,10 @@
  *
  *   git --git-dir=.reda/history log
  *
- * Every version is a commit on the branch "main". Commits are written directly from the files,
- * without Git's staging area, so there is no second state that could get out of step.
+ * Every version is a commit. It goes on the branch that Git's HEAD names, "main" at first. Going
+ * back to an older version starts another branch there, so the newer text stays where it is.
+ * Commits are written directly from the files, without Git's staging area, so there is no second
+ * state that could get out of step.
  */
 
 import { createHash } from 'node:crypto';
@@ -35,19 +37,25 @@ import {
 import type { Passage } from './compareTexts.ts';
 import {
   VERSION_KINDS,
+  type Branch,
   type FileChange,
   type Version,
   type VersionKind,
   type VersionList,
 } from './version.ts';
 
-const BRANCH = 'refs/heads/main';
+/** The branch of a new history. */
+const FIRST_BRANCH = 'main';
+/** Branches that nobody has named are called "branch-2", "branch-3" and so on. */
+const NUMBERED_BRANCH = /^branch-(\d+)$/;
+/** File in the history with the names that users gave to branches; Git allows few characters. */
+const NAMES_FILE = 'reda-branches.json';
 /** No name or email address of the user, because a history may be shared with the folder. */
 const AUTHOR = { name: 'Reda', email: 'reda@localhost' };
 /** The line in a commit message that says why the version was saved. */
 const KIND_LINE = /^Reda-Kind: (\S+)$/m;
 
-/** Versions that are listed at once. */
+/** Versions that are listed when nothing else is asked for. */
 const PAGE = 200;
 const MAX_NAME_LENGTH = 100;
 /**
@@ -100,14 +108,36 @@ interface KnownFile {
   isStored: boolean;
 }
 
+/** A file that is about to be written: its name, the id of its contents and its full path. */
+interface Target {
+  name: string;
+  oid: string;
+  target: string;
+}
+
 /** Contents of files by path: the id that Git gives them. */
 type Snapshot = Map<string, string>;
+
+/** Cleans a name that the user typed, or explains what is wrong with it. */
+function checkName(name: string, thing: 'version' | 'branch'): string {
+  const title = name.replace(/\s+/g, ' ').trim();
+  if (title === '') throw new ProjectFileError(`Give the ${thing} a name first.`);
+  if (title.length > MAX_NAME_LENGTH) {
+    throw new ProjectFileError(`The name can have at most ${MAX_NAME_LENGTH} characters.`);
+  }
+  return title;
+}
+
+/** The letters and digits of a name, as Git allows them in the name of a branch or tag. */
+const plainName = (name: string) => (name.normalize('NFKD').match(/[a-z0-9]+/gi) ?? []).join('-');
 
 /** The history of one project folder. */
 export class History {
   readonly #root: string;
   readonly #gitdir: string;
   readonly #known = new Map<string, KnownFile>();
+  /** Versions that were read before. A commit never changes, so they stay right. */
+  readonly #versions = new Map<string, Version>();
   #queue: Promise<unknown> = Promise.resolve();
 
   /** @param root Full path of the project folder. Nothing is created yet. */
@@ -131,11 +161,7 @@ export class History {
 
   /** Saves the current state under a name, also when nothing has changed. */
   async saveNamed(name: string): Promise<void> {
-    const title = name.replace(/\s+/g, ' ').trim();
-    if (title === '') throw new ProjectFileError('Give the version a name first.');
-    if (title.length > MAX_NAME_LENGTH) {
-      throw new ProjectFileError(`The name can have at most ${MAX_NAME_LENGTH} characters.`);
-    }
+    const title = checkName(name, 'version');
     await this.#inTurn(async () => {
       if (!(await this.#hasDocuments())) {
         throw new ProjectFileError('This folder has no LaTeX files, so there is nothing to save.');
@@ -145,31 +171,25 @@ export class History {
   }
 
   /**
-   * Lists versions, the newest first.
+   * Lists the newest versions of all branches.
    *
-   * @param before Id of a version, to list the ones before it.
+   * @param limit How many versions. It can be more, because the newest of each branch is always
+   *   among them.
    */
-  async list(before?: string): Promise<VersionList> {
+  async list(limit = PAGE): Promise<VersionList> {
     return this.#inTurn(async () => {
-      const start = before === undefined ? await this.#head() : await this.#parentOf(before);
-      if (!start) return { versions: [], hasOlder: false };
-      const log = await git.log({
-        fs: gitFs,
-        gitdir: this.#gitdir,
-        ref: start,
-        depth: PAGE + 1,
-      });
-      const versions = log.slice(0, PAGE).map(({ oid, commit }): Version => {
-        const kind = KIND_LINE.exec(commit.message)?.[1];
-        return {
-          id: oid,
-          // Someone can add a commit with normal Git; it is shown like a named version.
-          kind: VERSION_KINDS.find((known) => known === kind) ?? 'named',
-          name: commit.message.split('\n', 1)[0] ?? '',
-          time: commit.committer.timestamp * 1000,
-        };
-      });
-      return { versions, hasOlder: log.length > PAGE };
+      const branches = await this.#branches();
+      const current = await this.#currentBranch();
+      const { versions, hasOlder } = await this.#newest(
+        branches.map(({ newest }) => newest),
+        limit,
+      );
+      return {
+        versions,
+        hasOlder,
+        branches,
+        current: branches.find(({ id }) => id === current) ?? null,
+      };
     });
   }
 
@@ -195,37 +215,86 @@ export class History {
   }
 
   /**
-   * Brings a version back. The current state is saved first, so this can be undone. Files that
-   * were added since then stay, because deleting them could lose something.
+   * Goes back to a version, or on to another branch. The current state is saved first on its own
+   * branch. New versions then go on from the chosen one: on its branch if it is the newest there,
+   * and otherwise on a new branch, so that no version is ever replaced.
    *
-   * @param file Only this file; leave it out for the whole version.
+   * Files that were added since then stay, because deleting them could lose something.
+   *
    * @returns The files that were written.
    */
-  async restore(id: string, file?: string): Promise<string[]> {
-    return this.#inTurn(() =>
-      this.#locked(async () => {
-        const before = await this.#filesOf(id);
-        if (file !== undefined && !before.has(file)) {
-          throw new ProjectFileError(`${file} is not in this version.`);
-        }
-        const now = await this.#scan(false);
-        const wanted = [...before].filter(
-          ([name, oid]) => (file === undefined || name === file) && now.get(name) !== oid,
-        );
-        // All checks come before the first change, so a refusal leaves the project as it was.
-        const targets = [];
-        for (const [name, oid] of wanted)
-          targets.push({ name, oid, target: await this.#target(name) });
+  async restore(id: string): Promise<string[]> {
+    return this.#change(async () => {
+      const written = await this.#goTo(id);
+      const ending = (await this.#branches()).filter(({ newest }) => newest === id);
+      const current = await this.#currentBranch();
+      // Several branches can end at the same version. Staying on the current one surprises least.
+      const branch = ending.find((other) => other.id === current) ?? ending[0];
+      if (branch) await this.#switchTo(branch.id);
+      else await this.#addBranch(id);
+      return written;
+    });
+  }
 
-        await this.#commit('before-restore', 'Before restoring');
-        for (const { oid, target } of targets) {
-          await fs.mkdir(path.dirname(target), { recursive: true });
-          await fs.writeFile(target, await this.#read(oid));
+  /**
+   * Goes on to the newest version of a branch. The current state is saved first on its own branch.
+   *
+   * @returns The files that were written.
+   */
+  async switchBranch(branch: string): Promise<string[]> {
+    return this.#change(async () => {
+      const { newest } = await this.#findBranch(branch);
+      // The text already belongs to this branch, so there is nothing to go back to.
+      if (branch === (await this.#currentBranch())) return [];
+      const written = await this.#goTo(newest);
+      await this.#switchTo(branch);
+      return written;
+    });
+  }
+
+  /** Brings one file of a version back, as a new version on the current branch. */
+  async restoreFile(id: string, file: string): Promise<string[]> {
+    return this.#change(async () => {
+      const targets = await this.#targetsOf(id, file);
+      await this.#commit('before-restore', 'Before restoring');
+      await this.#writeFiles(targets);
+      await this.#commit('restored', `Restored ${file}`);
+      return targets.map(({ name }) => name);
+    });
+  }
+
+  /**
+   * Starts a branch with a name and goes on there.
+   *
+   * @param id The version to start from; leave it out to start from the text as it is now.
+   * @returns The files that were written.
+   */
+  async startBranch(name: string, id?: string): Promise<string[]> {
+    const title = checkName(name, 'branch');
+    return this.#change(async () => {
+      await this.#checkFree(title);
+      if (id === undefined) {
+        if (!(await this.#hasDocuments())) {
+          throw new ProjectFileError('This folder has no LaTeX files, so it cannot have branches.');
         }
-        await this.#commit('restored', `Restored ${file ?? (await this.#describe(id))}`);
-        return targets.map(({ name }) => name);
-      }),
-    );
+        await this.#commit('automatic', 'Automatic');
+        await this.#addBranch((await this.#head())!, title);
+        return [];
+      }
+      const written = await this.#goTo(id);
+      await this.#addBranch(id, title);
+      return written;
+    });
+  }
+
+  /** Gives a branch another name. */
+  async renameBranch(branch: string, name: string): Promise<void> {
+    const title = checkName(name, 'branch');
+    await this.#change(async () => {
+      await this.#findBranch(branch);
+      await this.#checkFree(title, branch);
+      await this.#nameBranch(branch, title);
+    });
   }
 
   /**
@@ -237,23 +306,51 @@ export class History {
     file: string,
     passage: Pick<Passage, 'from' | 'to' | 'oldText' | 'newText'>,
   ): Promise<string[]> {
-    return this.#inTurn(() =>
-      this.#locked(async () => {
-        const fullPath = await resolveInside(this.#root, file);
-        const { text, format } = await readTextFile(fullPath);
-        const { from, to, oldText, newText } = passage;
-        if (text.slice(from, to) !== newText) {
-          throw new ProjectFileError(
-            `${file} has changed in the meantime. Select the version again and try once more.`,
-          );
-        }
-        await this.#commit('before-restore', 'Before restoring');
-        const restored = text.slice(0, from) + oldText + text.slice(to);
-        await fs.writeFile(fullPath, encodeText(restored, format), 'utf8');
-        await this.#commit('restored', `Restored a passage of ${file}`);
-        return [file];
-      }),
-    );
+    return this.#change(async () => {
+      const fullPath = await resolveInside(this.#root, file);
+      const { text, format } = await readTextFile(fullPath);
+      const { from, to, oldText, newText } = passage;
+      if (text.slice(from, to) !== newText) {
+        throw new ProjectFileError(
+          `${file} has changed in the meantime. Select the version again and try once more.`,
+        );
+      }
+      await this.#commit('before-restore', 'Before restoring');
+      const restored = text.slice(0, from) + oldText + text.slice(to);
+      await fs.writeFile(fullPath, encodeText(restored, format), 'utf8');
+      await this.#commit('restored', `Restored a passage of ${file}`);
+      return [file];
+    });
+  }
+
+  /** Saves the current state and writes the files of a version. Returns the written files. */
+  async #goTo(id: string): Promise<string[]> {
+    const targets = await this.#targetsOf(id);
+    await this.#commit('before-restore', 'Before restoring');
+    await this.#writeFiles(targets);
+    return targets.map(({ name }) => name);
+  }
+
+  /** The files of a version that are different now, after checking that all can be written. */
+  async #targetsOf(id: string, file?: string): Promise<Target[]> {
+    const before = await this.#filesOf(id);
+    if (file !== undefined && !before.has(file)) {
+      throw new ProjectFileError(`${file} is not in this version.`);
+    }
+    const now = await this.#scan(false);
+    const targets: Target[] = [];
+    for (const [name, oid] of before) {
+      if ((file !== undefined && name !== file) || now.get(name) === oid) continue;
+      targets.push({ name, oid, target: await this.#target(name) });
+    }
+    return targets;
+  }
+
+  async #writeFiles(targets: Target[]): Promise<void> {
+    for (const { oid, target } of targets) {
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, await this.#read(oid));
+    }
   }
 
   /** Saves the files as a commit. Returns false if they are the same as in the last one. */
@@ -282,7 +379,7 @@ export class History {
       },
     });
     // Last, so that the history always points to a complete version.
-    await this.#writeRef(BRANCH, oid);
+    await this.#writeRef(`refs/heads/${await this.#currentBranch()}`, oid);
     if (kind === 'named') await this.#tag(name, oid);
     return true;
   }
@@ -290,33 +387,210 @@ export class History {
   /** Marks a named version with a Git tag, so that other Git programs show the name too. */
   async #tag(name: string, oid: string): Promise<void> {
     // Git allows few characters in the name of a tag; the full name is in the commit.
-    const words = name.normalize('NFKD').match(/[a-z0-9]+/gi) ?? ['version'];
-    await this.#writeRef(`refs/tags/${words.join('-')}-${oid.slice(0, 7)}`, oid);
+    const tag = `${plainName(name) || 'version'}-${oid.slice(0, 7)}`;
+    await this.#writeRef(`refs/tags/${tag}`, oid);
   }
 
   async #writeRef(ref: string, value: string): Promise<void> {
     await git.writeRef({ fs: gitFs, gitdir: this.#gitdir, ref, value, force: true });
   }
 
-  /** Id of the newest version, or null if there is none. */
+  /** Id of the newest version on the current branch, or null if there is none. */
   async #head(): Promise<string | null> {
+    return this.#newestOn(await this.#currentBranch());
+  }
+
+  async #newestOn(branch: string): Promise<string | null> {
     try {
-      return await git.resolveRef({ fs: gitFs, gitdir: this.#gitdir, ref: BRANCH });
+      const ref = `refs/heads/${branch}`;
+      return await git.resolveRef({ fs: gitFs, gitdir: this.#gitdir, ref });
     } catch (error) {
       if (error instanceof git.Errors.NotFoundError) return null;
       throw error;
     }
   }
 
-  async #parentOf(id: string): Promise<string | undefined> {
-    return (await this.#readCommit(id)).parent[0];
+  /** The branch for new versions. Git keeps its name in the file HEAD. */
+  async #currentBranch(): Promise<string> {
+    try {
+      const name = await git.currentBranch({ fs: gitFs, gitdir: this.#gitdir });
+      return name ?? FIRST_BRANCH;
+    } catch (error) {
+      if (error instanceof git.Errors.NotFoundError || codeOf(error) === 'ENOENT') {
+        return FIRST_BRANCH;
+      }
+      throw error;
+    }
   }
 
-  /** Words for a version in the name of the one that restores it. */
-  async #describe(id: string): Promise<string> {
-    const { message } = await this.#readCommit(id);
-    const isNamed = KIND_LINE.exec(message)?.[1] === 'named';
-    return isNamed ? `"${message.split('\n', 1)[0]}"` : 'an older version';
+  async #switchTo(branch: string): Promise<void> {
+    const old = await this.#currentBranch();
+    await git.writeRef({
+      fs: gitFs,
+      gitdir: this.#gitdir,
+      ref: 'HEAD',
+      value: `refs/heads/${branch}`,
+      symbolic: true,
+      force: true,
+    });
+    if (old !== branch) await this.#forgetIfEmpty(old);
+  }
+
+  /** Starts a branch at a version and makes it the current one. */
+  async #addBranch(id: string, name?: string): Promise<void> {
+    const used = await git.listBranches({ fs: gitFs, gitdir: this.#gitdir });
+    const numbers = used.map((branch) => Number(NUMBERED_BRANCH.exec(branch)?.[1] ?? 1));
+    // The number also keeps names apart that only differ in characters Git does not allow.
+    const number = Math.max(1, ...numbers) + 1;
+    let branch = `branch-${number}`;
+    if (name !== undefined) {
+      const plain = plainName(name).toLowerCase() || 'branch';
+      const isTaken = (candidate: string) =>
+        used.some((other) => other.toLowerCase() === candidate);
+      branch = plain;
+      for (let count = 2; isTaken(branch) || NUMBERED_BRANCH.test(branch); count++) {
+        branch = `${plain}-v${count}`;
+      }
+      await this.#nameBranch(branch, name);
+    }
+    await this.#writeRef(`refs/heads/${branch}`, id);
+    await this.#switchTo(branch);
+  }
+
+  /**
+   * Removes a branch that was started by going back, when nothing was written on it. Looking at
+   * several old versions would otherwise leave a branch for each. No version is lost, because all
+   * of them are on another branch too.
+   */
+  async #forgetIfEmpty(branch: string): Promise<void> {
+    if (!NUMBERED_BRANCH.test(branch) || (await this.#names()).has(branch)) return;
+    const newest = await this.#newestOn(branch);
+    const others = (await this.#branches()).filter(({ id }) => id !== branch);
+    if (!newest) return;
+    const { versions } = await this.#newest(
+      others.map((other) => other.newest),
+      Infinity,
+    );
+    if (!versions.some(({ id }) => id === newest)) return;
+    await git.deleteRef({ fs: gitFs, gitdir: this.#gitdir, ref: `refs/heads/${branch}` });
+  }
+
+  async #findBranch(branch: string): Promise<Branch> {
+    const found = (await this.#branches()).find(({ id }) => id === branch);
+    if (!found) throw new ProjectFileError('This branch does not exist anymore.');
+    return found;
+  }
+
+  /** All branches that have a version, the first one first. */
+  async #branches(): Promise<Branch[]> {
+    const ids = await git.listBranches({ fs: gitFs, gitdir: this.#gitdir });
+    const names = await this.#names();
+    const branches: Branch[] = [];
+    for (const id of ids) {
+      const newest = await this.#newestOn(id);
+      const number = NUMBERED_BRANCH.exec(id)?.[1];
+      const name =
+        names.get(id) ?? (id === FIRST_BRANCH ? 'Main' : number ? `Branch ${number}` : id);
+      if (newest) branches.push({ id, name, newest });
+    }
+    const place = ({ id }: Branch) => (id === FIRST_BRANCH ? 0 : 1);
+    return branches.sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
+  }
+
+  /** The names that the user gave to branches. */
+  async #names(): Promise<Map<string, string>> {
+    try {
+      const text = await fs.readFile(path.join(this.#gitdir, NAMES_FILE), 'utf8');
+      const stored = Object.entries(Object(JSON.parse(text)) as Record<string, unknown>);
+      return new Map(
+        stored.filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+      );
+    } catch {
+      // None yet, or a damaged file. The branches themselves are still there.
+      return new Map();
+    }
+  }
+
+  async #nameBranch(branch: string, name: string): Promise<void> {
+    const names = (await this.#names()).set(branch, name);
+    const text = JSON.stringify(Object.fromEntries(names), null, 2);
+    await writeWhole(path.join(this.#gitdir, NAMES_FILE), `${text}\n`);
+  }
+
+  /** Refuses a name that another branch has. */
+  async #checkFree(name: string, except?: string): Promise<void> {
+    const isSame = (other: Branch) =>
+      other.id !== except && other.name.toLowerCase() === name.toLowerCase();
+    if ((await this.#branches()).some(isSame)) {
+      throw new ProjectFileError(`There is a branch with the name ${name} already.`);
+    }
+  }
+
+  /**
+   * Finds the newest versions that lead to some others, each before the ones it was made from.
+   *
+   * @param starts Ids of the newest version of every branch.
+   */
+  async #newest(
+    starts: string[],
+    limit: number,
+  ): Promise<{ versions: Version[]; hasOlder: boolean }> {
+    const found = new Map<string, Version>();
+    const waiting = new Map<string, Version>();
+    const add = async (id: string) => {
+      if (!found.has(id) && !waiting.has(id)) waiting.set(id, await this.#version(id));
+    };
+    const takeNewest = (from: Iterable<Version>) => {
+      let newest: Version | undefined;
+      for (const version of from) if (!newest || version.time > newest.time) newest = version;
+      return newest;
+    };
+    for (const id of starts) await add(id);
+    let next: Version | undefined;
+    const isEnough = () => found.size >= limit && starts.every((id) => found.has(id));
+    while (!isEnough() && (next = takeNewest(waiting.values()))) {
+      waiting.delete(next.id);
+      found.set(next.id, next);
+      for (const id of next.parents) await add(id);
+    }
+
+    // Git's times are whole seconds, and a clock can be set back. So the order by time can have a
+    // version after the one it was made from. Taking only versions without a waiting successor
+    // corrects that.
+    const successors = new Map<string, number>();
+    for (const { parents } of found.values()) {
+      for (const id of parents) successors.set(id, (successors.get(id) ?? 0) + 1);
+    }
+    const ready = new Set([...found.values()].filter(({ id }) => !successors.has(id)));
+    const versions: Version[] = [];
+    while ((next = takeNewest(ready))) {
+      ready.delete(next);
+      versions.push(next);
+      for (const id of next.parents) {
+        const left = successors.get(id)! - 1;
+        successors.set(id, left);
+        const parent = found.get(id);
+        if (left === 0 && parent) ready.add(parent);
+      }
+    }
+    return { versions, hasOlder: waiting.size > 0 };
+  }
+
+  async #version(id: string): Promise<Version> {
+    const known = this.#versions.get(id);
+    if (known) return known;
+    const { message, committer, parent } = await this.#readCommit(id);
+    const kind = KIND_LINE.exec(message)?.[1];
+    const version: Version = {
+      id,
+      // Someone can add a commit with normal Git; it is shown like a named version.
+      kind: VERSION_KINDS.find((other) => other === kind) ?? 'named',
+      name: message.split('\n', 1)[0] ?? '',
+      time: committer.timestamp * 1000,
+      parents: parent,
+    };
+    this.#versions.set(id, version);
+    return version;
   }
 
   async #readCommit(id: string) {
@@ -497,6 +771,11 @@ export class History {
       await git.init({ fs: gitFs, gitdir: this.#gitdir, bare: true, defaultBranch: 'main' });
       return task();
     });
+  }
+
+  /** Runs a task that changes the history or the files. */
+  #change<T>(task: () => Promise<T>): Promise<T> {
+    return this.#inTurn(() => this.#locked(task));
   }
 
   /** Runs one task after the other, so that each sees the result of the one before. */

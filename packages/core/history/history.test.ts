@@ -71,7 +71,12 @@ describe('saving versions', () => {
     write('photo.png', 'x');
     expect(await history.record('automatic', 'Automatic')).toBe(false);
     await expect(history.saveNamed('x')).rejects.toThrow(/no LaTeX files/);
-    expect(await history.list()).toEqual({ versions: [], hasOlder: false });
+    expect(await history.list()).toEqual({
+      versions: [],
+      hasOlder: false,
+      branches: [],
+      current: null,
+    });
     expect(fs.readdirSync(root)).toEqual(['photo.png']);
   });
 
@@ -146,15 +151,18 @@ describe('saving versions', () => {
     expect(await names()).toEqual(['Later', 'After', 'Automatic']);
   });
 
-  it('lists many versions in parts', async () => {
+  it('lists more versions when asked', async () => {
     write('main.tex', 'One.');
     for (let index = 0; index < 205; index++) await history.saveNamed(`${index}`);
     const first = await history.list();
     expect(first.versions).toHaveLength(200);
     expect(first.hasOlder).toBe(true);
-    const rest = await history.list(first.versions.at(-1)!.id);
-    expect(rest.versions.map(({ name }) => name)).toEqual(['4', '3', '2', '1', '0']);
-    expect(rest.hasOlder).toBe(false);
+    const all = await history.list(400);
+    // All were saved within a few seconds, so this also checks the order at equal times.
+    expect(all.versions.map(({ name }) => name)).toEqual(
+      Array.from({ length: 205 }, (_, index) => `${204 - index}`),
+    );
+    expect(all.hasOlder).toBe(false);
   }, 60_000);
 });
 
@@ -203,9 +211,9 @@ describe('restoring', () => {
     expect(read('main.tex')).toBe('\uFEFFOne.\r\nTwo.\r\n');
     expect(fs.readFileSync(path.join(root, 'figures/a.png'))).toEqual(image);
     expect(read('new.tex')).toBe('New.');
-    expect(await names()).toEqual(['Restored "First"', 'Before restoring', 'First']);
+    expect(await names()).toEqual(['Before restoring', 'First']);
 
-    await history.restore((await history.list()).versions[1]!.id);
+    await history.restore((await history.list()).versions[0]!.id);
     expect(read('main.tex')).toBe('Changed.');
   });
 
@@ -216,9 +224,9 @@ describe('restoring', () => {
     const id = await newest();
     write('a.tex', 'A2');
     write('b.tex', 'B2');
-    expect(await history.restore(id, 'a.tex')).toEqual(['a.tex']);
+    expect(await history.restoreFile(id, 'a.tex')).toEqual(['a.tex']);
     expect([read('a.tex'), read('b.tex')]).toEqual(['A', 'B2']);
-    await expect(history.restore(id, 'c.tex')).rejects.toThrow(/not in this version/);
+    await expect(history.restoreFile(id, 'c.tex')).rejects.toThrow(/not in this version/);
   });
 
   it('brings back one passage and keeps the line endings', async () => {
@@ -280,5 +288,126 @@ describe('restoring', () => {
     fs.symlinkSync(path.join(folder, 'elsewhere'), path.join(root, '.reda'), 'junction');
     await expect(history.saveNamed('x')).rejects.toThrow(/is a link/);
     expect(fs.readdirSync(path.join(folder, 'elsewhere/history'))).toEqual([]);
+  });
+});
+
+describe('branches', () => {
+  /** Saves versions with these texts, and returns their ids. */
+  const saveAll = async (...texts: string[]) => {
+    const ids: string[] = [];
+    for (const text of texts) {
+      write('main.tex', text);
+      await history.saveNamed(text);
+      ids.push((await history.list()).current!.newest);
+    }
+    return ids;
+  };
+  const branches = async () => (await history.list()).branches.map(({ name }) => name);
+  const current = async () => (await history.list()).current!;
+
+  it('goes on beside the newer versions after going back', async () => {
+    const [one, two] = await saveAll('One.', 'Two.');
+    await history.restore(one!);
+    expect(await current()).toEqual({ id: 'branch-2', name: 'Branch 2', newest: one });
+    const [three] = await saveAll('Three.');
+
+    const { versions, branches } = await history.list();
+    expect(Object.fromEntries(versions.map(({ id, parents }) => [id, parents]))).toEqual({
+      [one!]: [],
+      [two!]: [one],
+      [three!]: [one],
+    });
+    expect(versions.at(-1)!.id).toBe(one);
+    expect(branches).toEqual([
+      { id: 'main', name: 'Main', newest: two },
+      { id: 'branch-2', name: 'Branch 2', newest: three },
+    ]);
+    // Another program, such as the MCP server, goes on at the same place.
+    write('main.tex', 'Four.');
+    await new History(root).record('before-ai', 'Before an AI edit');
+    const after = await history.list();
+    const last = after.versions.find(({ id }) => id === after.current!.newest)!;
+    expect(last).toMatchObject({ kind: 'before-ai', parents: [three] });
+    expect(runGit('--git-dir=.reda/history', 'fsck', '--strict')).not.toMatch(/error|missing/);
+    expect(runGit('--git-dir=.reda/history', 'branch', '--show-current')).toBe('branch-2');
+  });
+
+  it('switches between branches and saves unsaved text on its own branch', async () => {
+    const [one] = await saveAll('One.', 'Two.');
+    expect(await history.startBranch('  Short\nversion ', one)).toEqual(['main.tex']);
+    expect(read('main.tex')).toBe('One.');
+    write('main.tex', 'Short.');
+    expect(await history.switchBranch('main')).toEqual(['main.tex']);
+    expect(read('main.tex')).toBe('Two.');
+    expect(await history.switchBranch('short-version')).toEqual(['main.tex']);
+    expect(read('main.tex')).toBe('Short.');
+    expect((await current()).name).toBe('Short version');
+
+    // Text that is not saved yet belongs to the current branch, so nothing happens to it.
+    write('main.tex', 'Shorter.');
+    expect(await history.switchBranch('short-version')).toEqual([]);
+    expect(read('main.tex')).toBe('Shorter.');
+    await expect(history.switchBranch('other')).rejects.toThrow(/not exist/);
+  });
+
+  it('starts a branch with the text as it is now', async () => {
+    await saveAll('One.');
+    write('main.tex', 'One and a half.');
+    expect(await history.startBranch('Try')).toEqual([]);
+    expect(read('main.tex')).toBe('One and a half.');
+    const list = await history.list();
+    expect(list.versions.map(({ name }) => name)).toEqual(['Automatic', 'One.']);
+    // Both end at the same version until something is written.
+    expect(new Set(list.branches.map(({ newest }) => newest)).size).toBe(1);
+    expect(list.current!.name).toBe('Try');
+  });
+
+  it('leaves no branch behind after only looking at old versions', async () => {
+    const [one, two, three] = await saveAll('One.', 'Two.', 'Three.');
+    await history.restore(one!);
+    await history.restore(two!);
+    expect(await branches()).toHaveLength(2);
+    await history.restore(three!);
+    expect(await branches()).toEqual(['Main']);
+    expect((await current()).id).toBe('main');
+    // One that the user has named stays.
+    await history.startBranch('Keep', one);
+    await history.switchBranch('main');
+    expect(await branches()).toEqual(['Main', 'Keep']);
+  });
+
+  it('names and renames branches', async () => {
+    const [one] = await saveAll('One.', 'Two.');
+    await history.startBranch('最終版', one);
+    await history.startBranch('Branch 2', one);
+    await expect(history.startBranch('branch 2')).rejects.toThrow(/already/);
+    await expect(history.startBranch(' ')).rejects.toThrow(/name/);
+    await history.renameBranch('main', 'For the journal');
+    await expect(history.renameBranch('main', '最終版')).rejects.toThrow(/already/);
+    await expect(history.renameBranch('other', 'x')).rejects.toThrow(/not exist/);
+    expect((await branches()).sort()).toEqual(['Branch 2', 'For the journal', '最終版'].sort());
+    // A damaged file with names does not hide the branches.
+    fs.writeFileSync(path.join(root, '.reda/history/reda-branches.json'), '{');
+    expect(await branches()).toHaveLength(3);
+  });
+
+  it('always lists the newest version of each branch', async () => {
+    const [one] = await saveAll('One.', 'Two.', 'Three.', 'Four.');
+    await history.startBranch('Old', one);
+    const list = await history.list(1);
+    expect(list.versions.map(({ id }) => id)).toContain(one);
+  });
+
+  it('never writes a branch outside the history', async () => {
+    write('main.tex', 'One.');
+    await history.record('automatic', 'Automatic');
+    for (const ref of ['refs/heads/../../../evil', 'refs/heads/..\\..\\..\\evil']) {
+      fs.writeFileSync(path.join(root, '.reda/history/HEAD'), `ref: ${ref}\n`);
+      write('main.tex', `Two ${ref}`);
+      await history.record('automatic', 'Automatic').catch(() => {});
+    }
+    expect(fs.readdirSync(root).sort()).toEqual(['.reda', 'main.tex']);
+    expect(fs.readdirSync(folder)).toEqual(['project']);
+    expect(fs.readdirSync(path.join(root, '.reda')).sort()).toEqual(['.gitignore', 'history']);
   });
 });

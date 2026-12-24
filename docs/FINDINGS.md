@@ -230,6 +230,10 @@ Measured on the development laptop, outside the window:
   step of their own.
 - **Three libraries inside `isomorphic-git` have no license file.** Their texts are in
   `THIRD_PARTY_NOTICES.md`.
+- **600 versions on 7 branches** are listed in 0.4 seconds the first time and in less than 0.1 seconds after
+  that.
+- **Git's times are whole seconds.** Versions that were saved in the same second had no clear order, so the
+  tree sorts by parents first and by time second.
 - **Not tested yet:** Ubuntu, and a project in a folder that OneDrive or another program synchronises.
 
 ## Table cards (2026-12-23, Windows 11)

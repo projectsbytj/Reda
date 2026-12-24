@@ -13,7 +13,7 @@ export const VERSION_KINDS = [
   'before-ai',
   /** Saved because an older version was about to come back. */
   'before-restore',
-  /** The text after an older version came back. */
+  /** The text after a file or a passage of an older version came back. */
   'restored',
 ] as const;
 export type VersionKind = (typeof VERSION_KINDS)[number];
@@ -27,11 +27,27 @@ export interface Version {
   name: string;
   /** When it was saved, in milliseconds since 1970. */
   time: number;
+  /** Ids of the versions that this one was made from. Normally one; the first has none. */
+  parents: string[];
 }
 
-/** A part of the history, the newest version first. */
+/** A line of work. Two branches can start from the same version and then go separate ways. */
+export interface Branch {
+  /** Name of the Git branch. It never changes. */
+  id: string;
+  /** The name for the user. */
+  name: string;
+  /** Id of the newest version on it. */
+  newest: string;
+}
+
+/** The newest part of the history, with the versions of all branches. */
 export interface VersionList {
+  /** The newest first, and every version before the ones it was made from. */
   versions: Version[];
+  branches: Branch[];
+  /** The branch that the files belong to now; null before the first version. */
+  current: Branch | null;
   /** True when there are older versions than these. */
   hasOlder: boolean;
 }

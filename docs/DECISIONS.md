@@ -360,7 +360,8 @@ The user asked for revision control with Git inside Reda, without GitHub. A back
   can be shared together with the project by accident.
 - **Automatic versions: at the start, ten minutes after the first change, and at the end.** The countdown
   does not start again with every change, or someone who never pauses would get no version.
-- **Every restore saves the state before and after it.** So no confirmation is needed.
+- **Every restore saves the state before it.** So no confirmation is needed. After one file or passage came
+  back, that state is saved too.
 - **Restoring never deletes files.** A file that is newer than the version stays.
 - **Words are compared by Reda, not by Git**, because a paragraph often is one long line. LaTeX commands
   count as one word. Replaced words with only spaces between them are shown as one replacement.
@@ -378,6 +379,27 @@ The user asked for revision control with Git inside Reda, without GitHub. A back
 | -------------- | ------- | ------------ | ---------------------------------- |
 | isomorphic-git | 1.45.16 | MIT          | Saving and reading versions        |
 | diff           | 9.0.0   | BSD-3-Clause | Comparing lists of lines and words |
+
+### Version tree and branches (2026-12-23)
+
+The user asked to see the history like a Git tree, with every revision and branch.
+
+- **Going back to an older version starts a branch there.** Before, the old text was added on top of the
+  newest version. A branch shows what really happened, and nothing newer is moved or replaced. Restoring
+  one file or passage still adds a version on the current branch.
+- **Git's own HEAD says which branch is current**, because the app and the MCP server both add versions and
+  must agree. Existing histories need no change: they are on "main".
+- **Names of branches are in `reda-branches.json` inside the history**, because Git does not allow spaces and
+  many other characters. If that file is lost, the names of the Git branches are shown.
+- **A numbered branch disappears when it is left without a version of its own.** Looking at five old versions
+  would otherwise leave five branches. All its versions are on another branch too.
+- **Branches cannot be deleted or joined in Reda.** Joining two texts needs a way to solve conflicts, and
+  the user has not asked for it.
+- **The newest version of every branch is always listed**, also when it is older than the first 200, so that
+  every branch can be reached.
+- **The tree is drawn by Reda** (`layoutTree.ts` and an SVG), without a library. "Main" is always in the first
+  lane, so the tree keeps its shape when the user goes to another branch. Labels and points show the same as
+  the colors.
 
 ## Inserting, numbers, outline and word count (2026-12-23)
 

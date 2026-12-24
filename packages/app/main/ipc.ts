@@ -76,6 +76,15 @@ function optionalText(value: unknown): string | undefined {
   return value === undefined ? undefined : text(value);
 }
 
+/** Checks that an argument from the interface is a number of things to list, or left out. */
+function optionalCount(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+    throw new TypeError('Expected a count');
+  }
+  return value;
+}
+
 /** Checks that an argument from the interface is a list of texts. */
 function texts(value: unknown): string[] {
   if (!Array.isArray(value)) throw new TypeError('Expected a list');
@@ -272,8 +281,8 @@ export function registerIpcHandlers(options: IpcOptions): void {
     return currentSession().addCitation(text(file), checked);
   });
 
-  handle(IpcChannel.listVersions, async (_event, before) =>
-    currentSession().listVersions(optionalText(before)),
+  handle(IpcChannel.listVersions, async (_event, limit) =>
+    currentSession().listVersions(optionalCount(limit)),
   );
 
   handle(IpcChannel.saveVersion, async (_event, name) => currentSession().saveVersion(text(name)));
@@ -288,6 +297,18 @@ export function registerIpcHandlers(options: IpcOptions): void {
 
   handle(IpcChannel.restorePassage, async (_event, file, passage) =>
     currentSession().restorePassage(text(file), passagePlace(passage)),
+  );
+
+  handle(IpcChannel.switchBranch, async (_event, branch) =>
+    currentSession().switchBranch(text(branch)),
+  );
+
+  handle(IpcChannel.startBranch, async (_event, name, id) =>
+    currentSession().startBranch(text(name), optionalText(id)),
+  );
+
+  handle(IpcChannel.renameBranch, async (_event, branch, name) =>
+    currentSession().renameBranch(text(branch), text(name)),
   );
 
   handle(IpcChannel.compile, async (event, file) =>
