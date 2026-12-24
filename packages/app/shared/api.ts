@@ -14,6 +14,9 @@ import type {
   Diagnostic,
   DocumentInfo,
   FileChange,
+  MergeChoice,
+  MergeEnds,
+  MergePlan,
   ImageResult,
   LengthLimit,
   Passage,
@@ -208,6 +211,13 @@ export interface RedaApi {
   switchBranch(branch: string): Promise<ProjectChange>;
   /** Starts a branch at a version, or at the current text, and goes on there. */
   startBranch(name: string, id?: string): Promise<ProjectChange>;
+  /**
+   * Looks what merging a branch into the current one would change, and what the user has to
+   * decide. The current state is saved first.
+   */
+  prepareMerge(branch: string): Promise<MergePlan>;
+  /** Merges a branch into the current one, with an answer for each question of the plan. */
+  mergeBranch(ends: MergeEnds, choices: MergeChoice[]): Promise<ProjectChange>;
   /** Gives a branch another name. */
   renameBranch(branch: string, name: string): Promise<void>;
   /** Brings back one passage of a file. The current state is saved as a version first. */
@@ -319,6 +329,8 @@ export const IpcChannel = {
   switchBranch: 'branch:switch',
   startBranch: 'branch:start',
   renameBranch: 'branch:rename',
+  prepareMerge: 'branch:prepare-merge',
+  mergeBranch: 'branch:merge',
   projectChange: 'project:change',
   describeDocument: 'document:describe',
   compile: 'compile:run',

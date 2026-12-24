@@ -17,6 +17,9 @@ import {
 } from 'electron';
 import {
   findDoi,
+  MERGE_CHOICES,
+  type MergeChoice,
+  type MergeEnds,
   isChange,
   ProjectFileError,
   relativeToProject,
@@ -115,6 +118,25 @@ function windowOf(event: IpcMainInvokeEvent): BrowserWindow {
 function passagePlace(value: unknown): PassagePlace {
   const { from, to, oldText, newText } = Object(value) as Record<string, unknown>;
   return { from: number(from), to: number(to), oldText: text(oldText), newText: text(newText) };
+}
+
+/** Checks that an argument from the interface names the two versions of a merge. */
+function mergeEnds(value: unknown): MergeEnds {
+  const end = (part: unknown) => {
+    const { id, newest } = Object(part) as Record<string, unknown>;
+    return { id: text(id), newest: text(newest) };
+  };
+  const { from, into } = Object(value) as Record<string, unknown>;
+  return { from: end(from), into: end(into) };
+}
+
+/** Checks that an argument from the interface is a list of answers for a merge. */
+function mergeChoices(value: unknown): MergeChoice[] {
+  return texts(value).map((name) => {
+    const choice = MERGE_CHOICES.find((other) => other === name);
+    if (!choice) throw new TypeError('Expected what to keep');
+    return choice;
+  });
 }
 
 /** Checks that an argument from the interface describes a change of a value. */
@@ -309,6 +331,14 @@ export function registerIpcHandlers(options: IpcOptions): void {
 
   handle(IpcChannel.renameBranch, async (_event, branch, name) =>
     currentSession().renameBranch(text(branch), text(name)),
+  );
+
+  handle(IpcChannel.prepareMerge, async (_event, branch) =>
+    currentSession().prepareMerge(text(branch)),
+  );
+
+  handle(IpcChannel.mergeBranch, async (_event, ends, choices) =>
+    currentSession().mergeBranch(mergeEnds(ends), mergeChoices(choices)),
   );
 
   handle(IpcChannel.compile, async (event, file) =>

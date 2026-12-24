@@ -1,9 +1,9 @@
 /**
- * The branches that end at the selected version, with buttons to go to one, to rename it and to
- * start another one here.
+ * The branches that end at the selected version, with buttons to go to one, to merge it into the
+ * current one, to rename it and to start another one here.
  */
 
-import { GitBranchPlus } from 'lucide-react';
+import { GitBranchPlus, GitMerge } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { Version, VersionList } from '@reda/core/browser';
 import type { useHistory } from '../state/useHistory.ts';
@@ -16,6 +16,16 @@ interface BranchBarProps {
   history: ReturnType<typeof useHistory>;
 }
 
+/** Tells whether a version is in the history of another one. Only knows the listed versions. */
+function isIn(versions: Version[], id: string, newest: string): boolean {
+  const reached = new Set([newest]);
+  // Every version is listed before the ones it was made from.
+  for (const version of versions) {
+    if (reached.has(version.id)) for (const parent of version.parents) reached.add(parent);
+  }
+  return reached.has(id);
+}
+
 /** Draws the bar. */
 export function BranchBar({ list, version, history }: BranchBarProps) {
   /** The branch that gets a name now: its id, or null for a new one. Null without a form. */
@@ -23,7 +33,9 @@ export function BranchBar({ list, version, history }: BranchBarProps) {
   const [name, setName] = useState('');
   const { busy } = history;
   const ending = list.branches.filter(({ newest }) => newest === version.id);
-  const isHere = version.id === list.current?.newest;
+  const { current } = list;
+  const isMerged = current !== null && isIn(list.versions, version.id, current.newest);
+  const isHere = version.id === current?.newest;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -80,10 +92,11 @@ export function BranchBar({ list, version, history }: BranchBarProps) {
       {ending.map((branch) => (
         <span key={branch.id} className="flex min-w-0 items-center gap-1.5">
           <span className="truncate">
-            {branch.id === list.current?.id ? 'You are on the branch ' : 'Newest on the branch '}
+            {branch.id === current?.id ? 'You are on the branch ' : 'Newest on the branch '}
             <strong>{branch.name}</strong>
+            {branch.id !== current?.id && isMerged && `, which is in ${current.name} already`}
           </span>
-          {branch.id !== list.current?.id && (
+          {branch.id !== current?.id && (
             <Button
               size="sm"
               disabled={busy}
@@ -91,6 +104,17 @@ export function BranchBar({ list, version, history }: BranchBarProps) {
               onClick={() => void history.switchBranch(branch.id)}
             >
               Go to {branch.name}
+            </Button>
+          )}
+          {current && branch.id !== current.id && !isMerged && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              title={`Adds the changes of ${branch.name} to ${current.name}. Both stay in the history.`}
+              onClick={() => void history.startMerge(branch.id)}
+            >
+              <GitMerge /> Merge into {current.name}
             </Button>
           )}
           <Button

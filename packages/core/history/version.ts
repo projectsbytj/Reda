@@ -3,6 +3,8 @@
  * these types and must not import anything that uses the file system.
  */
 
+import type { PassageConflict } from './mergeTexts.ts';
+
 /** Why a version was saved. */
 export const VERSION_KINDS = [
   /** Saved by Reda during the work. */
@@ -15,6 +17,8 @@ export const VERSION_KINDS = [
   'before-restore',
   /** The text after a file or a passage of an older version came back. */
   'restored',
+  /** The text after another branch was merged into this one. */
+  'merged',
 ] as const;
 export type VersionKind = (typeof VERSION_KINDS)[number];
 
@@ -50,6 +54,30 @@ export interface VersionList {
   current: Branch | null;
   /** True when there are older versions than these. */
   hasOlder: boolean;
+}
+
+/** A passage or a whole file that two branches have changed in different ways. */
+export interface MergeQuestion {
+  file: string;
+  /** The passage; null for a file that is no text, such as an image. */
+  passage: PassageConflict | null;
+}
+
+/** The two versions that a merge joins, to notice when a branch has changed since the plan. */
+export interface MergeEnds {
+  from: Pick<Branch, 'id' | 'newest'>;
+  into: Pick<Branch, 'id' | 'newest'>;
+}
+
+/** What happens when a branch is merged into the current one. */
+export interface MergePlan {
+  /** The branch that is merged, and the one that receives its changes. */
+  from: Branch;
+  into: Branch;
+  /** The files that change, also those with a question. */
+  files: string[];
+  /** What the user has to decide first. */
+  questions: MergeQuestion[];
 }
 
 /** A file that is different now from what it was in a version. */

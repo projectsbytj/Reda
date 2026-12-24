@@ -393,13 +393,32 @@ The user asked to see the history like a Git tree, with every revision and branc
   many other characters. If that file is lost, the names of the Git branches are shown.
 - **A numbered branch disappears when it is left without a version of its own.** Looking at five old versions
   would otherwise leave five branches. All its versions are on another branch too.
-- **Branches cannot be deleted or joined in Reda.** Joining two texts needs a way to solve conflicts, and
-  the user has not asked for it.
+- **Branches cannot be deleted in Reda.** The user has not asked for it.
 - **The newest version of every branch is always listed**, also when it is older than the first 200, so that
   every branch can be reached.
 - **The tree is drawn by Reda** (`layoutTree.ts` and an SVG), without a library. "Main" is always in the first
   lane, so the tree keeps its shape when the user goes to another branch. Labels and points show the same as
   the colors.
+
+### Merging (2026-12-23)
+
+The user asked to merge branches "just like git".
+
+- **A merge is a normal Git merge commit with two parents**, also when Git could simply move the branch
+  forward. So the tree always shows where branches came together.
+- **Never conflict markers in the document.** LaTeX would print them or stop. Reda asks before it writes
+  anything, so a merge either happens completely or not at all.
+- **Lines first, then sentences.** A paragraph often is one long line. By lines alone, two changes in different
+  sentences of a paragraph would be a conflict. Changes that touch each other are always a question.
+- **Written with the library `diff`, which Reda has already** (`mergeTexts.ts`). The merge of
+  `isomorphic-git` works by lines only and puts its markers into the files.
+- **Without questions the merge happens at once**, because the state before it is saved.
+- **Deleted files stay**, as everywhere in the history. A file that was deleted here but changed on the other
+  branch comes back.
+- **An old copy of a file does not count as a change.** Files that are new on one branch stay in the folder
+  after going to another one, and are saved there too. Reda looks for a state that both branches have had,
+  or it would ask about text that the user never changed there.
+- **Two images that both changed** can only be chosen as a whole.
 
 ## Inserting, numbers, outline and word count (2026-12-23)
 

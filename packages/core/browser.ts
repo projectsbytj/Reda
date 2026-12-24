@@ -19,7 +19,22 @@ export type { SaveResult } from './project/saveResult.ts';
 export * from './review/aiChange.ts';
 export { layoutTree, type TreeLayout, type TreeLink } from './history/layoutTree.ts';
 export { compareTexts, compareWords, type DiffPart, type Passage } from './history/compareTexts.ts';
-export type { Branch, FileChange, Version, VersionKind, VersionList } from './history/version.ts';
+export {
+  chooseText,
+  MERGE_CHOICES,
+  type MergeChoice,
+  type PassageConflict,
+} from './history/mergeTexts.ts';
+export type {
+  Branch,
+  FileChange,
+  MergeEnds,
+  MergePlan,
+  MergeQuestion,
+  Version,
+  VersionKind,
+  VersionList,
+} from './history/version.ts';
 export {
   AutoCompiler,
   DEFAULT_COMPILE_DELAY_MS,

@@ -1,5 +1,6 @@
 /**
- * Tests the version history in the real app: saving, comparing, restoring and branches.
+ * Tests the version history in the real app: saving, comparing, restoring, branches
+ * and merging them.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -148,6 +149,67 @@ describe('version history', () => {
     await app.page.keyboard.press('Escape');
     await page.waitFor({ state: 'detached' });
     expect(await app.editorText()).toContain('One. long');
+  });
+
+  it('merges a branch and asks about a passage that both have changed', async () => {
+    const app = await start({ 'main.tex': doc('We used steel.\n\nThe end.') });
+    const page = app.page.getByRole('region', { name: 'Version history' });
+    const branch = async (name: string) => {
+      await app.click('New branch from here');
+      await app.page.getByLabel('Name of the new branch').fill(name);
+      await app.page.keyboard.press('Enter');
+      await app.see(`You are on the branch ${name} now.`);
+    };
+    /** Changes the document like another program, and saves a version. */
+    const change = async (body: string, name: string) => {
+      app.write('main.tex', doc(body));
+      await saveVersion(app, name);
+    };
+    await app.click('History');
+    await saveVersion(app, 'Start');
+    await branch('Talk');
+    await change('We used wood.\n\nThe end of the talk.', 'For the talk');
+    await point(app, 'Start').click();
+    await app.click('Go to Main');
+    await app.see('You are on the branch Main now.');
+    await change('We used iron.\n\nThe end.', 'Iron');
+
+    await point(app, 'For the talk').click();
+    await app.click('Merge into Main');
+    const questions = page.getByRole('group', { name: 'Merge Talk into Main' });
+    await questions.getByText('main.tex, line 3').waitFor();
+    // Escape cancels the merge, and the document is as before.
+    await questions.getByLabel('Keep Main').focus();
+    await app.page.keyboard.press('Escape');
+    await questions.waitFor({ state: 'detached' });
+    expect(app.read('main.tex')).toBe(doc('We used iron.\n\nThe end.'));
+
+    await app.click('Merge into Main');
+    const merge = questions.getByRole('button', { name: 'Merge', exact: true });
+    expect(await merge.isDisabled()).toBe(true);
+    await questions.getByLabel('Keep Talk').check();
+    await questions.getByText('Everything is chosen.').waitFor();
+    await merge.click();
+    await app.see('Talk is merged into Main. One file has changed.');
+    expect(app.read('main.tex')).toBe(doc('We used wood.\n\nThe end of the talk.'));
+    await point(app, 'Merged Talk').getByText('Main').waitFor();
+    await point(app, 'For the talk').click();
+    await page.getByText('which is in Main already').waitFor();
+    expect(await page.getByRole('button', { name: 'Merge into Main' }).count()).toBe(0);
+
+    // The next change there does not touch anything of Main, so nothing is asked.
+    await app.click('Go to Talk');
+    await app.see('You are on the branch Talk now.');
+    await change('We used wood.\n\nThe end of the talk.\n\nThanks.', 'Thanks');
+    await point(app, 'Merged Talk').click();
+    await app.click('Go to Main');
+    await app.see('You are on the branch Main now.');
+    await point(app, 'Thanks').click();
+    await app.click('Merge into Main');
+    await app.see('Talk is merged into Main. One file has changed.');
+    await app.page.keyboard.press('Escape');
+    await page.waitFor({ state: 'detached' });
+    expect(await app.editorText()).toContain('Thanks.');
   });
 
   it('saves a last version when the window closes', async () => {

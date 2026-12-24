@@ -248,8 +248,19 @@ A branch is a line of versions of its own. With branches you can try something w
 - **To go to another branch,** click the version with its label, then "Go to ...". Reda saves the current
   text on its own branch first.
 
-Reda does not join two branches into one text. To take something over, open the version that has it and
-copy it, or restore the one file.
+### Merging branches
+
+Merging brings the changes of one branch into another.
+
+1. Go to the branch that should receive the changes, such as Main.
+2. Click the newest version of the other branch, then "Merge into Main".
+3. Reda takes over what only one branch has changed. If both have changed the same sentence or passage in
+   different ways, Reda shows both texts. Keep one of them, or both. Nothing changes in your document before
+   you have answered all questions and click "Merge".
+
+The tree shows the merge as a point where both lines meet. The other branch stays, and you can go on there
+and merge again later. Read the text once after a merge: two changes that are fine on their own can still
+say different things. To undo a merge, restore the version before it.
 
 Good to know:
 

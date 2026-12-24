@@ -37,6 +37,9 @@ import {
   type CompileProgress,
   type DocumentInfo,
   type FileChange,
+  type MergeChoice,
+  type MergeEnds,
+  type MergePlan,
   type ImageResult,
   type PdfArea,
   type SaveResult,
@@ -236,6 +239,16 @@ export class ProjectSession {
   /** Starts a branch; see History.startBranch. */
   async startBranch(name: string, id?: string): Promise<ProjectChange> {
     return this.#describeChange(await this.#history.startBranch(name, id));
+  }
+
+  /** Looks what a merge would change; see History.prepareMerge. */
+  async prepareMerge(branch: string): Promise<MergePlan> {
+    return this.#history.prepareMerge(branch);
+  }
+
+  /** Merges a branch into the current one; see History.merge. */
+  async mergeBranch(ends: MergeEnds, choices: MergeChoice[]): Promise<ProjectChange> {
+    return this.#describeChange(await this.#history.merge(ends, choices));
   }
 
   /** Gives a branch another name. */

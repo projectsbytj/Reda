@@ -5,7 +5,7 @@
 
 import { Undo2 } from 'lucide-react';
 import { useMemo } from 'react';
-import { compareTexts, type FileChange, type Passage } from '@reda/core/browser';
+import { compareTexts, type DiffPart, type FileChange, type Passage } from '@reda/core/browser';
 import type { PassagePlace } from '../../shared/api.ts';
 import { Button } from './ui/button.tsx';
 
@@ -106,6 +106,23 @@ function FileChanges({
   );
 }
 
+/** Text with its added and removed words marked. */
+export function ChangedWords({ parts }: { parts: DiffPart[] }) {
+  return parts.map(({ kind, text }, index) =>
+    kind === 'same' ? (
+      text
+    ) : kind === 'added' ? (
+      <ins key={index} className="diff-added">
+        {text}
+      </ins>
+    ) : (
+      <del key={index} className="diff-removed">
+        {text}
+      </del>
+    ),
+  );
+}
+
 /** One changed place in a file. */
 function PassageChange({
   passage: { line, oldText, newText, parts },
@@ -131,19 +148,7 @@ function PassageChange({
         </Button>
       </div>
       <p className="px-2 py-1.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">
-        {parts.map(({ kind, text }, index) =>
-          kind === 'same' ? (
-            text
-          ) : kind === 'added' ? (
-            <ins key={index} className="diff-added">
-              {text}
-            </ins>
-          ) : (
-            <del key={index} className="diff-removed">
-              {text}
-            </del>
-          ),
-        )}
+        <ChangedWords parts={parts} />
       </p>
     </div>
   );

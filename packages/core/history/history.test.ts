@@ -411,3 +411,126 @@ describe('branches', () => {
     expect(fs.readdirSync(path.join(root, '.reda')).sort()).toEqual(['.gitignore', 'history']);
   });
 });
+
+describe('merging', () => {
+  /** Starts with these files on Main and a branch "Side" from there; Main is current. */
+  const start = async (files: Record<string, string | Uint8Array>) => {
+    for (const [file, contents] of Object.entries(files)) write(file, contents);
+    await history.saveNamed('Start');
+    await history.startBranch('Side');
+    await history.switchBranch('main');
+  };
+  /** Changes a file on the other branch, and comes back to Main. */
+  const onSide = async (change: () => void) => {
+    await history.switchBranch('side');
+    change();
+    await history.switchBranch('main');
+  };
+
+  it('joins what both branches have changed, as a version with two parents', async () => {
+    await start({ 'main.tex': 'One.\r\n\r\nTwo.\r\n\r\nThree.\r\n', 'same.tex': 'Same.' });
+    await onSide(() => {
+      write('main.tex', 'One.\n\nTwo.\n\nThree!\n');
+      write('parts/new.tex', 'New.');
+      write('plot.png', 'image');
+    });
+    write('main.tex', 'One!\r\n\r\nTwo.\r\n\r\nThree.\r\n');
+
+    const plan = await history.prepareMerge('side');
+    expect(plan).toMatchObject({ from: { name: 'Side' }, into: { name: 'Main' }, questions: [] });
+    expect(plan.files).toContain('main.tex');
+    await history.merge(plan, []);
+    expect(read('main.tex')).toBe('One!\r\n\r\nTwo.\r\n\r\nThree!\r\n');
+    expect([read('parts/new.tex'), read('plot.png')]).toEqual(['New.', 'image']);
+
+    const { versions, current, branches } = await history.list();
+    expect(current!.id).toBe('main');
+    expect(versions[0]).toMatchObject({
+      id: current!.newest,
+      kind: 'merged',
+      name: 'Merged Side',
+      parents: [plan.into.newest, plan.from.newest],
+    });
+    expect(branches.map(({ name }) => name)).toEqual(['Main', 'Side']);
+    expect(runGit('--git-dir=.reda/history', 'fsck', '--strict')).not.toMatch(/error|missing/);
+
+    // The next merge starts from this one, so nothing is asked or changed twice.
+    await expect(history.prepareMerge('side')).rejects.toThrow(/already in Main/);
+    await onSide(() => write('main.tex', 'One.\n\nTwo!\n\nThree!\n'));
+    const second = await history.prepareMerge('side');
+    expect(second.questions).toEqual([]);
+    await history.merge(second, []);
+    expect(read('main.tex')).toBe('One!\r\n\r\nTwo!\r\n\r\nThree!\r\n');
+  });
+
+  it('asks about passages and images that both have changed', async () => {
+    await start({ 'a.tex': 'We used steel. End.\n', 'b.png': 'old', 'c.tex': 'X\n\nY\n\nZ\n' });
+    await onSide(() => {
+      write('a.tex', 'We used wood. End.\n');
+      write('b.png', 'theirs');
+      write('c.tex', 'X2\n\nY\n\nZ2\n');
+    });
+    write('a.tex', 'We used iron. End.\n');
+    write('b.png', 'ours');
+    write('c.tex', 'X3\n\nY\n\nZ3\n');
+    const plan = await history.prepareMerge('side');
+    expect(plan.questions).toEqual([
+      {
+        file: 'a.tex',
+        passage: {
+          line: 1,
+          base: 'We used steel. ',
+          ours: 'We used iron. ',
+          theirs: 'We used wood. ',
+        },
+      },
+      { file: 'b.png', passage: null },
+      { file: 'c.tex', passage: { line: 1, base: 'X\n', ours: 'X3\n', theirs: 'X2\n' } },
+      { file: 'c.tex', passage: { line: 5, base: 'Z\n', ours: 'Z3\n', theirs: 'Z2\n' } },
+    ]);
+    // Nothing changes before every question has an answer.
+    await expect(history.merge(plan, ['ours'])).rejects.toThrow(/every passage/);
+    expect([read('a.tex'), read('b.png')]).toEqual(['We used iron. End.\n', 'ours']);
+
+    await history.merge(plan, ['both', 'theirs', 'theirs', 'ours']);
+    expect(read('a.tex')).toBe('We used iron. We used wood. End.\n');
+    expect(read('b.png')).toBe('theirs');
+    expect(read('c.tex')).toBe('X2\n\nY\n\nZ3\n');
+  });
+
+  it('refuses when something has changed since the questions', async () => {
+    await start({ 'main.tex': 'One.' });
+    await onSide(() => write('main.tex', 'Two.'));
+    const plan = await history.prepareMerge('side');
+    write('main.tex', 'Written in the meantime.');
+    await expect(history.merge(plan, [])).rejects.toThrow(/in the meantime/);
+    expect(read('main.tex')).toBe('Written in the meantime.');
+    await expect(history.prepareMerge('main')).rejects.toThrow(/itself/);
+    await expect(history.prepareMerge('other')).rejects.toThrow(/not exist/);
+  });
+
+  it('does not ask about an old copy that was left in the folder', async () => {
+    await start({ 'main.tex': 'One.' });
+    await onSide(() => write('new.tex', 'First try.'));
+    // Saved on Main too, because going to another branch never deletes files.
+    await history.saveNamed('With the copy');
+    await onSide(() => write('new.tex', 'Finished.'));
+    // That was the only change there, so the copy on Main is the old one again.
+    expect(read('new.tex')).toBe('First try.');
+    const plan = await history.prepareMerge('side');
+    expect(plan.questions).toEqual([]);
+    await history.merge(plan, []);
+    expect(read('new.tex')).toBe('Finished.');
+  });
+
+  it('keeps files that one branch has deleted', async () => {
+    await start({ 'main.tex': 'One.', 'a.tex': 'A', 'b.tex': 'B' });
+    await onSide(() => {
+      fs.rmSync(path.join(root, 'a.tex'));
+      write('b.tex', 'B2');
+    });
+    fs.rmSync(path.join(root, 'b.tex'));
+    await history.merge(await history.prepareMerge('side'), []);
+    expect([read('a.tex'), read('b.tex')]).toEqual(['A', 'B2']);
+  });
+});

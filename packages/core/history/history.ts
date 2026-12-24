@@ -35,10 +35,14 @@ import {
   resolveNewFile,
 } from '../project/projectFiles.ts';
 import type { Passage } from './compareTexts.ts';
+import { chooseText, mergeTexts, type MergeChoice, type MergePart } from './mergeTexts.ts';
 import {
   VERSION_KINDS,
   type Branch,
   type FileChange,
+  type MergeEnds,
+  type MergePlan,
+  type MergeQuestion,
   type Version,
   type VersionKind,
   type VersionList,
@@ -113,6 +117,23 @@ interface Target {
   name: string;
   oid: string;
   target: string;
+}
+
+/** A file that a merge changes, with the ids of its contents on both branches. */
+interface MergedFile {
+  file: string;
+  /** Undefined if the current branch does not have it. */
+  ours: string | undefined;
+  theirs: string;
+  /** The joined text, "theirs" to take the whole file, or "question" if the user must choose. */
+  content: MergePart[] | 'theirs' | 'question';
+}
+
+/** What the user has to decide about a file. */
+function questionsIn(file: string, content: MergedFile['content']): MergeQuestion[] {
+  if (content === 'question') return [{ file, passage: null }];
+  if (content === 'theirs') return [];
+  return content.flatMap((part) => (typeof part === 'string' ? [] : [{ file, passage: part }]));
 }
 
 /** Contents of files by path: the id that Git gives them. */
@@ -287,6 +308,166 @@ export class History {
     });
   }
 
+  /**
+   * Looks what merging a branch into the current one would change. The current state is saved
+   * first, so that it is one of the two versions that are joined.
+   */
+  async prepareMerge(branch: string): Promise<MergePlan> {
+    return this.#change(async () => {
+      await this.#findBranch(branch);
+      await this.#commit('before-restore', 'Before merging');
+      const from = await this.#findBranch(branch);
+      const into = await this.#findBranch(await this.#currentBranch());
+      if (from.id === into.id) {
+        throw new ProjectFileError('A branch cannot be merged into itself.');
+      }
+      const files = await this.#mergeFiles(into, from);
+      return {
+        from,
+        into,
+        files: files.map(({ file }) => file),
+        questions: files.flatMap(({ file, content }) => questionsIn(file, content)),
+      };
+    });
+  }
+
+  /**
+   * Merges a branch into the current one. The other branch stays as it is.
+   *
+   * @param plan What prepareMerge has returned for it.
+   * @param choices One answer for each question in the plan, in the same order.
+   * @returns The files that were written.
+   */
+  async merge({ from, into }: MergeEnds, choices: MergeChoice[]): Promise<string[]> {
+    return this.#change(async () => {
+      const now = await this.#scan(false);
+      const before = await this.#filesOf(into.newest);
+      const branch = await this.#findBranch(from.id);
+      const current = await this.#findBranch(await this.#currentBranch());
+      if (
+        current.id !== into.id ||
+        current.newest !== into.newest ||
+        branch.newest !== from.newest ||
+        now.size !== before.size ||
+        [...now].some(([file, oid]) => before.get(file) !== oid)
+      ) {
+        throw new ProjectFileError('The text has changed in the meantime. Start the merge again.');
+      }
+
+      const answers = [...choices];
+      const answer = () => {
+        const choice = answers.shift();
+        if (!choice) throw new ProjectFileError('Choose what to keep for every passage first.');
+        return choice;
+      };
+      const results: { file: string; target: string; data: string | Uint8Array }[] = [];
+      for (const { file, content, ours, theirs } of await this.#mergeFiles(current, branch)) {
+        let data: string | Uint8Array;
+        if (content === 'theirs') data = await this.#read(theirs);
+        else if (content === 'question') {
+          if (answer() !== 'theirs') continue;
+          data = await this.#read(theirs);
+        } else {
+          const text = content
+            .map((part) => (typeof part === 'string' ? part : chooseText(part, answer())))
+            .join('');
+          // Keeps the line endings that the file has on this branch.
+          data = encodeText(text, decodeText(await this.#read(ours!), file).format);
+        }
+        results.push({ file, target: await this.#target(file), data });
+      }
+      // Only now, when nothing can be missing or refused anymore.
+      for (const { target, data } of results) {
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await fs.writeFile(target, data);
+      }
+      await this.#commit('merged', `Merged ${branch.name}`, from.newest);
+      return results.map(({ file }) => file);
+    });
+  }
+
+  /**
+   * Joins the files of two branches, compared with the version where they went separate ways.
+   * Returns only those that the current branch has to change.
+   *
+   * A file that was deleted on the other branch stays, because Reda never deletes files.
+   */
+  async #mergeFiles(into: Branch, from: Branch): Promise<MergedFile[]> {
+    const oids = [into.newest, from.newest];
+    const [start] = (await git.findMergeBase({
+      fs: gitFs,
+      gitdir: this.#gitdir,
+      oids,
+    })) as string[];
+    if (start === from.newest) {
+      throw new ProjectFileError(`Everything from ${from.name} is already in ${into.name}.`);
+    }
+    const [before, ourFiles, theirFiles] = [
+      start ? await this.#filesOf(start) : new Map<string, string>(),
+      await this.#filesOf(into.newest),
+      await this.#filesOf(from.newest),
+    ];
+    let shared: Snapshot | undefined;
+    const merged: MergedFile[] = [];
+    for (const [file, theirs] of theirFiles) {
+      const ours = ourFiles.get(file);
+      if (ours === theirs) continue;
+      let base = before.get(file);
+      if (!base && ours) base = (shared ??= await this.#sharedFiles(into, from, start)).get(file);
+      if (theirs === base) continue;
+      // Also a file that was deleted here but changed there: bringing it back loses nothing.
+      if (!ours || ours === base) merged.push({ file, ours, theirs, content: 'theirs' });
+      else {
+        const content = await this.#mergeContents(file, base, ours, theirs);
+        merged.push({ file, ours, theirs, content });
+      }
+    }
+    return merged.sort((a, b) => a.file.localeCompare(b.file));
+  }
+
+  /**
+   * Finds what files looked like that were added after two branches went separate ways, and that
+   * both have. Going to another branch leaves added files in the folder, so an old copy of a file
+   * can be on the other branch. Without this, that old copy would look like the user's change.
+   */
+  async #sharedFiles(into: Branch, from: Branch, start?: string): Promise<Snapshot> {
+    const old = new Set(
+      start ? (await this.#newest([start], Infinity)).versions.map(({ id }) => id) : [],
+    );
+    const filesOf = async ({ newest }: Branch) => {
+      const { versions } = await this.#newest([newest], Infinity);
+      const added = versions.filter(({ id }) => !old.has(id));
+      return Promise.all(added.map(({ id }) => this.#filesOf(id)));
+    };
+    const ours = new Set(
+      (await filesOf(into)).flatMap((files) => [...files].map((entry) => entry.join('\n'))),
+    );
+    const shared: Snapshot = new Map();
+    for (const files of await filesOf(from)) {
+      for (const [file, oid] of files) {
+        if (!shared.has(file) && ours.has(`${file}\n${oid}`)) shared.set(file, oid);
+      }
+    }
+    return shared;
+  }
+
+  async #mergeContents(
+    file: string,
+    base: string | undefined,
+    ours: string,
+    theirs: string,
+  ): Promise<MergePart[] | 'question'> {
+    if (!isTextFile(file)) return 'question';
+    try {
+      const textOf = async (oid: string) => decodeText(await this.#read(oid), file).text;
+      return mergeTexts(base ? await textOf(base) : '', await textOf(ours), await textOf(theirs));
+    } catch (error) {
+      // Not UTF-8, so the user can only choose between the two files.
+      if (error instanceof ProjectFileError) return 'question';
+      throw error;
+    }
+  }
+
   /** Gives a branch another name. */
   async renameBranch(branch: string, name: string): Promise<void> {
     const title = checkName(name, 'branch');
@@ -353,12 +534,16 @@ export class History {
     }
   }
 
-  /** Saves the files as a commit. Returns false if they are the same as in the last one. */
-  async #commit(kind: VersionKind, name: string): Promise<boolean> {
+  /**
+   * Saves the files as a commit. Returns false if they are the same as in the last one.
+   *
+   * @param merged Id of a version on another branch that is in the files now too.
+   */
+  async #commit(kind: VersionKind, name: string, merged?: string): Promise<boolean> {
     const files = await this.#scan(true);
     const tree = await this.#writeTree(files);
     const parent = await this.#head();
-    if (parent && kind !== 'named') {
+    if (parent && kind !== 'named' && !merged) {
       const last = await git.readCommit({ fs: gitFs, gitdir: this.#gitdir, oid: parent });
       if (last.commit.tree === tree) return false;
     }
@@ -373,7 +558,7 @@ export class History {
       commit: {
         message: `${name}\n\nReda-Kind: ${kind}\n`,
         tree,
-        parent: parent ? [parent] : [],
+        parent: [parent, merged].filter((id) => id !== null && id !== undefined),
         author: signature,
         committer: signature,
       },

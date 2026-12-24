@@ -9,6 +9,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { ProjectChange } from '../../shared/api.ts';
 import { useHistory } from '../state/useHistory.ts';
 import { BranchBar } from './BranchBar.tsx';
+import { MergePanel } from './MergePanel.tsx';
 import { Button } from './ui/button.tsx';
 import { VersionChanges } from './VersionChanges.tsx';
 import { dayOf, timeOf, VersionTree } from './VersionTree.tsx';
@@ -24,7 +25,7 @@ const TILE = 'min-h-0 border-2 bg-background focus-within:border-primary';
 /** Draws the page. */
 export function HistoryPage({ onRestored, onClose, onError }: HistoryPageProps) {
   const history = useHistory({ onRestored, onError });
-  const { list, selected, changes, busy } = history;
+  const { list, selected, changes, busy, merge } = history;
   const [name, setName] = useState('');
 
   // A button that was clicked can disappear, for example after going to another branch. Then
@@ -100,11 +101,13 @@ export function HistoryPage({ onRestored, onClose, onError }: HistoryPageProps) 
       <div className={cn('flex flex-col', TILE)}>
         <div className="flex min-h-11 items-center gap-2 border-b px-3">
           <h2 className="truncate font-semibold">
-            {selected
-              ? `${selected.name}, ${dayOf(selected.time)} ${timeOf(selected.time)}`
-              : 'Version history'}
+            {merge
+              ? `Merge ${merge.from.name} into ${merge.into.name}`
+              : selected
+                ? `${selected.name}, ${dayOf(selected.time)} ${timeOf(selected.time)}`
+                : 'Version history'}
           </h2>
-          {selected && (
+          {selected && !merge && (
             <Button
               size="sm"
               className="ml-auto"
@@ -127,23 +130,36 @@ export function HistoryPage({ onRestored, onClose, onError }: HistoryPageProps) 
             <X />
           </Button>
         </div>
-        {list && selected && (
-          <BranchBar key={selected.id} list={list} version={selected} history={history} />
+        {merge ? (
+          <MergePanel
+            // Another plan has other questions, so its answers start empty.
+            key={`${merge.from.newest} ${merge.into.newest}`}
+            plan={merge}
+            busy={busy}
+            onMerge={(choices) => void history.finishMerge(merge, choices)}
+            onCancel={history.cancelMerge}
+          />
+        ) : (
+          <>
+            {list && selected && (
+              <BranchBar key={selected.id} list={list} version={selected} history={history} />
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+              <p role="status" className={history.message ? 'mb-3 font-medium' : ''}>
+                {history.message}
+              </p>
+              {selected && !changes && <p className="text-muted-foreground">Comparing...</p>}
+              {selected && changes && (
+                <VersionChanges
+                  changes={changes}
+                  busy={busy}
+                  onRestoreFile={(file) => void history.restoreFile(selected.id, file)}
+                  onRestorePassage={(file, passage) => void history.restorePassage(file, passage)}
+                />
+              )}
+            </div>
+          </>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          <p role="status" className={history.message ? 'mb-3 font-medium' : ''}>
-            {history.message}
-          </p>
-          {selected && !changes && <p className="text-muted-foreground">Comparing...</p>}
-          {selected && changes && (
-            <VersionChanges
-              changes={changes}
-              busy={busy}
-              onRestoreFile={(file) => void history.restoreFile(selected.id, file)}
-              onRestorePassage={(file, passage) => void history.restorePassage(file, passage)}
-            />
-          )}
-        </div>
       </div>
     </div>
   );

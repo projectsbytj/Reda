@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FileChange, Version } from '@reda/core/browser';
+import type { FileChange, MergeChoice, MergePlan, Version } from '@reda/core/browser';
 import type { PassagePlace, ProjectChange, ShownVersions } from '../../shared/api.ts';
 
 interface HistoryOptions {
@@ -24,6 +24,8 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
   const [comparison, setComparison] = useState<{ id: string; changes: FileChange[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  /** A merge that waits for the user's answers. */
+  const [merge, setMerge] = useState<MergePlan | null>(null);
   const selectedRef = useRef<Version | null>(null);
   /** How many versions to list; more after the user asked for older ones. */
   const limitRef = useRef<number | undefined>(undefined);
@@ -87,6 +89,7 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
   const select = useCallback(
     (version: Version) => {
       setMessage(null);
+      setMerge(null);
       compare(version).catch(onError);
     },
     [compare, onError],
@@ -104,6 +107,8 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
   const save = useCallback(
     (name: string) =>
       run(async () => {
+        // The merge was planned for the version before this one.
+        setMerge(null);
         await window.reda.saveVersion(name);
         await refresh(true);
         setMessage('The version is saved.');
@@ -137,6 +142,41 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
     [onRestored, refresh, run],
   );
 
+  /** Merges with the answers of the user, and shows the joined version. */
+  const finishMerge = useCallback(
+    (plan: MergePlan, choices: MergeChoice[]) =>
+      run(async () => {
+        // Also after an error, because the plan does not fit anymore then.
+        setMerge(null);
+        const change = await window.reda.mergeBranch(plan, choices);
+        await onRestored(change);
+        await refresh(true);
+        const count = change.changed.length;
+        setMessage(
+          `${plan.from.name} is merged into ${plan.into.name}. ` +
+            (count === 0
+              ? 'No file had to change.'
+              : `${count === 1 ? 'One file has' : `${count} files have`} changed.`),
+        );
+      }),
+    [onRestored, refresh, run],
+  );
+
+  /** Merges a branch into the current one, or asks first where both have changed the same. */
+  const startMerge = useCallback(
+    async (branch: string) => {
+      let plan: MergePlan | undefined;
+      await run(async () => {
+        plan = await window.reda.prepareMerge(branch);
+        await refresh();
+      });
+      if (!plan) return;
+      if (plan.questions.length > 0) setMerge(plan);
+      else await finishMerge(plan, []);
+    },
+    [finishMerge, refresh, run],
+  );
+
   const renameBranch = useCallback(
     (branch: string, name: string) =>
       run(async () => {
@@ -161,6 +201,10 @@ export function useHistory({ onRestored, onError }: HistoryOptions) {
     /** Without an id, the branch starts at the current text. */
     startBranch: (name: string, id?: string) => go(() => window.reda.startBranch(name, id)),
     renameBranch,
+    merge,
+    startMerge,
+    finishMerge,
+    cancelMerge: () => setMerge(null),
     restoreFile: (id: string, file: string) => restore(() => window.reda.restoreVersion(id, file)),
     restorePassage: (file: string, { from, to, oldText, newText }: PassagePlace) =>
       restore(() => window.reda.restorePassage(file, { from, to, oldText, newText })),
