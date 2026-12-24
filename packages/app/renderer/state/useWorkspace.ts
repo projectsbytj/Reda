@@ -211,6 +211,8 @@ export function useWorkspace() {
   const knownRef = useRef<KnownDocument | null>(null);
   const reviewRef = useRef<ReviewedFile[]>([]);
   const reviewPlaceRef = useRef<ReviewPlace | null>(null);
+  /** The last decision about changes by an assistant, while it is being saved and after that. */
+  const decisionRef = useRef<Promise<void>>(Promise.resolve());
   const textTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savingRef = useRef<Promise<void>>(Promise.resolve());
   const diagnosticsRef = useRef<Diagnostic[]>([]);
@@ -260,9 +262,25 @@ export function useWorkspace() {
     setReviewPlace(reviewPlaceRef.current);
   }, []);
 
+  /**
+   * Saves a decision after the ones before it. At the same time, an older one could finish
+   * last and win.
+   */
+  const saveDecision = useCallback((save: () => Promise<void>): Promise<void> => {
+    decisionRef.current = decisionRef.current.catch(() => {}).then(save);
+    return decisionRef.current;
+  }, []);
+
   /** Reads the changes by an assistant again and marks those of the open file. */
   const loadReview = useCallback(async () => {
-    const files = await window.reda.readReview();
+    let files: ReviewedFile[];
+    let decision: Promise<void>;
+    do {
+      decision = decisionRef.current;
+      await decision.catch(() => {});
+      files = await window.reda.readReview();
+      // A decision during the reading is not in this list, which would bring the change back.
+    } while (decision !== decisionRef.current);
     const place = reviewPlaceRef.current;
     const file = openFileRef.current;
     const entry = files.find((known) => known.file === file);
@@ -286,8 +304,8 @@ export function useWorkspace() {
       entry ? others : [...others, { file, isNew: false, changes }],
       reviewPlaceRef.current,
     );
-    await window.reda.decideReview(file, known, changes);
-  }, [updateReview]);
+    await saveDecision(() => window.reda.decideReview(file, known, changes));
+  }, [saveDecision, updateReview]);
 
   /** Writes the editor's text to the open file. */
   const write = useCallback(
@@ -1070,10 +1088,11 @@ export function useWorkspace() {
           editor.current?.decide([place.id], isKept);
           await saveReview();
           if (!isKept) scheduler.current?.compileNow();
-        } else if (isKept) await window.reda.keepReview([place.file]);
-        else {
-          await leaveFiles([place.file]);
-          await window.reda.undoReview([place.file]);
+        } else {
+          if (!isKept) await leaveFiles([place.file]);
+          await saveDecision(() =>
+            isKept ? window.reda.keepReview([place.file]) : window.reda.undoReview([place.file]),
+          );
         }
         if (place.id === null) await loadReview();
         const left = placesOf(reviewRef.current);
@@ -1087,7 +1106,7 @@ export function useWorkspace() {
       };
       run().catch(showError);
     },
-    [leaveFiles, loadReview, saveReview, showChange, showError, updateReview],
+    [leaveFiles, loadReview, saveDecision, saveReview, showChange, showError, updateReview],
   );
 
   /** Keeps or undoes all changes in all files. */
@@ -1096,7 +1115,7 @@ export function useWorkspace() {
       try {
         await save();
         const files = reviewRef.current;
-        if (isKept) await window.reda.keepReview();
+        if (isKept) await saveDecision(() => window.reda.keepReview());
         else {
           await leaveFiles(files.filter(({ isNew }) => isNew).map(({ file }) => file));
           const open = files.find(({ file }) => file === openFileRef.current);
@@ -1108,8 +1127,8 @@ export function useWorkspace() {
             );
             await save();
           }
-          await window.reda.undoReview(
-            files.filter((file) => file !== open).map(({ file }) => file),
+          await saveDecision(() =>
+            window.reda.undoReview(files.filter((file) => file !== open).map(({ file }) => file)),
           );
         }
         reviewPlaceRef.current = null;
@@ -1119,7 +1138,7 @@ export function useWorkspace() {
         showError(error);
       }
     },
-    [leaveFiles, loadReview, save, showError],
+    [leaveFiles, loadReview, save, saveDecision, showError],
   );
 
   /** Changes and remembers whether the user decides about changes by an assistant. */

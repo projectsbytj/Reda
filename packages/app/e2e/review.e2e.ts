@@ -96,6 +96,62 @@ it('shows each change in both views, and keeps or undoes it', async () => {
   expect(await new ReviewStore(driver.project).list()).toEqual([]);
 });
 
+it('does not lose a decision while the changes are read again', async () => {
+  driver = await AppDriver.start({
+    'main.tex': TEXT,
+    'part.tex': 'One part.\n\nA second paragraph.\n',
+  });
+  const { page } = driver;
+  await driver.compiled();
+  await edit('main.tex', 'short', 'long');
+  await edit('main.tex', 'bold', 'heavy');
+  await edit('main.tex', 'ends', 'stops');
+  await bar().getByText('3 changes in 1 file').waitFor();
+  await bar().getByRole('button', { name: 'Review' }).click();
+  await bar().getByText('Change 1 of 3').waitFor();
+
+  // The assistant changes something else between pressing and releasing the mouse button.
+  await page.locator('.review-actions').getByRole('button', { name: 'Keep' }).hover();
+  await page.mouse.down();
+  await edit('part.tex', 'One', 'Some');
+  await bar().getByText('Change 1 of 4').waitFor();
+  await page.mouse.up();
+  await bar().getByText('Change 1 of 3').waitFor({ timeout: 5000 });
+
+  // The list was read before the decision, but arrives after it.
+  await driver.app.evaluate(({ ipcMain }) => {
+    type Handler = (...args: unknown[]) => Promise<unknown>;
+    const { _invokeHandlers: handlers } = ipcMain as unknown as {
+      _invokeHandlers: Map<string, Handler>;
+    };
+    const read = handlers.get('review:read')!;
+    const held = { isWaiting: false, release: () => {} };
+    Object.assign(globalThis, { heldRead: held });
+    handlers.set('review:read', async (...args) => {
+      const list = await read(...args);
+      handlers.set('review:read', read);
+      await new Promise<void>((resolve) => {
+        Object.assign(held, { isWaiting: true, release: resolve });
+      });
+      return list;
+    });
+  });
+  type Held = { heldRead: { isWaiting: boolean; release: () => void } };
+  const isWaiting = () =>
+    driver.app.evaluate(() => (globalThis as unknown as Held).heldRead.isWaiting);
+  const release = () =>
+    driver.app.evaluate(() => (globalThis as unknown as Held).heldRead.release());
+  await edit('part.tex', 'second', 'third');
+  await vi.waitFor(async () => expect(await isWaiting()).toBe(true), 8000);
+  await press('Keep');
+  await bar().getByText('Change 1 of 2').waitFor();
+  await release();
+  // One change here and two in the other file.
+  await bar().getByText('of 3').waitFor({ timeout: 5000 });
+  const left = await new ReviewStore(driver.project).list();
+  expect(left.map(({ changes }) => changes.length).sort()).toEqual([1, 2]);
+});
+
 it('treats a new file as one change, and can be turned off', async () => {
   driver = await AppDriver.start({ 'main.tex': TEXT, 'part.tex': 'A part.\n' });
   const { page } = driver;

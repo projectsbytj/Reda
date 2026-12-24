@@ -176,6 +176,14 @@ export function reviewMarks(onDecide: (isKept: boolean) => void): Extension {
     element.addEventListener('click', () => onDecide(isKept));
     return element;
   };
+  // One function for all changes: the editor keeps the buttons as long as it is the same. New
+  // buttons between pressing and releasing the mouse button would lose the click.
+  const create = () => {
+    const dom = document.createElement('div');
+    dom.className = 'reference-actions review-actions';
+    dom.append(button('Keep', true), button('Undo', false));
+    return { dom };
+  };
   return [
     reviewField,
     marksField,
@@ -189,16 +197,7 @@ export function reviewMarks(onDecide: (isKept: boolean) => void): Extension {
       const { changes, isShown, current } = state.field(reviewField);
       const change = isShown && changes.find(({ id }) => id === current);
       if (!change) return null;
-      return {
-        pos: change.from,
-        above: true,
-        create: () => {
-          const dom = document.createElement('div');
-          dom.className = 'reference-actions review-actions';
-          dom.append(button('Keep', true), button('Undo', false));
-          return { dom };
-        },
-      };
+      return { pos: change.from, above: true, create };
     }),
   ];
 }
