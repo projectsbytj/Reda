@@ -313,6 +313,9 @@ In the visual view a figure shows its real picture, its caption and controls, as
   and sources beside it. An existing folder is never overwritten.
 - **Templates are ordinary `.tex` files** in `packages/app/templates`. Their pictures are made with the
   real compiler by `npm run make-template-previews`, so they cannot show something else than the PDF.
+- **The blank template has a line that prints an empty page.** LaTeX makes no PDF at all without text, and the
+  compiler reports that as an error, so a new document would start with one. The line does nothing as soon as
+  there is text.
 - **Own templates are copies** in Reda's data folder. Removing one moves it to the recycle bin.
 - **The interface sends only the template, the title and the author.** The place is chosen in the
   system's dialog, so the interface cannot write to any other folder.

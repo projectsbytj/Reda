@@ -16,6 +16,7 @@ import {
 } from '@reda/core';
 import type { NewDocument, NewDocumentOptions, Template } from '../shared/api.ts';
 import article from '../templates/article/main.tex?raw';
+import blank from '../templates/blank/main.tex?raw';
 import labReport from '../templates/lab-report/main.tex?raw';
 import letter from '../templates/letter/main.tex?raw';
 import report from '../templates/report/main.tex?raw';
@@ -24,6 +25,7 @@ import { readSettings, updateSettings } from './settings.ts';
 
 /** The built-in templates. Each id is also the folder that holds its picture. */
 const BUILT_IN = [
+  { id: 'blank', name: 'Blank', description: 'An empty page to type on', text: blank },
   { id: 'report', name: 'Report', description: 'Title page, contents and chapters', text: report },
   {
     id: 'lab-report',

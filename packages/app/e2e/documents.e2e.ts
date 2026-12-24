@@ -69,6 +69,30 @@ describe('a new document', () => {
     expect(driver.settings()).toMatchObject({ author: 'A. Student' });
   });
 
+  it('can be a blank page, with the cursor on it', async () => {
+    driver = await AppDriver.launch({}, () => ({}));
+    await driver.click('New document');
+    const dialog = driver.page.getByRole('dialog', { name: 'New document' });
+    await dialog.getByText('Blank').click();
+    await dialog.getByLabel('Title').fill('Notes');
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await driver.compiled();
+    await driver.see('No problems found.');
+    expect(await driver.pdfInk()).toBe(0);
+
+    // Without a click first.
+    await driver.page.keyboard.type('My first words.');
+    await driver.page.keyboard.press('Enter');
+    await driver.page.keyboard.type('And more.');
+    const file = path.join(driver.folder, 'Notes', 'main.tex');
+    await expect
+      .poll(() => fs.readFileSync(file, 'utf8'), { timeout: 10_000 })
+      .toContain('\\begin{document}\nMy first words.\n\nAnd more.\n\\end{document}');
+    await expect.poll(() => driver.pdfInk(), { timeout: 15_000 }).toBeGreaterThan(0);
+    await driver.see('No problems found.');
+  });
+
   it("keeps a folder as the user's own template", async () => {
     driver = await AppDriver.start({ 'thesis.tex': doc('Course text', '\\title{Course}\n') });
     await answerDialogs({ open: path.join(driver.folder, 'project') });

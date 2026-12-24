@@ -804,6 +804,17 @@ export class LatexEditor {
     this.#events.onText(text);
   }
 
+  /** Puts the cursor in the document if it has no text yet, so that typing works at once. */
+  startTyping(): void {
+    const { text } = this;
+    const [start, end] = scanLatex(text).filter(({ kind }) => kind === 'frame');
+    if (!start || !end || text.slice(start.to, end.from).trim() !== '') return;
+    // On the empty line below \begin{document}.
+    const anchor = Math.min(start.to + 1, end.from);
+    this.#view.dispatch({ selection: { anchor }, scrollIntoView: true });
+    this.#view.focus();
+  }
+
   /**
    * Shows a newer version of the open document. Only the part that differs is replaced, so
    * the cursor and the scroll position stay, and Ctrl+Z brings the old version back.

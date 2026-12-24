@@ -1,0 +1,17 @@
+% A blank page. Change anything you like: this file is yours.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+% These are not on the page. Reda uses the title as the name of the PDF.
+\title{Document Title}
+\author{Your Name}
+
+% LaTeX makes no PDF without any text. This shows an empty page until there is some.
+\AtEndDocument{\par\ifnum\value{page}=1 \ifdim\pagetotal=0pt \thispagestyle{empty}\null\fi\fi}
+
+\begin{document}
+
+\end{document}

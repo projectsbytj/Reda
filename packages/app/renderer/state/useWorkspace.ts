@@ -608,6 +608,9 @@ export function useWorkspace() {
     [enterProject, save],
   );
 
+  /** Puts the cursor on the page of a new document that has no text yet. */
+  const startTyping = useCallback(() => editor.current?.startTyping(), []);
+
   /**
    * Waits until the PDF contains the newest text. Returns its main document, or null if there
    * is no PDF or if the text could not be saved, which has a message of its own.
@@ -1461,6 +1464,7 @@ export function useWorkspace() {
     openRecent,
     openSample,
     createDocument,
+    startTyping,
     savePdf,
     print,
     showSavedPdf,

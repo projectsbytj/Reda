@@ -130,7 +130,13 @@ export function App() {
           <Settings />
         </Button>
       </header>
-      {showNew && <NewDocumentDialog onCreate={workspace.createDocument} onClose={closeNew} />}
+      {showNew && (
+        <NewDocumentDialog
+          onCreate={workspace.createDocument}
+          onCreated={workspace.startTyping}
+          onClose={closeNew}
+        />
+      )}
       {workspace.picker && (
         <InsertPicker
           contents={workspace.picker.contents}

@@ -7,6 +7,7 @@ import { FileText, FolderPlus, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { NewDocument, NewDocumentOptions } from '../../shared/api.ts';
 import article from '../../templates/article/preview.png';
+import blank from '../../templates/blank/preview.png';
 import labReport from '../../templates/lab-report/preview.png';
 import letter from '../../templates/letter/preview.png';
 import report from '../../templates/report/preview.png';
@@ -16,6 +17,7 @@ import { Button } from './ui/button.tsx';
 /** The first page of each built-in template; made by scripts/make-template-previews.mjs. */
 const PREVIEWS: Readonly<Record<string, string>> = {
   article,
+  blank,
   'lab-report': labReport,
   letter,
   report,
@@ -27,11 +29,13 @@ const FIELD = 'w-full rounded-xs border border-input bg-background px-2 py-1';
 interface NewDocumentDialogProps {
   /** Creates and opens the document. Throws if that fails, and the window stays open. */
   onCreate: (document: NewDocument) => Promise<void>;
+  /** Called after a document was created and this window has closed. */
+  onCreated: () => void;
   onClose: () => void;
 }
 
 /** Shows the window above the rest of Reda. */
-export function NewDocumentDialog({ onCreate, onClose }: NewDocumentDialogProps) {
+export function NewDocumentDialog({ onCreate, onCreated, onClose }: NewDocumentDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [options, setOptions] = useState<NewDocumentOptions | null>(null);
   const [template, setTemplate] = useState('report');
@@ -56,7 +60,9 @@ export function NewDocumentDialog({ onCreate, onClose }: NewDocumentDialogProps)
     setError(null);
     try {
       await onCreate({ template, title, author });
+      // Closing gives the focus back to the button that opened this window.
       dialog.current?.close();
+      onCreated();
     } catch (reason) {
       show(reason);
     } finally {
