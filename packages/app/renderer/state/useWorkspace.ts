@@ -8,15 +8,20 @@ import {
   AutoCompiler,
   DEFAULT_COMPILE_DELAY_MS,
   bibliographyCode,
+  checkDocument,
   changeSetting,
   countWords,
+  findBlurry,
   formatForAi,
+  imageSize,
   keepNumbers,
   knowDocument,
   referenceTargets,
   type CompileProgress,
   type Diagnostic,
+  type Finding,
   type KnownDocument,
+  type LengthLimit,
   type PdfArea,
   type PlacedTarget,
   type Range,
@@ -25,7 +30,7 @@ import {
 } from '@reda/core/browser';
 import type {
   CompileReport,
-  LengthLimit,
+  DocumentChoices,
   NewDocument,
   Project,
   ProjectChange,
@@ -42,6 +47,7 @@ import {
 } from '../editor/latexEditor.ts';
 import { isTallFile } from '../editor/visual/pictures.ts';
 import type { PdfClick } from '../pdf/pdfDisplay.ts';
+import { printedImages } from '../pdf/printedImages.ts';
 import { printPdf } from '../pdf/printPdf.ts';
 
 /** What is happening right now, for the status bar. */
@@ -69,6 +75,8 @@ interface DocumentSummary {
 }
 
 const EMPTY_SUMMARY: DocumentSummary = { headings: [], words: 0, selected: 0 };
+
+const NO_CHOICES: DocumentChoices = { limit: null, ignored: [] };
 
 /** The open list of targets or sources. */
 interface Picker {
@@ -119,7 +127,10 @@ export function useWorkspace() {
   const [summary, setSummary] = useState<DocumentSummary>(EMPTY_SUMMARY);
   const [rootFile, setRootFile] = useState<string | null>(null);
   const [pages, setPages] = useState<number | null>(null);
-  const [limit, setLimit] = useState<LengthLimit | null>(null);
+  const [choices, setChoices] = useState<DocumentChoices>(NO_CHOICES);
+  const [checkCount, setCheckCount] = useState(0);
+  const [showsCheck, setShowsCheck] = useState(false);
+  const [findings, setFindings] = useState<Finding[] | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
 
@@ -246,9 +257,9 @@ export function useWorkspace() {
       // follows, so this result is of no use anymore.
       if (openFileRef.current !== file) return;
       setNotice(lastingNoticeRef.current);
-      setReport(result);
       await describe(file, result.success);
       if (openFileRef.current !== file) return;
+      setReport(result);
       diagnosticsRef.current = result.diagnostics;
       showMarks();
       setPdf((shown) => {
@@ -309,6 +320,8 @@ export function useWorkspace() {
       openFileRef.current = null;
       knownRef.current = null;
       setRootFile(null);
+      setShowsCheck(false);
+      setFindings(null);
       diagnosticsRef.current = [];
       setOpenFile(null);
       setReport(null);
@@ -737,24 +750,69 @@ export function useWorkspace() {
       .catch((error: unknown) => setNotice(messageOf(error)));
   }, []);
 
-  // Every document has its own limit.
+  // Every document has its own limit and ignored findings.
   useEffect(() => {
     let isCurrent = true;
-    const load = rootFile === null ? Promise.resolve(null) : window.reda.lengthLimit(rootFile);
+    const load =
+      rootFile === null ? Promise.resolve(NO_CHOICES) : window.reda.documentChoices(rootFile);
     load.then((loaded) => {
-      if (isCurrent) setLimit(loaded);
+      if (isCurrent) setChoices(loaded);
     }, showError);
     return () => {
       isCurrent = false;
     };
   }, [rootFile, showError]);
-  const changeLimit = useCallback(
-    (next: LengthLimit | null) => {
-      setLimit(next);
-      if (rootFile !== null) window.reda.saveLengthLimit(rootFile, next).catch(showError);
+  const changeChoices = useCallback(
+    (change: Partial<DocumentChoices>) => {
+      const next = { ...choices, ...change };
+      setChoices(next);
+      if (rootFile !== null) window.reda.saveDocumentChoices(rootFile, next).catch(showError);
     },
-    [rootFile, showError],
+    [choices, rootFile, showError],
   );
+  const changeLimit = useCallback(
+    (limit: LengthLimit | null) => changeChoices({ limit }),
+    [changeChoices],
+  );
+  const ignoreFindings = useCallback(
+    (ignored: string[]) => changeChoices({ ignored }),
+    [changeChoices],
+  );
+
+  /** Starts the check with the newest text. After that, it runs again with every compile. */
+  const startCheck = useCallback(async () => {
+    setFindings(null);
+    setShowsCheck(true);
+    await scheduler.current?.finish();
+    setCheckCount((count) => count + 1);
+  }, []);
+  const closeCheck = useCallback(() => {
+    setShowsCheck(false);
+    setFindings(null);
+  }, []);
+  const { limit } = choices;
+  useEffect(() => {
+    // Zero until the first check has the newest text.
+    if (!showsCheck || checkCount === 0 || !report || !knownRef.current) return;
+    const { info } = knownRef.current;
+    if (info.rootFile !== report.rootFile) return;
+    let isCurrent = true;
+    const run = async () => {
+      const printed = report.pdf ? await printedImages(report.pdf) : [];
+      const images = await findBlurry(info, printed, async (file, name) => {
+        const image = await window.reda.readImage(file, name);
+        return image.status === 'found' ? imageSize(image.bytes) : null;
+      });
+      const words = info.sources.reduce((sum, { text }) => sum + countWords(text), 0);
+      const { diagnostics } = report;
+      const found = checkDocument({ info, diagnostics, images, words, pages, limit });
+      if (isCurrent) setFindings(found);
+    };
+    run().catch(showError);
+    return () => {
+      isCurrent = false;
+    };
+  }, [checkCount, limit, pages, report, showError, showsCheck]);
 
   // The actions above need these, but must not be created again for every change.
   useEffect(() => {
@@ -842,6 +900,12 @@ export function useWorkspace() {
     setPages,
     limit,
     changeLimit,
+    showsCheck,
+    findings,
+    ignored: choices.ignored,
+    ignoreFindings,
+    startCheck,
+    closeCheck,
     documentText,
     showsDocumentSettings,
     toggleDocumentSettings,

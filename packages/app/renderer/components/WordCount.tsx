@@ -5,7 +5,7 @@
 
 import { cn } from 'cn';
 import { useId, useRef, useState } from 'react';
-import type { LengthLimit } from '../../shared/api.ts';
+import type { LengthLimit } from '@reda/core/browser';
 import { Button } from './ui/button.tsx';
 
 interface WordCountProps {

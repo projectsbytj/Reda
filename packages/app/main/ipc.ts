@@ -29,7 +29,7 @@ import { savedPdf, savePdf, showSavedPdf } from './pdfExport.ts';
 import { ProjectSession } from './projectSession.ts';
 import { findRecent, folderOf, listRecent, rememberFolder } from './recentFolders.ts';
 import { prepareSample } from './sample.ts';
-import { isTheme, readLimit, readSettings, updateSettings } from './settings.ts';
+import { isTheme, readChoices, readSettings, updateSettings } from './settings.ts';
 import { checkForUpdates, restartToUpdate, updateState } from './updates.ts';
 
 let session: ProjectSession | null = null;
@@ -275,20 +275,18 @@ export function registerIpcHandlers(options: IpcOptions): void {
     currentSession().pdfAreaOf(text(rootFile), text(file), number(line)),
   );
 
-  handle(IpcChannel.lengthLimit, async (_event, rootFile) => {
+  handle(IpcChannel.documentChoices, async (_event, rootFile) => {
     const document = currentSession().fullPath(text(rootFile));
-    return (await readSettings()).lengthLimits[document] ?? null;
+    return (await readSettings()).documents[document] ?? readChoices(null);
   });
 
-  handle(IpcChannel.saveLengthLimit, async (_event, rootFile, value) => {
+  handle(IpcChannel.saveDocumentChoices, async (_event, rootFile, value) => {
     const document = currentSession().fullPath(text(rootFile));
-    const limit = readLimit(value);
-    await updateSettings(({ lengthLimits }) => {
+    const choices = readChoices(value);
+    await updateSettings(({ documents }) => {
       // Added again at the end, because the oldest ones are forgotten first.
-      const others = Object.entries(lengthLimits).filter(([name]) => name !== document);
-      return {
-        lengthLimits: { ...Object.fromEntries(others), ...(limit && { [document]: limit }) },
-      };
+      const others = Object.entries(documents).filter(([name]) => name !== document);
+      return { documents: { ...Object.fromEntries(others), [document]: choices } };
     });
   });
 

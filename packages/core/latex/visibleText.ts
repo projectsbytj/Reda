@@ -7,18 +7,13 @@ import { scanLatex, type LatexNode, type Range } from './scanLatex.ts';
 /** A word, also with an apostrophe or a hyphen in it, or a number. */
 const WORD = /[\p{L}\p{N}\p{M}]+(?:['’.,\-‑][\p{L}\p{N}\p{M}]+)*/gu;
 
-/**
- * Returns the text that a reader sees as words. Equations, cells of tables, comments and
- * code are left out; captions and headings are part of it.
- *
- * @param range Only this part of the text.
- */
-export function visibleText(
-  text: string,
-  nodes: readonly LatexNode[] = scanLatex(text),
-  range: Range = { from: 0, to: text.length },
-): string {
-  const replaced: (Range & { insert: string })[] = [];
+interface Replacement extends Range {
+  insert: string;
+}
+
+/** Lists the code in a text, with what a reader sees instead. */
+function hiddenCode(nodes: readonly LatexNode[]): Replacement[] {
+  const replaced: Replacement[] = [];
   const replace = (from: number, to: number, insert: string) => {
     if (from < to) replaced.push({ from, to, insert });
   };
@@ -54,16 +49,40 @@ export function visibleText(
         replace(from, to, node.kind === 'comment' ? '' : ' ');
     }
   }
-  replaced.sort((a, b) => a.from - b.from);
+  return replaced.sort((a, b) => a.from - b.from);
+}
+
+/**
+ * Returns the text that a reader sees as words. Equations, cells of tables, comments and
+ * code are left out; captions and headings are part of it.
+ *
+ * @param range Only this part of the text.
+ */
+export function visibleText(
+  text: string,
+  nodes: readonly LatexNode[] = scanLatex(text),
+  range: Range = { from: 0, to: text.length },
+): string {
   let result = '';
   let at = range.from;
-  for (const { from, to, insert } of replaced) {
+  for (const { from, to, insert } of hiddenCode(nodes)) {
     if (to <= at) continue;
     if (from >= range.to) break;
     result += text.slice(at, Math.max(at, from)) + insert;
     at = Math.max(at, to);
   }
   return result + text.slice(at, Math.max(at, range.to));
+}
+
+/** Replaces all code with a character that is in no word, so that every position stays. */
+export function maskCode(text: string, nodes: readonly LatexNode[] = scanLatex(text)): string {
+  let result = '';
+  for (const { from, to } of hiddenCode(nodes)) {
+    if (to <= result.length) continue;
+    const start = Math.max(from, result.length);
+    result += text.slice(result.length, start) + '\0'.repeat(to - start);
+  }
+  return result + text.slice(result.length);
 }
 
 /** Counts the words that visibleText returns. */

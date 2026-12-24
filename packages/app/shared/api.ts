@@ -15,6 +15,7 @@ import type {
   DocumentInfo,
   FileChange,
   ImageResult,
+  LengthLimit,
   Passage,
   PdfArea,
   SaveResult,
@@ -109,10 +110,11 @@ export interface Settings {
   automaticUpdates: boolean;
 }
 
-/** The most words or pages that a document may have. */
-export interface LengthLimit {
-  unit: 'words' | 'pages';
-  value: number;
+/** What the user has chosen for one document, which is not part of the document itself. */
+export interface DocumentChoices {
+  limit: LengthLimit | null;
+  /** Ids of findings of the check that are there on purpose. */
+  ignored: string[];
 }
 
 /** What is known about a newer version of Reda. */
@@ -212,9 +214,9 @@ export interface RedaApi {
   sourceAt(rootFile: string, page: number, x: number, y: number): Promise<SourceLine | null>;
   /** Finds where a source line is in the PDF of a main document. */
   pdfAreaOf(rootFile: string, file: string, line: number): Promise<PdfArea | null>;
-  /** The limit that the user has set for a main document, or null. */
-  lengthLimit(rootFile: string): Promise<LengthLimit | null>;
-  saveLengthLimit(rootFile: string, limit: LengthLimit | null): Promise<void>;
+  /** What the user has chosen for a main document. */
+  documentChoices(rootFile: string): Promise<DocumentChoices>;
+  saveDocumentChoices(rootFile: string, choices: DocumentChoices): Promise<void>;
   getSettings(): Promise<Settings>;
   /** Changes some settings and keeps the others. */
   saveSettings(settings: Partial<Settings>): Promise<void>;
@@ -276,8 +278,8 @@ export const IpcChannel = {
   showSavedPdf: 'pdf:show-saved',
   sourceAt: 'pdf:source-at',
   pdfAreaOf: 'pdf:area-of',
-  lengthLimit: 'limit:get',
-  saveLengthLimit: 'limit:save',
+  documentChoices: 'choices:get',
+  saveDocumentChoices: 'choices:save',
   getSettings: 'settings:get',
   saveSettings: 'settings:save',
   getAiAppConfig: 'ai:get-app-config',

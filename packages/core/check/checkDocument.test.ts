@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import type { DocumentInfo } from '../project/documentInfo.ts';
+import { checkDocument, type CheckFacts } from './checkDocument.ts';
+import { findBlurry, imageSize } from './images.ts';
+
+const infoOf = (body: string): DocumentInfo => ({
+  rootFile: 'main.tex',
+  sources: [
+    {
+      file: 'main.tex',
+      text: `\\documentclass{article}\n\\newcommand{\\note}{TODO}\n\\begin{document}\n${body}\n\\end{document}`,
+    },
+  ],
+  labels: {},
+  citations: {},
+  bibliography: [],
+});
+
+const check = (body: string, facts: Partial<CheckFacts> = {}) =>
+  checkDocument({
+    info: infoOf(body),
+    diagnostics: [],
+    images: [],
+    words: 0,
+    pages: 1,
+    limit: null,
+    ...facts,
+  });
+const titles = (body: string) => check(body).map(({ title, line }) => `${line}: ${title}`);
+
+const FIGURE =
+  '\\begin{figure}\n\\includegraphics{a}\n\\caption{Beam}\\label{fig:a}\n\\end{figure}';
+
+describe('checkDocument', () => {
+  it('finds nothing in a finished document', () => {
+    expect(
+      titles(
+        `See Figure~\\ref{fig:a}. % TODO the the\n${FIGURE}\nAll that that had had $a a$ no-no no \\verb|TODO| ha ha-ha.`,
+      ),
+    ).toEqual([]);
+  });
+
+  it('finds notes and repeated words, with a fix', () => {
+    expect(titles('A TODO here.\n\nIs the the end.\n\\todo{x}\nOne\none ???')).toEqual([
+      '4: `TODO` is still in the text',
+      '6: `the` is written twice',
+      '7: `\\todo` is still in the text',
+      '8: `One` is written twice',
+      '9: `???` is still in the text',
+    ]);
+    const [, repeated] = check('A TODO here.\n\nIs the the end.');
+    expect(repeated!.fix).toMatchObject({ line: 6, find: 'the the', replace: 'the' });
+    expect(check('One\none')[0]!.fix).toBeUndefined();
+  });
+
+  it('finds figures and tables without a caption or a reference', () => {
+    expect(titles(FIGURE)).toEqual(['4: Figure 1 is not mentioned in the text']);
+    expect(titles(`${FIGURE} \\hyperref[fig:a]{there}`)).toEqual([]);
+    expect(titles(FIGURE.replace('Beam', ' '))).toEqual(['4: This figure has an empty caption']);
+    const table = '\\begin{table}\\begin{tabular}{l}a\\end{tabular}\\end{table}';
+    expect(titles(table)).toEqual(['4: This table has no caption']);
+    const inner = FIGURE.replace(
+      '\\includegraphics{a}',
+      '\\begin{subfigure}{1cm}\\caption{L}\\label{fig:l}\\end{subfigure}',
+    );
+    expect(titles(`\\ref{fig:l}\n${inner}`)).toEqual([]);
+  });
+
+  it('keeps the id of a finding when the text around it changes', () => {
+    const [first] = check(`Is the the end.\n${FIGURE}`);
+    const later = check(`New line.\n\nIs the the end.\n${FIGURE}`);
+    expect(later.map(({ id }) => id)).toContain(first!.id);
+    const twice = check('a a\n\na a').map(({ id }) => id);
+    expect(new Set(twice).size).toBe(2);
+  });
+
+  it('includes the problems of the compile and the limit', () => {
+    const diagnostics = [
+      { file: 'main.tex', line: 3, severity: 'error' as const, raw: 'x', title: 'Bad' },
+      { file: 'main.tex', line: 4, severity: 'badbox' as const, raw: 'y', title: 'Wide' },
+    ];
+    const findings = check('Text', {
+      diagnostics,
+      words: 500,
+      limit: { unit: 'words', value: 400 },
+    });
+    expect(findings.map(({ title, canIgnore }) => [title, canIgnore])).toEqual([
+      ['Bad', false],
+      ['Wide', true],
+      ['The document has 500 words, but the limit is 400', true],
+    ]);
+    expect(check('Text', { pages: 2, limit: { unit: 'pages', value: 2 } })).toEqual([]);
+  });
+});
+
+describe('images', () => {
+  const png = Uint8Array.from([
+    0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 1, 44, 0, 0, 0, 200,
+    8,
+  ]);
+
+  it('reads sizes', () => {
+    expect(imageSize(png)).toEqual({ width: 300, height: 200 });
+    const jpeg = Uint8Array.from([
+      0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xc2, 0, 17, 8, 0, 200, 1, 44, 3, 0, 0, 0,
+    ]);
+    expect(imageSize(jpeg)).toEqual({ width: 300, height: 200 });
+    expect(imageSize(new TextEncoder().encode('%PDF-1.7'))).toBeNull();
+  });
+
+  it('finds the file of a coarse image', async () => {
+    const info = infoOf('\\includegraphics{b}\n\\includegraphics[width=5cm]{a.png}');
+    const printed = [
+      { width: 300, height: 200, resolution: 80 },
+      { width: 10, height: 10, resolution: 300 },
+    ];
+    const sizeOf = async (_file: string, name: string) =>
+      name === 'a.png' ? imageSize(png) : { width: 10, height: 10 };
+    const images = await findBlurry(info, printed, sizeOf);
+    expect(images).toMatchObject([{ name: 'a.png', resolution: 80 }]);
+    const findings = check('', { info, images });
+    expect(findings.map(({ title, line }) => [line, title])).toEqual([
+      [5, '`a.png` prints at 80 dots per inch'],
+    ]);
+  });
+});

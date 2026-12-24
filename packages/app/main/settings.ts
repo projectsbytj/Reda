@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
 import { DEFAULT_COMPILE_DELAY_MS } from '@reda/core';
-import { THEMES, type LengthLimit, type Settings, type Theme } from '../shared/api.ts';
+import { THEMES, type DocumentChoices, type Settings, type Theme } from '../shared/api.ts';
 
 /** The settings plus what only the main process needs. */
 export interface StoredSettings extends Settings {
@@ -20,8 +20,8 @@ export interface StoredSettings extends Settings {
   author: string;
   /** Where the PDF of a main document was saved, both as full paths, the newest last. */
   savedPdfs: Record<string, string>;
-  /** The limit for main documents, by their full path, the newest last. */
-  lengthLimits: Record<string, LengthLimit>;
+  /** Choices for main documents, by their full path, the newest last. */
+  documents: Record<string, DocumentChoices>;
 }
 
 /** Limits for the countdown: shorter would compile in the middle of words. */
@@ -29,7 +29,8 @@ const MIN_DELAY_MS = 500;
 const MAX_DELAY_MS = 60_000;
 const MAX_RECENT = 8;
 const MAX_SAVED_PDFS = 100;
-const MAX_LIMITS = 100;
+const MAX_DOCUMENTS = 100;
+const MAX_IGNORED = 1000;
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
@@ -64,13 +65,10 @@ export async function readSettings(): Promise<StoredSettings> {
         .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
         .slice(-MAX_SAVED_PDFS),
     ),
-    lengthLimits: Object.fromEntries(
-      Object.entries(Object(stored['lengthLimits']) as Record<string, unknown>)
-        .flatMap(([document, value]) => {
-          const limit = readLimit(value);
-          return limit ? [[document, limit] as const] : [];
-        })
-        .slice(-MAX_LIMITS),
+    documents: Object.fromEntries(
+      Object.entries(Object(stored['documents']) as Record<string, unknown>)
+        .map(([document, choices]) => [document, readChoices(choices)] as const)
+        .slice(-MAX_DOCUMENTS),
     ),
     lastFolder: typeof folder === 'string' ? folder : null,
   };
@@ -97,11 +95,17 @@ export function updateSettings(
   return update;
 }
 
-/** Checks a limit that comes from the interface or the file; null if it is not one. */
-export function readLimit(stored: unknown): LengthLimit | null {
-  const { unit, value } = Object(stored) as Record<string, unknown>;
-  if (unit !== 'words' && unit !== 'pages') return null;
-  return typeof value === 'number' && value >= 1 ? { unit, value: Math.round(value) } : null;
+/** Checks choices that come from the interface or the file. Anything invalid is left out. */
+export function readChoices(stored: unknown): DocumentChoices {
+  const { limit, ignored } = Object(stored) as Record<string, unknown>;
+  const { unit, value } = Object(limit) as Record<string, unknown>;
+  const isLimit = (unit === 'words' || unit === 'pages') && typeof value === 'number' && value >= 1;
+  return {
+    limit: isLimit ? { unit, value: Math.round(value) } : null,
+    ignored: Array.isArray(ignored)
+      ? ignored.filter((id): id is string => typeof id === 'string').slice(-MAX_IGNORED)
+      : [],
+  };
 }
 
 /** Checks a theme that comes from the interface. */

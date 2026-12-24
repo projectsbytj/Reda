@@ -4,32 +4,9 @@
  */
 
 import path from 'node:path';
-import { crc32, deflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AppDriver } from './appDriver.ts';
-
-/** Creates a PNG image in one shade of grey, from 0 for black to 255 for white. */
-function png(width: number, height: number, shade: number): Buffer {
-  const part = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(data.length);
-    const check = Buffer.alloc(4);
-    check.writeUInt32BE(crc32(body));
-    return Buffer.concat([length, body, check]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8; // bits per dot; the other settings are 0
-  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width, shade)]);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    part('IHDR', header),
-    part('IDAT', deflateSync(Buffer.concat(Array<Buffer>(height).fill(row)))),
-    part('IEND', Buffer.alloc(0)),
-  ]);
-}
+import { png } from './png.ts';
 
 /** A PDF page of 200 by 100 points that is completely black. */
 const PDF = (() => {

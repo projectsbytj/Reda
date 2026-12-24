@@ -258,6 +258,14 @@ export function App() {
                     onGoTo={(diagnostic) => void workspace.goTo(diagnostic)}
                     onFix={(diagnostic) => void workspace.applyFix(diagnostic)}
                     onCopy={workspace.copyForAi}
+                    canCheck={openFile !== null}
+                    showsCheck={workspace.showsCheck}
+                    findings={workspace.findings}
+                    ignored={workspace.ignored}
+                    onIgnore={workspace.ignoreFindings}
+                    onCheck={() => void workspace.startCheck()}
+                    onCloseCheck={workspace.closeCheck}
+                    onSavePdf={() => void workspace.savePdf(true)}
                   />
                 </div>
               </ResizablePanel>

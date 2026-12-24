@@ -147,6 +147,16 @@ The bar at the bottom counts the words of the whole document, or of the selectio
 count; equations, tables and citations do not. Click the number to set a limit in words or pages. The
 number turns red above it.
 
+## Check before handing in
+
+Open the problem list and click **Check document**. Reda compiles once more and lists what LaTeX accepts
+but a reader would notice: broken references, figures and tables without a caption or never mentioned in
+the text, leftover notes such as TODO, repeated words, text that runs into the margin, blurry images, and
+a document above its limit. Click a line to go there.
+
+**Ignore** hides something that is there on purpose, also the next time. The list follows your changes,
+and when it is empty you can save the PDF from there.
+
 ## The visual view
 
 Click **Visual** above the editor, or press Ctrl+Alt+V.

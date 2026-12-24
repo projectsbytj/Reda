@@ -65,7 +65,7 @@ it('lists the headings of all files, counts words and keeps a limit', async () =
   await page.getByLabel('Most pages').fill('9');
   await page.keyboard.press('Enter');
   await expect.poll(() => count.textContent()).toMatch(/^412 words, 2 of 9 pages$/);
-  expect(Object.values(driver.settings()['lengthLimits'] as object)).toEqual([
-    { unit: 'pages', value: 9 },
-  ]);
+  await expect
+    .poll(() => Object.values(Object(driver.settings()['documents'])))
+    .toEqual([{ limit: { unit: 'pages', value: 9 }, ignored: [] }]);
 });

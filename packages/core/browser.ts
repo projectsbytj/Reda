@@ -35,6 +35,8 @@ export * from './latex/figure.ts';
 export * from './latex/formula.ts';
 export * from './latex/table.ts';
 export * from './latex/tableGrid.ts';
+export * from './check/checkDocument.ts';
+export * from './check/images.ts';
 export { insertFloat } from './latex/insertFloat.ts';
 export * from './latex/references.ts';
 export * from './latex/targets.ts';

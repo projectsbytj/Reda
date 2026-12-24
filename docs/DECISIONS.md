@@ -398,3 +398,13 @@ The user asked for revision control with Git inside Reda, without GitHub. A back
   so the tooltip says what counts.
 - **Limits are in Reda's settings, not in the document**, like the place of the saved PDF.
 - **`@codemirror/autocomplete`** (6.20.4, MIT) was already part of the editor. It draws the lists.
+
+## Check before handing in (2026-12-23)
+
+- **A finding is a `Diagnostic`**, so the problem panel shows it like a problem of the compiler.
+- **Ignored findings are remembered by their text, not their line**, so they stay ignored when lines are
+  added above. They are in Reda's settings, for each main document. Errors cannot be ignored.
+- **The sharpness comes from the PDF**, because only there the printed size is certain. The PDF has no file
+  names, so images are matched by their number of dots. Below 150 dots per inch is reported.
+- **"that that" and "had had" are not reported**, because they are often correct.
+- **Commands before `\begin{document}` are not searched for notes.** They define commands and print nothing.
