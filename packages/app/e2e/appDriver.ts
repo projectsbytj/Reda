@@ -39,6 +39,18 @@ export class AppDriver {
     });
   }
 
+  /** Full path of the project folder. */
+  get project(): string {
+    return path.join(this.#folder, 'project');
+  }
+
+  /** Makes the app delete files at once, so that a test does not fill the real recycle bin. */
+  async replaceRecycleBin(): Promise<void> {
+    await this.app.evaluate(({ shell }) => {
+      shell.trashItem = async (file) => process.getBuiltinModule('fs').promises.rm(file);
+    });
+  }
+
   /** Starts the app with these files open; the keys are file names. */
   static async start(files: Record<string, string | Uint8Array>): Promise<AppDriver> {
     const driver = await AppDriver.launch(files, (project) => ({ lastFolder: project }));

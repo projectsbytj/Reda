@@ -16,6 +16,7 @@ import { NewDocumentDialog } from './components/NewDocumentDialog.tsx';
 import { Outline } from './components/Outline.tsx';
 import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
+import { ReviewBar } from './components/ReviewBar.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { ValuesPanel } from './components/ValuesPanel.tsx';
@@ -144,6 +145,8 @@ export function App() {
           update={update}
           automaticUpdates={workspace.automaticUpdates}
           onChangeUpdates={workspace.changeAutomaticUpdates}
+          reviewAiEdits={workspace.reviewAiEdits}
+          onChangeReview={workspace.changeReviewAiEdits}
           onClose={closeSettings}
           onError={workspace.showError}
         />
@@ -261,6 +264,13 @@ export function App() {
                       onClose={workspace.closeValues}
                     />
                   )}
+                  <ReviewBar
+                    files={workspace.review}
+                    place={workspace.reviewPlace}
+                    onShow={(place) => void workspace.showChange(place)}
+                    onDecide={workspace.decide}
+                    onDecideAll={(isKept) => void workspace.decideAll(isKept)}
+                  />
                   {workspace.sameNumber && (
                     <div
                       role="region"

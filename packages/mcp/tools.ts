@@ -18,6 +18,7 @@ import {
   readTextFile,
   replaceText,
   resolveInside,
+  ReviewStore,
   sourceExcerpt,
   TectonicAdapter,
   type CompilerAdapter,
@@ -42,6 +43,9 @@ interface LastCompile {
   success: boolean;
   startedAt: number;
 }
+
+/** A path as the app writes it: with "/", and without "./" at its start. */
+const relativeName = (file: string) => path.posix.normalize(file.replaceAll('\\', '/'));
 
 /** Wraps text as an answer. */
 const text = (value: string): Content => [{ type: 'text', text: value }];
@@ -113,7 +117,14 @@ export class RedaTools {
   async editDocument(file: string, oldText: string, newText: string): Promise<Content> {
     const root = await this.#projectFolder();
     await this.#keepVersion(root);
-    const { firstLine, lastLine } = await replaceText(root, file, oldText, newText);
+    const { firstLine, lastLine } = await replaceText(
+      root,
+      file,
+      oldText,
+      newText,
+      (before, edit) =>
+        this.#remember(root, (review) => review.addEdit(relativeName(file), before, edit)),
+    );
     const place = firstLine === lastLine ? `line ${firstLine}` : `lines ${firstLine}-${lastLine}`;
     return text(`Saved. The new text is at ${place} of ${file}.`);
   }
@@ -123,6 +134,7 @@ export class RedaTools {
     const root = await this.#projectFolder();
     await this.#keepVersion(root);
     const name = await createFile(root, file, content);
+    await this.#remember(root, (review) => review.addFile(name));
     return text(`Created ${name}.`);
   }
 
@@ -200,6 +212,16 @@ export class RedaTools {
       // The user asked for the edit, and a folder can be too large for a history. The output
       // for errors is the only one that is not part of the connection with the AI app.
       console.error('Saving a version', error);
+    }
+  }
+
+  /** Notes a change, so that the user can keep it or undo it in Reda. */
+  async #remember(root: string, note: (review: ReviewStore) => Promise<void>): Promise<void> {
+    try {
+      await note(new ReviewStore(root));
+    } catch (error) {
+      // The user asked for the edit, and can still go back to the version before it.
+      console.error('Remembering an edit', error);
     }
   }
 

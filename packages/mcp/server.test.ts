@@ -9,7 +9,13 @@ import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { History, type CompilerAdapter, type CompileRequest, type CompileResult } from '@reda/core';
+import {
+  History,
+  ReviewStore,
+  type CompilerAdapter,
+  type CompileRequest,
+  type CompileResult,
+} from '@reda/core';
 import manifest from './manifest.json' with { type: 'json' };
 import { createServer } from './server.ts';
 import { RedaTools } from './tools.ts';
@@ -97,6 +103,15 @@ describe('MCP server', () => {
       isError: true,
       text: expect.stringContaining('not found') as string,
     });
+  });
+
+  it('remembers its changes, so the user can decide about them', async () => {
+    await call('edit_document', { file: './part.tex', old_text: 'two', new_text: '2' });
+    await call('create_document', { file: 'new.tex', text: 'New' });
+    expect(await new ReviewStore(project).list()).toMatchObject([
+      { file: 'part.tex', isNew: false, changes: [{ oldText: 'two', newText: '2' }] },
+      { file: 'new.tex', isNew: true },
+    ]);
   });
 
   it('saves a version before its first edit, so the user can go back', async () => {

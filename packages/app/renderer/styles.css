@@ -144,6 +144,35 @@
   text-decoration: line-through;
 }
 
+/* Changes by an AI assistant in the editor. */
+.review-added {
+  background: color-mix(in oklab, var(--code-argument) 22%, transparent);
+}
+
+.review-current {
+  outline: 1px solid var(--code-argument);
+}
+
+.review-removed {
+  padding: 0 2px;
+  background: color-mix(in oklab, var(--destructive) 18%, transparent);
+  color: var(--destructive);
+  text-decoration: line-through;
+  white-space: pre-wrap;
+}
+
+.review-note {
+  padding: 0 6px;
+  background: color-mix(in oklab, var(--code-argument) 22%, transparent);
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+
+.cm-tooltip.review-actions {
+  margin: 0;
+  padding: 4px;
+}
+
 /* The PDF pages; pdfDisplay.ts creates these elements. */
 .pdf-pages {
   display: flex;

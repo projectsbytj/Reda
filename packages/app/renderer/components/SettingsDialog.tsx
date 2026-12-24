@@ -43,6 +43,8 @@ interface SettingsDialogProps {
   update: UpdateState;
   automaticUpdates: boolean;
   onChangeUpdates: (automatic: boolean) => void;
+  reviewAiEdits: boolean;
+  onChangeReview: (isOn: boolean) => void;
   onClose: () => void;
   onError: (error: unknown) => void;
 }
@@ -56,6 +58,8 @@ export function SettingsDialog({
   update,
   automaticUpdates,
   onChangeUpdates,
+  reviewAiEdits,
+  onChangeReview,
   onClose,
   onError,
 }: SettingsDialogProps) {
@@ -121,7 +125,7 @@ export function SettingsDialog({
         onError={onError}
       />
 
-      <AiSettings onError={onError} />
+      <AiSettings reviewAiEdits={reviewAiEdits} onChangeReview={onChangeReview} onError={onError} />
     </dialog>
   );
 }

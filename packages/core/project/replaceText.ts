@@ -6,6 +6,7 @@
  */
 
 import fs from 'node:fs/promises';
+import type { Range } from '../latex/scanLatex.ts';
 import { encodeText, ProjectFileError, readTextFile, resolveInside } from './projectFiles.ts';
 
 /** Lines of the new text in the file, counted from 1. */
@@ -14,12 +15,17 @@ export interface ReplacedLines {
   lastLine: number;
 }
 
-/** Replaces `oldText` with `newText` in a project file, keeping its line endings. */
+/**
+ * Replaces `oldText` with `newText` in a project file, keeping its line endings.
+ *
+ * @param onEdit Called before the file is written, with the text before the edit.
+ */
 export async function replaceText(
   root: string,
   file: string,
   oldText: string,
   newText: string,
+  onEdit?: (text: string, edit: Range & { insert: string }) => Promise<void>,
 ): Promise<ReplacedLines> {
   const fullPath = await resolveInside(root, file);
   const { text, format } = await readTextFile(fullPath);
@@ -39,6 +45,7 @@ export async function replaceText(
     );
   }
 
+  await onEdit?.(text, { from: start, to: start + find.length, insert: replacement });
   const changed = text.slice(0, start) + replacement + text.slice(start + find.length);
   await fs.writeFile(fullPath, encodeText(changed, format), 'utf8');
   const firstLine = text.slice(0, start).split('\n').length;

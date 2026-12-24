@@ -63,7 +63,7 @@ function compareLists(before: string[], now: string[], maxEditLength: number): S
 }
 
 /** Compares the words of a passage. */
-function compareWords(before: string, now: string): DiffPart[] {
+export function compareWords(before: string, now: string): DiffPart[] {
   const steps = compareLists(before.match(TOKENS) ?? [], now.match(TOKENS) ?? [], MAX_WORD_EDITS);
   // When several words in a row were replaced, only the spaces between them are the same.
   // Showing the words as one replacement is easier to read.

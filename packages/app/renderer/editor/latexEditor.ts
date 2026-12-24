@@ -19,6 +19,8 @@ import {
   contextAt,
   escapeText,
   findDoi,
+  endOf,
+  findChanges,
   findWord,
   insertCitation,
   insertFigure,
@@ -35,6 +37,7 @@ import {
   textPosition,
   toggleList,
   toggleStyle,
+  type AiChange,
   type Bibliography,
   type Diagnostic,
   type ImageResult,
@@ -52,6 +55,7 @@ import {
 import { completions } from './completions.ts';
 import { factsOf, knowledgeField, setKnowledge, type DocumentFacts } from './documentFacts.ts';
 import type { InsertKind } from './insertCommands.ts';
+import { reviewField, reviewMarks, setReview } from './reviewMarks.ts';
 import { draftOf, valueButton } from './valueButton.ts';
 import { documentHost } from './visual/documentHost.ts';
 import { chooseImage } from './visual/figureControls.ts';
@@ -116,6 +120,10 @@ export interface EditorEvents {
    *   all of them.
    */
   onValues: (shown: ValueDraft | string | null) => void;
+  /** The user keeps or undoes the change by an assistant that is marked now. */
+  onDecide: (isKept: boolean) => void;
+  /** The user has typed in changes by an assistant, or has taken back a decision. */
+  onReview: () => void;
   /** Something could not be inserted, because the document has no text yet. */
   onNoPlace: () => void;
   /** The user pressed Ctrl+S. */
@@ -252,6 +260,7 @@ export class LatexEditor {
         apply: (view, edit) => view.dispatch(toTransaction(edit, 'input.complete')),
       }),
       knowledgeField,
+      reviewMarks(events.onDecide),
       valueButton(events.isDocument, events.onValues),
       keymap.of([
         {
@@ -351,6 +360,9 @@ export class LatexEditor {
         if (update.docChanged && !this.#loading) events.onEdit();
         if (update.docChanged) events.onText(update.state.doc.toString());
         if (update.selectionSet) events.onSelection();
+        const { changes } = update.state.field(reviewField);
+        const isReviewed = changes.length !== update.startState.field(reviewField).changes.length;
+        if (isReviewed && !this.#loading) events.onReview();
         if (update.docChanged) {
           for (const range of this.#waiting) {
             range.from = update.changes.mapPos(range.from, 1);
@@ -575,6 +587,59 @@ export class LatexEditor {
       ...toTransaction(edit, 'input.panel'),
       annotations: [isRuled.of(true), isolateHistory.of('full')],
       scrollIntoView: false,
+    });
+  }
+
+  /** The changes by an assistant that are left, at their places of now. */
+  get review(): AiChange[] {
+    return findChanges(this.text, this.#view.state.field(reviewField).changes);
+  }
+
+  /**
+   * Marks changes by an assistant.
+   *
+   * @param isShown False to only remember them until the user wants to see them.
+   */
+  setReview(changes: readonly AiChange[], isShown: boolean, current: string | null): void {
+    const placed = findChanges(this.text, changes);
+    this.#loading = true;
+    this.#view.dispatch({ effects: setReview.of({ changes: placed, isShown, current }) });
+    this.#loading = false;
+  }
+
+  /** Shows one of the changes. */
+  showChange(id: string): void {
+    const { changes } = this.#view.state.field(reviewField);
+    const change = changes.find((entry) => entry.id === id);
+    if (!change) return;
+    this.#view.dispatch({
+      effects: [
+        setReview.of({ changes, isShown: true, current: id }),
+        EditorView.scrollIntoView(change.from, { y: 'center' }),
+      ],
+    });
+  }
+
+  /** Decides about some changes. Undoing brings the old text back; Ctrl+Z takes that back. */
+  decide(ids: readonly string[], isKept: boolean): void {
+    const { changes, ...rest } = this.#view.state.field(reviewField);
+    const decided = changes.filter(({ id }) => ids.includes(id));
+    const edits = isKept
+      ? []
+      : decided.map((change) => ({
+          from: change.from,
+          to: endOf(change),
+          insert: change.oldText,
+        }));
+    const moved = this.#view.state.changes(edits);
+    const left = changes
+      .filter((change) => !decided.includes(change))
+      .map((change) => ({ ...change, from: moved.mapPos(change.from, 1) }));
+    this.#view.dispatch({
+      changes: moved,
+      effects: setReview.of({ ...rest, changes: left }),
+      annotations: [isRuled.of(true), isolateHistory.of('full')],
+      userEvent: 'input.review',
     });
   }
 

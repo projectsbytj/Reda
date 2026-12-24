@@ -17,7 +17,13 @@ import {
   type Extension,
   type TransactionSpec,
 } from '@codemirror/state';
-import { EditorView, keymap, showTooltip, type Tooltip } from '@codemirror/view';
+import {
+  type DecorationSet,
+  EditorView,
+  keymap,
+  showTooltip,
+  type Tooltip,
+} from '@codemirror/view';
 import {
   readValueUse,
   valueMacros,
@@ -209,6 +215,16 @@ function isCodeAt(state: EditorState, position: number): boolean {
 /** The parts of the open document, as the visual view sees them. */
 export function visualNodes(state: EditorState): LatexNode[] {
   return state.field(visualState).nodes;
+}
+
+/** The code that the visual view does not show as text; null in the code view. */
+export function hiddenRanges(state: EditorState): DecorationSet | null {
+  return state.field(visualState, false)?.drawing.hidden ?? null;
+}
+
+/** The commands of the document that equations can use. */
+export function drawnMacros(state: EditorState): Record<string, Macro> {
+  return state.field(visualState, false)?.macros ?? {};
 }
 
 /** Turns an edit from @reda/core into one for CodeMirror. */

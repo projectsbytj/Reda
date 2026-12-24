@@ -17,6 +17,7 @@ import {
 } from 'electron';
 import {
   findDoi,
+  isChange,
   ProjectFileError,
   relativeToProject,
   type CompilerAdapter,
@@ -73,6 +74,12 @@ function text(value: unknown): string {
 /** Checks that an argument from the interface is text or left out. */
 function optionalText(value: unknown): string | undefined {
   return value === undefined ? undefined : text(value);
+}
+
+/** Checks that an argument from the interface is a list of texts. */
+function texts(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new TypeError('Expected a list');
+  return value.map(text);
 }
 
 /** Checks that an argument from the interface is a number. */
@@ -305,6 +312,27 @@ export function registerIpcHandlers(options: IpcOptions): void {
     currentSession().changeValue(text(file), valueChange(change)),
   );
 
+  handle(IpcChannel.readReview, async () => {
+    const { review } = currentSession();
+    if ((await readSettings()).reviewAiEdits) return review.list();
+    // Otherwise they would all appear when the user turns this on again.
+    if ((await review.list()).length > 0) await review.keep();
+    return [];
+  });
+
+  handle(IpcChannel.decideReview, async (_event, file, known, changes) => {
+    if (!Array.isArray(changes) || !changes.every(isChange)) {
+      throw new TypeError('Expected changes');
+    }
+    return currentSession().review.decide(text(file), texts(known), changes);
+  });
+
+  handle(IpcChannel.keepReview, async (_event, files) =>
+    currentSession().review.keep(files === undefined ? undefined : texts(files)),
+  );
+
+  handle(IpcChannel.undoReview, async (_event, files) => currentSession().undoReview(texts(files)));
+
   handle(IpcChannel.documentChoices, async (_event, rootFile) => {
     const document = currentSession().fullPath(text(rootFile));
     return (await readSettings()).documents[document] ?? readChoices(null);
@@ -321,12 +349,15 @@ export function registerIpcHandlers(options: IpcOptions): void {
   });
 
   handle(IpcChannel.getSettings, async () => {
-    const { compileDelayMs, theme, automaticUpdates } = await readSettings();
-    return { compileDelayMs, theme, automaticUpdates };
+    const { compileDelayMs, theme, automaticUpdates, reviewAiEdits } = await readSettings();
+    return { compileDelayMs, theme, automaticUpdates, reviewAiEdits };
   });
 
   handle(IpcChannel.saveSettings, async (_event, settings) => {
-    const { compileDelayMs, theme, automaticUpdates } = Object(settings) as Record<string, unknown>;
+    const { compileDelayMs, theme, automaticUpdates, reviewAiEdits } = Object(settings) as Record<
+      string,
+      unknown
+    >;
     const delay = compileDelayMs === undefined ? null : number(compileDelayMs);
     if (theme !== undefined && !isTheme(theme)) throw new TypeError('Expected a theme');
     // The page follows this without knowing about it, and so do the system's own dialogs.
@@ -335,6 +366,7 @@ export function registerIpcHandlers(options: IpcOptions): void {
       ...(delay !== null && { compileDelayMs: delay }),
       ...(theme && { theme }),
       ...(typeof automaticUpdates === 'boolean' && { automaticUpdates }),
+      ...(typeof reviewAiEdits === 'boolean' && { reviewAiEdits }),
     }));
   });
 

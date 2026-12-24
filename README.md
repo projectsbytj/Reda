@@ -189,6 +189,16 @@ Click **Visual** above the editor, or press Ctrl+Alt+V.
 Double-click in the PDF to go to that word in the editor. "Show in PDF" (Ctrl+Alt+J) goes the other
 way.
 
+## Changes by an AI assistant
+
+When an assistant edits your document through Reda's own connection, a bar above the editor says how many
+changes it made. **Review** shows them one by one: new text is green, removed text is red and crossed out.
+**Keep** or **Undo** each change, or all of them at once. Typing inside a change keeps it.
+
+The edits are saved right away, and the marks stay until you have decided, also after you close Reda. A
+file that the assistant created counts as one change. If you delete it, it goes to the recycle bin. You can
+turn the review off in the settings.
+
 ## Version history
 
 Reda saves versions of your project while you work, so you can always go back. Everything stays on your

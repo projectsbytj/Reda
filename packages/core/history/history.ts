@@ -19,7 +19,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { deflate } from 'node:zlib';
 import git from 'isomorphic-git';
-import { createHiddenFolder } from '../project/hiddenFolder.ts';
+import { prepareRedaFolder, REDA_FOLDER } from '../project/hiddenFolder.ts';
+import { withLock } from '../project/withLock.ts';
 import {
   decodeText,
   encodeText,
@@ -40,8 +41,6 @@ import {
   type VersionList,
 } from './version.ts';
 
-/** Hidden folder for what Reda keeps in a project. */
-const REDA_FOLDER = '.reda';
 const BRANCH = 'refs/heads/main';
 /** No name or email address of the user, because a history may be shared with the folder. */
 const AUTHOR = { name: 'Reda', email: 'reda@localhost' };
@@ -58,27 +57,11 @@ const MAX_NAME_LENGTH = 100;
 const MAX_FILE_BYTES = 50 * 1024 ** 2;
 const MAX_TOTAL_BYTES = 500 * 1024 ** 2;
 
-/** How long to wait for another program, such as the MCP server, that saves a version. */
-const LOCK_WAIT_MS = 10_000;
-/** After this time, a lock counts as left behind, whatever its program is doing. */
-const LOCK_STALE_MS = 2 * 60_000;
 /** A file changed this recently could change again without getting a new time. */
 const RECENT_MS = 2000;
 
 const compress = promisify(deflate);
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
-
-/** True when the program with this number does not run anymore; false when that is unknown. */
-function hasEnded(pid: string): boolean {
-  if (!/^\d+$/.test(pid)) return false;
-  try {
-    // Signal 0 only checks whether the program exists.
-    process.kill(Number(pid), 0);
-    return false;
-  } catch (error) {
-    return codeOf(error) === 'ESRCH';
-  }
-}
 
 /**
  * Writes a file completely or not at all, by renaming a finished copy. Git never writes an
@@ -490,8 +473,8 @@ export class History {
   }
 
   /** Creates the empty history if it is not there yet. */
-  async #prepare(folder: string): Promise<void> {
-    await createHiddenFolder(folder);
+  async #prepare(): Promise<void> {
+    await prepareRedaFolder(this.#root);
     await fs.mkdir(this.#gitdir, { recursive: true });
     // In a project from someone else, the folder could be a link to another place.
     const place = await fs.realpath(this.#gitdir);
@@ -499,8 +482,6 @@ export class History {
     if (place !== expected) {
       throw new ProjectFileError('The folder .reda is a link, so Reda cannot save versions in it.');
     }
-    // Keeps the history out of the user's own Git repository, without changing their files.
-    await fs.writeFile(path.join(folder, '.gitignore'), '*\n', { flag: 'wx' }).catch(() => {});
   }
 
   /**
@@ -508,39 +489,14 @@ export class History {
    * separate programs, and without this, one could remove the version of the other.
    */
   async #locked<T>(task: () => Promise<T>): Promise<T> {
-    const folder = path.join(this.#root, REDA_FOLDER);
-    await this.#prepare(folder);
-    const lock = path.join(folder, 'history.lock');
-    const deadline = Date.now() + LOCK_WAIT_MS;
-    for (;;) {
-      try {
-        await fs.writeFile(lock, `${process.pid}`, { flag: 'wx' });
-        break;
-      } catch (error) {
-        // Windows reports EPERM for a moment after the other program has removed its lock.
-        if (codeOf(error) !== 'EEXIST' && codeOf(error) !== 'EPERM') throw error;
-        const stats = await fs.stat(lock).catch(() => null);
-        const isLeftBehind =
-          stats &&
-          (Date.now() - stats.mtimeMs > LOCK_STALE_MS ||
-            hasEnded(await fs.readFile(lock, 'utf8').catch(() => '')));
-        if (isLeftBehind) await fs.rm(lock, { force: true });
-        else if (Date.now() < deadline) await sleep(100);
-        else if (!stats) throw error;
-        else {
-          throw new ProjectFileError(
-            'Another program is saving a version of this project. Try again in a moment.',
-          );
-        }
-      }
-    }
-    try {
+    await this.#prepare();
+    const lock = path.join(this.#root, REDA_FOLDER, 'history.lock');
+    const message = 'Another program is saving a version of this project. Try again in a moment.';
+    return withLock(lock, message, async () => {
       // Does nothing when the history exists.
       await git.init({ fs: gitFs, gitdir: this.#gitdir, bare: true, defaultBranch: 'main' });
-      return await task();
-    } finally {
-      await fs.rm(lock, { force: true });
-    }
+      return task();
+    });
   }
 
   /** Runs one task after the other, so that each sees the result of the one before. */

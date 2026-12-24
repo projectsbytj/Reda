@@ -32,6 +32,7 @@ import {
   type Quantity,
   type Range,
   type ReportValue,
+  type ReviewedFile,
   type SettingName,
   type TextContext,
   type ValueChange,
@@ -46,6 +47,7 @@ import type {
   Theme,
 } from '../../shared/api.ts';
 import type { Picked, PickerContents } from '../components/InsertPicker.tsx';
+import { placesOf, type ReviewPlace } from '../components/ReviewBar.tsx';
 import type { ShownValues } from '../components/ValuesPanel.tsx';
 import type { InsertKind } from '../editor/insertCommands.ts';
 import {
@@ -148,6 +150,10 @@ export function useWorkspace() {
   const [context, setContext] = useState<TextContext | null>(null);
   const [pdfTarget, setPdfTarget] = useState<PdfArea | null>(null);
   const [theme, setTheme] = useState<Theme>('system');
+  const [reviewAiEdits, setReviewAiEdits] = useState(true);
+  const [review, setReview] = useState<ReviewedFile[]>([]);
+  /** The change on screen; null while the user has not started to review. */
+  const [reviewPlace, setReviewPlace] = useState<ReviewPlace | null>(null);
   const [automaticUpdates, setAutomaticUpdates] = useState(true);
   const [isStarting, setIsStarting] = useState(true);
   const [showsHistory, setShowsHistory] = useState(false);
@@ -178,6 +184,8 @@ export function useWorkspace() {
   /** How often the files of the document use each command. */
   const otherUsesRef = useRef<[file: string, uses: Map<string, number>][]>([]);
   const knownRef = useRef<KnownDocument | null>(null);
+  const reviewRef = useRef<ReviewedFile[]>([]);
+  const reviewPlaceRef = useRef<ReviewPlace | null>(null);
   const textTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savingRef = useRef<Promise<void>>(Promise.resolve());
   const diagnosticsRef = useRef<Diagnostic[]>([]);
@@ -200,6 +208,44 @@ export function useWorkspace() {
     if (!(error instanceof ConflictError)) setNotice(messageOf(error));
   }, []);
 
+  /** Shows a list of changes by an assistant, and remembers it for the actions. */
+  const updateReview = useCallback((files: ReviewedFile[], place: ReviewPlace | null) => {
+    const left = files.filter(({ isNew, changes }) => isNew || changes.length > 0);
+    reviewRef.current = left;
+    reviewPlaceRef.current = left.length > 0 ? place : null;
+    setReview(left);
+    setReviewPlace(reviewPlaceRef.current);
+  }, []);
+
+  /** Reads the changes by an assistant again and marks those of the open file. */
+  const loadReview = useCallback(async () => {
+    const files = await window.reda.readReview();
+    const place = reviewPlaceRef.current;
+    const file = openFileRef.current;
+    const entry = files.find((known) => known.file === file);
+    editor.current?.setReview(entry?.changes ?? [], place !== null, place?.id ?? null);
+    updateReview(files, place);
+  }, [updateReview]);
+
+  /** Saves which changes of the open file are left, and where they are now. */
+  const saveReview = useCallback(async () => {
+    const file = openFileRef.current;
+    if (!file || !editor.current) return;
+    const entry = reviewRef.current.find((known) => known.file === file);
+    if (entry?.isNew) return;
+    const changes = editor.current.review;
+    if (!entry && changes.length === 0) return;
+    const known = [...new Set([...(entry?.changes ?? []), ...changes].map(({ id }) => id))];
+    const others = reviewRef.current.map((other) =>
+      other === entry ? { ...other, changes } : other,
+    );
+    updateReview(
+      entry ? others : [...others, { file, isNew: false, changes }],
+      reviewPlaceRef.current,
+    );
+    await window.reda.decideReview(file, known, changes);
+  }, [updateReview]);
+
   /** Writes the editor's text to the open file. */
   const write = useCallback(
     async (file: string, text: string, overwrite: boolean) => {
@@ -212,12 +258,15 @@ export function useWorkspace() {
           throw new ConflictError('The file was changed by another program.');
         }
         setConflict(null);
+        // With the new places of the changes that the user has not decided about.
+        if (openFileRef.current === file && reviewRef.current.some((known) => known.file === file))
+          await saveReview();
       } catch (error) {
         markUnsaved(true);
         throw error;
       }
     },
-    [markUnsaved],
+    [markUnsaved, saveReview],
   );
 
   /** Saves the open file if it has unsaved edits. */
@@ -345,6 +394,7 @@ export function useWorkspace() {
         showLasting(null);
         setConflict(null);
         showMarks();
+        await loadReview().catch(showError);
         // The numbers of the last compile, until this one is done.
         await describe(file, true).catch(showError);
         scheduler.current?.compileNow();
@@ -354,7 +404,7 @@ export function useWorkspace() {
         return false;
       }
     },
-    [describe, markUnsaved, save, showError, showLasting, showMarks],
+    [describe, loadReview, markUnsaved, save, showError, showLasting, showMarks],
   );
 
   /** Shows a newly opened project. */
@@ -369,6 +419,7 @@ export function useWorkspace() {
       setFindings(null);
       setShownValues(null);
       setSameNumber(null);
+      updateReview([], null);
       diagnosticsRef.current = [];
       setOpenFile(null);
       setReport(null);
@@ -381,7 +432,7 @@ export function useWorkspace() {
       setShowsHistory(false);
       if (next.startFile) await open(next.startFile);
     },
-    [markUnsaved, open],
+    [markUnsaved, open, updateReview],
   );
 
   /** Opens another folder. The request returns null if the user cancels it. */
@@ -408,27 +459,32 @@ export function useWorkspace() {
   const openSample = useCallback(() => openProject(() => window.reda.openSample()), [openProject]);
 
   /** Reacts to changes in the project folder, for example edits made by an AI assistant. */
-  const handleChange = useCallback(async ({ files, changed }: ProjectChange) => {
-    setProject((current) => current && { ...current, files });
-    editor.current?.refreshImages(changed);
-    // A save that is under way would look like someone else's change.
-    await savingRef.current.catch(() => {});
-    const file = openFileRef.current;
-    const text =
-      file !== null && changed.includes(file) ? await window.reda.changedText(file) : null;
-    if (file !== openFileRef.current) return;
+  const handleChange = useCallback(
+    async ({ files, changed }: ProjectChange) => {
+      setProject((current) => current && { ...current, files });
+      editor.current?.refreshImages(changed);
+      // A save that is under way would look like someone else's change.
+      await savingRef.current.catch(() => {});
+      const file = openFileRef.current;
+      const text =
+        file !== null && changed.includes(file) ? await window.reda.changedText(file) : null;
+      if (file !== openFileRef.current) return;
 
-    if (file !== null && text !== null) {
-      if (unsavedRef.current) {
-        setConflict({ deleted: false });
-        return;
+      if (file !== null && text !== null) {
+        if (unsavedRef.current) {
+          setConflict({ deleted: false });
+          return;
+        }
+        editor.current?.update(text);
+        await window.reda.acceptChange(file, text);
       }
-      editor.current?.update(text);
-      await window.reda.acceptChange(file, text);
-    }
-    // Reda's own save of the open file needs no extra compile; anything else does.
-    if (text !== null || changed.some((name) => name !== file)) scheduler.current?.compileNow();
-  }, []);
+      // Also for files that are not open.
+      await loadReview();
+      // Reda's own save of the open file needs no extra compile; anything else does.
+      if (text !== null || changed.some((name) => name !== file)) scheduler.current?.compileNow();
+    },
+    [loadReview],
+  );
 
   /**
    * Shows files that an older version has replaced. The editor would notice this by itself a
@@ -479,12 +535,13 @@ export function useWorkspace() {
           }
           setConflict(null);
         }
+        await loadReview();
         scheduler.current?.compileNow();
       } catch (error) {
         showError(error);
       }
     },
-    [markUnsaved, showError, write],
+    [loadReview, markUnsaved, showError, write],
   );
 
   /** Creates a document from a template and shows it. Throws if that fails. */
@@ -801,6 +858,107 @@ export function useWorkspace() {
     [sameNumber, showNextSame],
   );
 
+  /** Shows a change by an assistant, which can be in another file. */
+  const showChange = useCallback(
+    async (place: ReviewPlace) => {
+      reviewPlaceRef.current = place;
+      if (!(await open(place.file))) return;
+      updateReview(reviewRef.current, place);
+      if (place.id !== null) editor.current?.showChange(place.id);
+    },
+    [open, updateReview],
+  );
+
+  /** Closes files that are about to disappear, so that the editor does not save them again. */
+  const leaveFiles = useCallback(
+    async (files: string[]) => {
+      if (!openFileRef.current || !files.includes(openFileRef.current)) return;
+      const other = filesRef.current.find((file) => canBeVisual(file) && !files.includes(file));
+      if (other && (await open(other))) return;
+      openFileRef.current = null;
+      setOpenFile(null);
+      setReport(null);
+      setPdf(null);
+      editor.current?.load('');
+      markUnsaved(false);
+    },
+    [markUnsaved, open],
+  );
+
+  /** Keeps or undoes the change on screen, and shows the next one. */
+  const decide = useCallback(
+    (isKept: boolean) => {
+      const place = reviewPlaceRef.current;
+      if (!place) return;
+      const run = async () => {
+        const before = placesOf(reviewRef.current);
+        const isPlace = ({ file, id }: ReviewPlace) => file === place.file && id === place.id;
+        const index = before.findIndex(isPlace);
+        if (place.id !== null) {
+          editor.current?.decide([place.id], isKept);
+          await saveReview();
+          if (!isKept) scheduler.current?.compileNow();
+        } else if (isKept) await window.reda.keepReview([place.file]);
+        else {
+          await leaveFiles([place.file]);
+          await window.reda.undoReview([place.file]);
+        }
+        if (place.id === null) await loadReview();
+        const left = placesOf(reviewRef.current);
+        const next = left[Math.min(Math.max(index, 0), left.length - 1)];
+        if (next) await showChange(next);
+        else {
+          updateReview([], null);
+          editor.current?.setReview([], false, null);
+          editor.current?.focus();
+        }
+      };
+      run().catch(showError);
+    },
+    [leaveFiles, loadReview, saveReview, showChange, showError, updateReview],
+  );
+
+  /** Keeps or undoes all changes in all files. */
+  const decideAll = useCallback(
+    async (isKept: boolean) => {
+      try {
+        await save();
+        const files = reviewRef.current;
+        if (isKept) await window.reda.keepReview();
+        else {
+          await leaveFiles(files.filter(({ isNew }) => isNew).map(({ file }) => file));
+          const open = files.find(({ file }) => file === openFileRef.current);
+          if (open) {
+            // In the editor, so that Ctrl+Z works.
+            editor.current?.decide(
+              open.changes.map(({ id }) => id),
+              false,
+            );
+            await save();
+          }
+          await window.reda.undoReview(
+            files.filter((file) => file !== open).map(({ file }) => file),
+          );
+        }
+        reviewPlaceRef.current = null;
+        await loadReview();
+        scheduler.current?.compileNow();
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [leaveFiles, loadReview, save, showError],
+  );
+
+  /** Changes and remembers whether the user decides about changes by an assistant. */
+  const changeReviewAiEdits = useCallback(
+    (isOn: boolean) => {
+      setReviewAiEdits(isOn);
+      window.reda.saveSettings({ reviewAiEdits: isOn }).then(loadReview).catch(showError);
+    },
+    [loadReview, showError],
+  );
+
   /** Creates the editor in an element of the page. Returns a function that removes it. */
   const attachEditor = useCallback(
     (parent: HTMLElement) => {
@@ -817,6 +975,8 @@ export function useWorkspace() {
         onNoPlace: () => setNotice('This file has no text to insert something in yet.'),
         onSettings: () => toggleDocumentSettings(true),
         onValues: showValues,
+        onDecide: decide,
+        onReview: () => void saveReview().catch(showError),
         onSave: () => scheduler.current?.compileNow(),
         onShowInPdf: () => void showInPdf(),
         onSwitchMode: () => changeMode(modeRef.current === 'code' ? 'visual' : 'code'),
@@ -839,11 +999,14 @@ export function useWorkspace() {
     [
       changeMode,
       cite,
+      decide,
       goToTarget,
       insertImages,
       markUnsaved,
       openPicker,
       replaceImage,
+      saveReview,
+      showError,
       showInPdf,
       showValues,
       summarizeSoon,
@@ -1018,6 +1181,7 @@ export function useWorkspace() {
       setCompileDelayMs(settings.compileDelayMs);
       setTheme(settings.theme);
       setAutomaticUpdates(settings.automaticUpdates);
+      setReviewAiEdits(settings.reviewAiEdits);
       scheduler.current?.setDelay(settings.compileDelayMs);
       const last = await window.reda.reopenLastFolder();
       if (active) await enterProject(last);
@@ -1062,6 +1226,13 @@ export function useWorkspace() {
     ignoreFindings,
     startCheck,
     closeCheck,
+    review,
+    reviewPlace,
+    showChange,
+    decide,
+    decideAll,
+    reviewAiEdits,
+    changeReviewAiEdits,
     shownValues,
     closeValues,
     addValue,

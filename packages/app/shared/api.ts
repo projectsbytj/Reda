@@ -21,6 +21,8 @@ import type {
   SaveResult,
   SourceLine,
   VersionList,
+  ReviewedFile,
+  AiChange,
   ValueChange,
 } from '@reda/core/browser';
 
@@ -109,6 +111,8 @@ export interface Settings {
   theme: Theme;
   /** Look for a new version of Reda at every start. */
   automaticUpdates: boolean;
+  /** Let the user decide about each change by an AI assistant. */
+  reviewAiEdits: boolean;
 }
 
 /** What the user has chosen for one document, which is not part of the document itself. */
@@ -221,6 +225,18 @@ export interface RedaApi {
    * @returns Whether the open file must still read that file, which the editor adds.
    */
   changeValue(file: string, change: ValueChange): Promise<{ mustInclude: boolean }>;
+  /** Lists the changes by an AI assistant that the user has not decided about. */
+  readReview(): Promise<ReviewedFile[]>;
+  /**
+   * Saves which changes of a file are left.
+   *
+   * @param known Ids of all changes that the interface knew.
+   */
+  decideReview(file: string, known: string[], changes: AiChange[]): Promise<void>;
+  /** Keeps all changes in some files, or in all of them. */
+  keepReview(files?: string[]): Promise<void>;
+  /** Takes back all changes in some files. Files by the assistant go to the recycle bin. */
+  undoReview(files: string[]): Promise<void>;
   /** What the user has chosen for a main document. */
   documentChoices(rootFile: string): Promise<DocumentChoices>;
   saveDocumentChoices(rootFile: string, choices: DocumentChoices): Promise<void>;
@@ -286,6 +302,10 @@ export const IpcChannel = {
   sourceAt: 'pdf:source-at',
   pdfAreaOf: 'pdf:area-of',
   changeValue: 'values:change',
+  readReview: 'review:read',
+  decideReview: 'review:decide',
+  keepReview: 'review:keep',
+  undoReview: 'review:undo',
   documentChoices: 'choices:get',
   saveDocumentChoices: 'choices:save',
   getSettings: 'settings:get',

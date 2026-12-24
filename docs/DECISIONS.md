@@ -423,3 +423,16 @@ The user asked for revision control with Git inside Reda, without GitHub. A back
 - **A number inside a command is never offered**, such as the width of an image.
 - **An existing `values.tex` with other contents is not touched.** Reda asks to rename it.
 - **Reda does not calculate with values.**
+
+## Review of AI edits (2026-12-23)
+
+- **The MCP server records its edits, and the app shows them.** Only edits through Reda's own connection are
+  marked. Those of other programs are in the version history.
+- **The list is in `.reda/ai-changes.json`**, next to the version history, so it survives a restart.
+- **A change is found by its text and the text around it**, not only by its position, because other programs
+  can edit the file in between. A change that is not there anymore counts as decided.
+- **Edits at the same place become one change**, so that Undo brings back the text of the user, not an
+  earlier attempt of the assistant.
+- **CodeMirror's merge extension is not used.** It compares the file with one old version, so it would also
+  mark what the user typed, and it cannot draw in the visual view.
+- **Both programs use a lock for the folder `.reda`**, the same one as for the history (`withLock`).

@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { net } from 'electron';
+import { net, shell } from 'electron';
 import {
   addCitation,
   changeValue,
@@ -23,6 +23,7 @@ import {
   readSyncTex,
   relativeToProject,
   resolveInside,
+  ReviewStore,
   saveImage,
   TrackedFiles,
   VersionTimer,
@@ -70,6 +71,8 @@ export class ProjectSession {
   /** Main documents whose last compile failed, so that their PDF is older than the text. */
   readonly #outdated = new Set<string>();
   readonly #history: History;
+  /** Changes by an AI assistant that the user has not decided about. */
+  readonly review: ReviewStore;
   readonly #versionTimer = new VersionTimer(() => this.#recordVersion());
   /** Why the last automatic version could not be saved. The history page shows it. */
   #historyProblem: string | null = null;
@@ -80,6 +83,7 @@ export class ProjectSession {
     this.#root = root;
     this.#compiler = compiler;
     this.#history = new History(root);
+    this.review = new ReviewStore(root);
   }
 
   /** Opens a folder. Throws if it does not exist. */
@@ -153,6 +157,17 @@ export class ProjectSession {
   /** Changes a value of a report; see changeValue in core. */
   async changeValue(file: string, change: ValueChange): Promise<{ mustInclude: boolean }> {
     return changeValue(this.#root, file, change);
+  }
+
+  /** Takes back the changes by an AI assistant in some files. */
+  async undoReview(files: string[]): Promise<void> {
+    for (const { file, isNew } of await this.review.list()) {
+      if (!files.includes(file)) continue;
+      if (isNew) {
+        await shell.trashItem(await resolveInside(this.#root, file));
+        await this.review.keep([file]);
+      } else await this.review.undo(file);
+    }
   }
 
   /** Reports changes in the folder until the project is closed. */

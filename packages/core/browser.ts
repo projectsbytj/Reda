@@ -16,7 +16,8 @@ export { formatForAi } from './explain/copyForAi.ts';
 export type { BibliographyEntry, DocumentInfo } from './project/documentInfo.ts';
 export type { ImageResult } from './project/imageResult.ts';
 export type { SaveResult } from './project/saveResult.ts';
-export { compareTexts, type DiffPart, type Passage } from './history/compareTexts.ts';
+export * from './review/aiChange.ts';
+export { compareTexts, compareWords, type DiffPart, type Passage } from './history/compareTexts.ts';
 export type { FileChange, Version, VersionKind, VersionList } from './history/version.ts';
 export {
   AutoCompiler,

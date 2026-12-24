@@ -7,11 +7,14 @@ import { useEffect, useState } from 'react';
 import { Button } from './ui/button.tsx';
 
 interface AiSettingsProps {
+  /** Whether the user decides about each change. */
+  reviewAiEdits: boolean;
+  onChangeReview: (isOn: boolean) => void;
   onError: (error: unknown) => void;
 }
 
 /** Explains the connection and offers what each kind of app needs. */
-export function AiSettings({ onError }: AiSettingsProps) {
+export function AiSettings({ reviewAiEdits, onChangeReview, onError }: AiSettingsProps) {
   const [config, setConfig] = useState('');
   const [copied, setCopied] = useState(false);
   const [bundleShown, setBundleShown] = useState(false);
@@ -38,6 +41,14 @@ export function AiSettings({ onError }: AiSettingsProps) {
         Reda. What it reads is sent to the company behind it, unless the AI runs on your own
         computer.
       </p>
+      <label className="mt-2 flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={reviewAiEdits}
+          onChange={({ target }) => onChangeReview(target.checked)}
+        />
+        Let me keep or undo each change by the assistant
+      </label>
 
       <h4 className="mt-4 font-medium">Claude Desktop</h4>
       <div className="mt-2 space-y-2">
