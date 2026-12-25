@@ -312,11 +312,12 @@ Click the PDF first. Its border shows that the keyboard now works there.
 - **Web and mail links:** Reda shows the complete address and asks before it opens your browser or mail program. It
   never follows links to files, programs or scripts.
 
-**The PDF only has links if the document loads the package `hyperref`.** Reda does not add it by itself, because it can
-change how a document looks. For links, add this line above `\begin{document}`:
+**The PDF only has links if the document loads the package `hyperref`.** New documents
+from Reda's templates have it. In other documents Reda does not add it by itself, because it can change how they
+look. For links there, add this line above `\begin{document}`:
 
 ```latex
-\usepackage{hyperref}
+\usepackage[hidelinks]{hyperref}
 ```
 
 ## Tables and plots from data

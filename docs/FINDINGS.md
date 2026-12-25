@@ -334,7 +334,8 @@ Measured on the development laptop, outside the window:
   the end of the line.
 - **The invisible letters have another font than the picture.** Every piece has exactly the right width, but inside a
   long piece a letter can be off by a few pixels. A mark or selection can therefore start slightly beside the letter.
-- **None of the four templates loads hyperref**, so new documents have no links yet.
+- **The four templates compile with hyperref**, also together with `float`, `subcaption`, `longtable`, `siunitx`,
+  `pgfplots`, `listings` and `amssymb`.
 
 ## Formatted text on the clipboard (2026-12-25, Linux, Tectonic 0.17.0)
 

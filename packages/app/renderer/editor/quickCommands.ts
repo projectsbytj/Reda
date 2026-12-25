@@ -229,7 +229,7 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     'Links in the PDF',
     'clickable hyperlink url web address jump hyperref',
     'In the code view, add this line above \\begin{document}',
-    '\\usepackage{hyperref}',
+    '\\usepackage[hidelinks]{hyperref}',
   ),
   byHand(
     'Comment',

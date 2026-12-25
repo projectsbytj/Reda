@@ -673,6 +673,8 @@ The user asked to merge branches "just like git".
 - **Only links that hyperref made work.** The PDF of other documents contains no link at all. Guessing them, for example
   that "[3]" is a citation, would sometimes go to the wrong place, and adding the package would change the document.
   The command box (Ctrl+K) shows the line to add.
+- **The four templates load hyperref**, so that links work in every new document. The option `hidelinks` leaves the page
+  as it was. Reda adds other packages directly after `\documentclass`, so hyperref stays the last one.
 - **A link never changes the size of the pages**, even if it asks for that.
 - **If the place is in view already, Reda only marks it**, for example a footnote on the same page.
 - **The first click follows a link.** Waiting for a possible double-click would make every link slow, so a double-click
