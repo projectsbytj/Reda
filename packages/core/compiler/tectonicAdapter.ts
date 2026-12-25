@@ -14,12 +14,19 @@ import type {
   CompileRequest,
   CompileResult,
 } from './compilerAdapter.ts';
+import { ReadingFile } from './readingFile.ts';
+import { findSourceFile } from '../project/findSourceFile.ts';
 import { createHiddenFolder } from '../project/hiddenFolder.ts';
 
 /** Name of the hidden output folder. */
 export const BUILD_FOLDER = '.build';
 /** Output folder for AI assistants, which may compile at the same moment as the app. */
 export const AI_BUILD_FOLDER = '.build/ai';
+
+/** More output than this is shortened. An endless document can print hundreds of megabytes. */
+const MAX_OUTPUT = 1_000_000;
+/** How much of its beginning and of its end stays. */
+const KEPT_OUTPUT = 200_000;
 
 /** What one line of Tectonic's output means to us. */
 export type TectonicLine =
@@ -31,10 +38,12 @@ export type TectonicLine =
  * Recognises the lines of Tectonic's output that matter while it is still running.
  *
  * A failed download is only reported after Tectonic's third and last attempt, so one lost
- * network packet does not count as being offline.
+ * network packet does not count as being offline. The attempts before it are still part of the
+ * download.
  */
 export function readTectonicLine(line: string): TectonicLine {
-  const download = /^note: downloading (.+)$/.exec(line);
+  // Without "^", because LaTeX's own line can be unfinished in front of it.
+  const download = /note: downloading (.+)$/.exec(line);
   if (download?.[1]) {
     return { kind: 'progress', progress: { phase: 'downloading', file: download[1] } };
   }
@@ -42,8 +51,10 @@ export function readTectonicLine(line: string): TectonicLine {
     return { kind: 'progress', progress: { phase: 'compiling' } };
   }
   const failure = /^warning: failure fetching "(.+)" from network \((\d+)\/(\d+)\)/.exec(line);
-  if (failure?.[1] && failure[2] === failure[3]) {
-    return { kind: 'download-failed', file: failure[1] };
+  if (failure?.[1]) {
+    return failure[2] === failure[3]
+      ? { kind: 'download-failed', file: failure[1] }
+      : { kind: 'progress', progress: { phase: 'downloading', file: failure[1] } };
   }
   return { kind: 'other' };
 }
@@ -54,6 +65,7 @@ interface Run {
   output: string;
   failedDownloads: string[];
   startError?: string;
+  readingFile: string | null;
 }
 
 /** Compiles documents with a Tectonic executable. */
@@ -98,9 +110,12 @@ export class TectonicAdapter implements CompilerAdapter {
     }
 
     const log = await fs.readFile(logPath, 'utf8').catch(() => '');
-    const problem = describeProblem(run, request.signal?.aborted ?? false);
+    const success = run.exitCode === 0;
+    // It can also end by itself at the moment when it is stopped.
+    const isStopped = !success && (request.signal?.aborted ?? false);
+    const problem = describeProblem(run, isStopped);
     return {
-      success: run.exitCode === 0,
+      success,
       pdfPath: path.join(buildFolder, `${baseName}.pdf`),
       log,
       output: run.output,
@@ -109,6 +124,7 @@ export class TectonicAdapter implements CompilerAdapter {
       offline,
       notDownloaded,
       ...(problem && { problem }),
+      ...(isStopped && run.readingFile && { readingFile: run.readingFile }),
     };
   }
 
@@ -122,6 +138,9 @@ export class TectonicAdapter implements CompilerAdapter {
       '--untrusted',
       '--synctex',
       '--keep-logs',
+      // Shows what LaTeX prints while it runs. The log only exists after the end, so this is the
+      // only way to know where a compile was when it was stopped.
+      '--print',
       // For the .aux file with the numbers of all labels.
       '--keep-intermediates',
       ...(onlyCached ? ['--only-cached'] : []),
@@ -131,55 +150,98 @@ export class TectonicAdapter implements CompilerAdapter {
       request.text === undefined ? `./${path.basename(request.texFile)}` : '-',
     ];
 
+    const folder = path.dirname(request.texFile);
+    const reading = new ReadingFile((name) => findSourceFile(folder, name));
+
     return new Promise((resolve) => {
       // Arguments are passed as a list and no shell is involved, so spaces or special
       // characters in file names cannot turn into commands.
       const child = spawn(this.#executable, args, {
-        cwd: path.dirname(request.texFile),
+        cwd: folder,
         stdio: [request.text === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         windowsHide: true,
+        // LaTeX has nothing to tidy up, and this one cannot be ignored. On Windows, every signal
+        // ends the program at once.
+        killSignal: 'SIGKILL',
         ...(request.signal && { signal: request.signal }),
       });
 
       let output = '';
-      let unfinishedLine = '';
       let startError: string | undefined;
       const failedDownloads: string[] = [];
 
-      const readText = (text: string) => {
+      const addOutput = (text: string) => {
         output += text;
-        // Text arrives in pieces that can end in the middle of a line, so the last
-        // part waits until the rest of its line is there.
-        const lines = (unfinishedLine + text).split(/\r?\n/);
-        unfinishedLine = lines.pop() ?? '';
-        for (const line of lines) {
-          const meaning = readTectonicLine(line);
-          if (meaning.kind === 'progress') {
-            request.onProgress?.(meaning.progress);
-          } else if (meaning.kind === 'download-failed') {
-            failedDownloads.push(meaning.file);
-            child.kill();
-          }
+        if (output.length > MAX_OUTPUT) {
+          output = `${output.slice(0, KEPT_OUTPUT)}\n[...]\n${output.slice(-KEPT_OUTPUT)}`;
         }
       };
+      const readLine = (line: string) => {
+        const meaning = readTectonicLine(line);
+        if (meaning.kind === 'progress') {
+          request.onProgress?.(meaning.progress);
+        } else if (meaning.kind === 'download-failed') {
+          failedDownloads.push(meaning.file);
+          child.kill('SIGKILL');
+        }
+      };
+
+      const printed = lineReader((line) => {
+        reading.addLine(line);
+        readLine(line);
+      });
+      const warned = lineReader(readLine);
 
       // The program can stop before it has read everything, which its exit code tells.
       child.stdin?.on('error', () => {});
       child.stdin?.end(request.text);
-      child.stdout!.setEncoding('utf8').on('data', readText);
-      child.stderr!.setEncoding('utf8').on('data', readText);
+      child.stdout!.setEncoding('utf8').on('data', (text: string) => {
+        addOutput(text);
+        printed.add(text);
+      });
+      child.stderr!.setEncoding('utf8').on('data', (text: string) => {
+        // LaTeX's line is often unfinished when an error appears, which needs a line of its own.
+        addOutput(output === '' || output.endsWith('\n') ? text : `\n${text}`);
+        warned.add(text);
+      });
       child.on('error', (error) => (startError = error.message));
+      child.on('exit', () => {
+        if (!child.killed) return;
+        // A program that Tectonic had started can keep these open. Nobody reads them anymore.
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      });
       child.on('close', (exitCode) => {
         resolve({
           // A program that never started reports a negative number here; null is clearer.
           exitCode: startError ? null : exitCode,
           output,
           failedDownloads,
+          readingFile: reading.current(printed.rest),
           ...(startError && { startError }),
         });
       });
     });
   }
+}
+
+/**
+ * Splits text into lines. It arrives in pieces that can end in the middle of a line, so the last
+ * part waits until the rest of its line is there.
+ */
+function lineReader(onLine: (line: string) => void) {
+  let rest = '';
+  return {
+    add(text: string): void {
+      const lines = (rest + text).split(/\r?\n/);
+      rest = lines.pop() ?? '';
+      for (const line of lines) onLine(line);
+    },
+    /** The beginning of a line that is not complete yet. */
+    get rest() {
+      return rest;
+    },
+  };
 }
 
 /** True when Tectonic has never been online and therefore has no packages at all. */

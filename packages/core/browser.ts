@@ -11,6 +11,7 @@ export type {
   CompileRequest,
   CompileResult,
 } from './compiler/compilerAdapter.ts';
+export * from './compiler/compileLimit.ts';
 export type { Diagnostic, QuickFix, Severity } from './diagnostics/diagnostic.ts';
 export { formatForAi } from './explain/copyForAi.ts';
 export type { BibliographyEntry, DocumentInfo } from './project/documentInfo.ts';

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, shell } from 'electron';
 import { CONNECTION_FILE, writeConnection } from '@reda/core';
+import { readSettings } from './settings.ts';
 
 /** Folder with the built server, which is in another place in the packaged app. */
 function serverFolder(): string {
@@ -41,8 +42,9 @@ export function showClaudeBundle(): void {
   shell.showItemInFolder(bundle);
 }
 
-/** Tells the MCP server which folder is open now. */
+/** Tells the MCP server which folder is open now, and how long a compile may take. */
 export async function shareFolder(projectFolder: string, tectonicPath: string): Promise<void> {
   const file = path.join(app.getPath('userData'), CONNECTION_FILE);
-  await writeConnection(file, { projectFolder, tectonicPath });
+  const { compileLimitMs } = await readSettings();
+  await writeConnection(file, { projectFolder, tectonicPath, compileLimitMs });
 }

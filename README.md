@@ -12,7 +12,9 @@ run so far.
 
 - Shows a document as formatted text or as LaTeX code, and switches at any time. Both views work on
   the same file, and code that you do not edit stays exactly as it is.
-- Compiles 3 seconds after you stop typing, or at once with Ctrl+S. Both also save the file.
+- Compiles 3 seconds after you stop typing, or at once with Ctrl+S. Both also save the file, even while
+  another compile is running.
+- Stops a compile that never ends, so a mistake cannot block you.
 - Explains common LaTeX errors, jumps to the right line and fixes some of them with one click.
 - Keeps the last good PDF on screen while there are errors.
 - Downloads LaTeX packages the first time a document uses them. After that it works offline.
@@ -30,7 +32,7 @@ the last folder again when it starts. The arrow beside "Open folder" lists the e
 were open most recently.
 
 The gear at the top right (Ctrl+comma) opens the settings: light or dark colors, the pause before a
-compile, and a list of all keyboard shortcuts.
+compile, the longest time for a compile, and a list of all keyboard shortcuts.
 
 The colors are based on [Rosé Pine](https://rosepinetheme.com), and the font is
 [JetBrains Mono](https://www.jetbrains.com/lp/mono/). Both are included.
@@ -48,6 +50,19 @@ Click **New** at the top, or press Ctrl+N.
 
 You can also use any folder of your own as a template: "Add your own template" copies it into
 Reda's own list. Later changes to the original folder do not change the template.
+
+## When a compile takes long
+
+Some mistakes make LaTeX run forever, for example a command that uses itself: `\newcommand{\x}{\x}`.
+
+1. After 20 seconds, the bar at the bottom says "Still compiling" and shows **Stop**. Your text stays as it is.
+2. After two minutes, Reda stops the compile itself. For a very long document, choose 5, 10 or 30 minutes in
+   the settings. Downloading LaTeX packages does not count.
+3. The problem list says that the compile was stopped and, if Reda can tell, which file LaTeX was reading.
+4. Correct the text. Reda compiles again after your next change. The last good PDF stays on screen until then.
+
+You can go on typing all the time, and Reda goes on saving. It also stops an endless compile by itself when
+a corrected text is waiting. Opening another file or folder stops the old compile at once.
 
 ## Saving the PDF and printing
 

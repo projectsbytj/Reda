@@ -57,6 +57,8 @@ export interface CompileReport {
   pdf: Uint8Array | null;
   durationMs: number;
   offline: boolean;
+  /** True when the user or the time limit stopped it before its end. */
+  isStopped: boolean;
 }
 
 /** The versions for the history page. */
@@ -111,6 +113,8 @@ export type Theme = (typeof THEMES)[number];
 export interface Settings {
   /** Time between the last keystroke and the compile. */
   compileDelayMs: number;
+  /** Reda stops a compile this long after its last download. */
+  compileLimitMs: number;
   theme: Theme;
   /** Look for a new version of Reda at every start. */
   automaticUpdates: boolean;
@@ -224,6 +228,8 @@ export interface RedaApi {
   describeDocument(file: string): Promise<DocumentInfo>;
   /** Compiles the document that the file belongs to. */
   compile(file: string): Promise<CompileReport>;
+  /** Stops the compile that is running, if there is one. Its report arrives as usual. */
+  stopCompile(): Promise<void>;
   /**
    * Saves the newest PDF of a main document where the user wants it, and remembers the place.
    *
@@ -332,6 +338,7 @@ export const IpcChannel = {
   projectChange: 'project:change',
   describeDocument: 'document:describe',
   compile: 'compile:run',
+  stopCompile: 'compile:stop',
   compileProgress: 'compile:progress',
   savePdf: 'pdf:save',
   saveAllVersions: 'pdf:save-versions',

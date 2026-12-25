@@ -14,7 +14,11 @@ afterAll(() => fs.rmSync(folder, { recursive: true, force: true }));
 describe('connection file', () => {
   it('returns what was written', async () => {
     const file = path.join(folder, 'new', 'connection.json');
-    const connection = { projectFolder: '/home/me/report', tectonicPath: '/opt/tectonic' };
+    const connection = {
+      projectFolder: '/home/me/report',
+      tectonicPath: '/opt/tectonic',
+      compileLimitMs: 300_000,
+    };
     await writeConnection(file, connection);
     expect(await readConnection(file)).toEqual(connection);
   });

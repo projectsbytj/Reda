@@ -24,7 +24,7 @@ async function confirmOutdated(window: BrowserWindow): Promise<boolean> {
     type: 'warning',
     message: 'This PDF is older than your text.',
     detail:
-      'The last compile found errors, so the PDF does not contain your newest changes. Fix the errors first to save a current one.',
+      'The last compile found errors or was stopped, so the PDF does not contain your newest changes. Look at the list of problems first to save a current one.',
     buttons: ['Cancel', 'Save the older PDF'],
     defaultId: 0,
     cancelId: 0,
@@ -52,13 +52,13 @@ async function write(target: string, data: Uint8Array): Promise<void> {
  * Saves a PDF of every version of a document in one folder.
  *
  * @param document Full path of the main document.
- * @param make Makes the PDFs. Called after the user has chosen the folder, because it takes long.
- * @returns The names of the files, or null if the user cancels.
+ * @param make Makes the PDFs, or returns null if the project closes. Called after the user has chosen the folder, because it takes long.
+ * @returns The names of the files, or null if the user cancels or closes the project.
  */
 export async function saveVersions(
   window: BrowserWindow,
   document: string,
-  make: () => Promise<{ name: string; data: Uint8Array }[]>,
+  make: () => Promise<{ name: string; data: Uint8Array }[] | null>,
 ): Promise<string[] | null> {
   const choice = await dialog.showOpenDialog(window, {
     title: 'Choose a folder for the versions',
@@ -70,7 +70,9 @@ export async function saveVersions(
   if (choice.canceled || !folder) return null;
   const own = path.basename(document, path.extname(document));
   const title = documentTitle(await fs.readFile(document, 'utf8'));
-  const files = (await make()).map(({ name, data }) => ({
+  const made = await make();
+  if (!made) return null;
+  const files = made.map(({ name, data }) => ({
     name: `${fileNameFor(title ?? '', own)} - ${name}.pdf`,
     data,
   }));

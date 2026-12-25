@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { compileDocument } from '../compileDocument.ts';
 import type { CompileProgress } from './compilerAdapter.ts';
 import { readTectonicLine, TectonicAdapter } from './tectonicAdapter.ts';
@@ -33,7 +33,7 @@ describe('readTectonicLine', () => {
   it('only counts the last failed attempt as a failed download', () => {
     const line = (attempt: number) =>
       readTectonicLine(`warning: failure fetching "a.sty" from network (${attempt}/3)`).kind;
-    expect([line(1), line(2), line(3)]).toEqual(['other', 'other', 'download-failed']);
+    expect([line(1), line(2), line(3)]).toEqual(['progress', 'progress', 'download-failed']);
   });
 });
 
@@ -87,6 +87,31 @@ describe('TectonicAdapter', () => {
     expect(await compile).toMatchObject({ success: false, problem: 'The compile was stopped.' });
   });
 
+  it('ends the program when it is stopped, and knows the file it was reading', async () => {
+    const texFile = createDocument('endless');
+    createDocument('part');
+    const stop = new AbortController();
+    const compile = fake.compile({ texFile, signal: stop.signal });
+    const pidFile = path.join(folder, '.build', 'endless.pid');
+    await vi.waitFor(() => expect(fs.existsSync(pidFile)).toBe(true), 10_000);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    stop.abort();
+    const result = await compile;
+    expect(result.readingFile).toBe(path.join(folder, 'part.tex'));
+    // Signal 0 only asks whether the program exists.
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 5000);
+  });
+
+  it('keeps only a part of endless output', async () => {
+    const result = await compileDocument(fake, {
+      texFile: createDocument('flood'),
+      timeLimitMs: 1500,
+    });
+    expect(result.output.length).toBeLessThan(1_100_000);
+    expect(result.output).toContain('[...]');
+    expect(result.stopped).toEqual({ limitMs: 1500 });
+  });
+
   it('reports a missing program instead of crashing', async () => {
     const adapter = new TectonicAdapter(path.join(folder, 'not-there'));
     const result = await adapter.compile({ texFile: createDocument('good') });
@@ -118,5 +143,20 @@ describe.skipIf(!fs.existsSync(executable))('the real Tectonic', () => {
     const fixed = await compileDocument(tectonic, { texFile });
     expect(fixed).toMatchObject({ success: true, diagnostics: [] });
     expect(fs.existsSync(fixed.pdfPath)).toBe(true);
+
+    // A command that uses itself, in an included file.
+    createDocument('endless part', 'Text.\n\n\\newcommand{\\x}{\\x}\\x\n');
+    const endless = createDocument(
+      'endless document',
+      '\\documentclass{article}\n\\begin{document}\n\\input{"endless part"}\n\\end{document}\n',
+    );
+    const stopped = await compileDocument(tectonic, { texFile: endless, timeLimitMs: 4000 });
+    expect(stopped).toMatchObject({ success: false, stopped: { limitMs: 4000 } });
+    expect(stopped.diagnostics).toMatchObject([
+      {
+        file: path.join(folder, 'endless part.tex'),
+        title: 'Reda stopped the compile after 4 seconds',
+      },
+    ]);
   });
 });

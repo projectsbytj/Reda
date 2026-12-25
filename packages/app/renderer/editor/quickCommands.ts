@@ -9,6 +9,7 @@ import type { FormatCommand } from './latexEditor.ts';
 /** What Reda itself can do, apart from changing the text. */
 export type AppAction =
   | 'compile'
+  | 'stop-compile'
   | 'save-pdf'
   | 'print'
   | 'new'
@@ -237,6 +238,12 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     'Use Compile at the top',
     'compile',
     'Ctrl+S',
+  ),
+  app(
+    'Stop compiling',
+    'cancel abort end forever endless hangs stuck slow',
+    'Use Stop at the bottom, which appears when a compile takes long',
+    'stop-compile',
   ),
   app('Save PDF', 'export download', 'Use Save PDF above the preview', 'save-pdf', 'Ctrl+Shift+S'),
   app('Print', 'paper printer', 'Use the menu next to Save PDF', 'print', 'Ctrl+P'),

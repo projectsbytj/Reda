@@ -1,9 +1,9 @@
 /**
- * The bar at the bottom: what the compiler is doing, how long it took, a downloaded
- * update, and the setting for the auto-compile delay.
+ * The bar at the bottom: what the compiler is doing, a button to stop it when it takes long, how
+ * long it took, a downloaded update, and the setting for the auto-compile delay.
  */
 
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle, Square } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { CompileReport, UpdateState } from '../../shared/api.ts';
 import type { Activity } from '../state/useWorkspace.ts';
@@ -20,12 +20,15 @@ interface StatusBarProps {
   onUpdate: () => void;
   compileDelayMs: number;
   onChangeDelay: (delayMs: number) => void;
+  onStop: () => void;
 }
 
 /** Describes the last compile in a few words. */
 function describeResult(report: CompileReport): string {
   const seconds = (report.durationMs / 1000).toFixed(1);
-  const result = report.success ? `Compiled in ${seconds} s` : `Failed after ${seconds} s`;
+  const result = report.success
+    ? `Compiled in ${seconds} s`
+    : `${report.isStopped ? 'Stopped' : 'Failed'} after ${seconds} s`;
   return report.offline ? `${result} (offline)` : result;
 }
 
@@ -39,15 +42,28 @@ export function StatusBar({
   onUpdate,
   compileDelayMs,
   onChangeDelay,
+  onStop,
 }: StatusBarProps) {
   return (
     <footer className="flex h-7 shrink-0 items-center gap-4 px-3 text-xs text-muted-foreground">
       <span role="status" className="flex items-center gap-1.5">
         {activity.phase !== 'idle' && <LoaderCircle className="size-3.5 animate-spin" />}
         {activity.phase === 'compiling' && 'Compiling...'}
+        {activity.phase === 'still-compiling' && 'Still compiling'}
         {activity.phase === 'downloading' && `Downloading packages... (${activity.file})`}
         {activity.phase === 'idle' && (report ? describeResult(report) : 'Ready')}
       </span>
+      {activity.phase === 'still-compiling' && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="-ml-2 h-5 text-xs"
+          title="Stop this compile. Your text stays as it is."
+          onClick={onStop}
+        >
+          <Square /> Stop
+        </Button>
+      )}
       {unsaved && <span>Unsaved changes</span>}
       {count}
       {update.phase === 'ready' && (

@@ -7,7 +7,10 @@
 
 /** What the compiler is doing right now, for the status bar. */
 export type CompileProgress =
-  { phase: 'compiling' } | { phase: 'downloading'; /** File being downloaded. */ file: string };
+  | { phase: 'compiling' }
+  /** It takes long, so the user can stop it. compileDocument.ts reports this, not the compiler. */
+  | { phase: 'still-compiling' }
+  | { phase: 'downloading'; /** File being downloaded. */ file: string };
 
 /** Instructions for one compile. */
 export interface CompileRequest {
@@ -20,9 +23,9 @@ export interface CompileRequest {
    * document at the same time need different folders. The default is BUILD_FOLDER.
    */
   outputFolder?: string;
-  /** Called whenever the phase changes. */
+  /** Called whenever the phase changes, and for every file that is downloaded. */
   onProgress?: (progress: CompileProgress) => void;
-  /** Aborting this signal stops the compiler, e.g. when the app closes. */
+  /** Aborting this signal ends the compiler program at once, e.g. when the app closes. */
   signal?: AbortSignal;
 }
 
@@ -45,6 +48,11 @@ export interface CompileResult {
   notDownloaded: string[];
   /** Plain-English reason when the compiler itself could not do its work. */
   problem?: string;
+  /**
+   * Full path of the user's file that the compiler was reading when it was stopped. Left out
+   * when that is not certain.
+   */
+  readingFile?: string;
 }
 
 /** A LaTeX compiler that Reda can use. */

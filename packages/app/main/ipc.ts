@@ -22,7 +22,9 @@ import {
   type MergeEnds,
   isChange,
   ProjectFileError,
+  readCompileLimit,
   relativeToProject,
+  type CompileProgress,
   type CompilerAdapter,
   type ValueChange,
 } from '@reda/core';
@@ -112,6 +114,13 @@ function windowOf(event: IpcMainInvokeEvent): BrowserWindow {
   const window = BrowserWindow.fromWebContents(event.sender);
   if (!window) throw new Error('The window is closed.');
   return window;
+}
+
+/** Returns a function that shows the progress of a compile in the window. */
+function reportTo(page: WebContents): (progress: CompileProgress) => void {
+  return (progress) => {
+    if (!page.isDestroyed()) page.send(IpcChannel.compileProgress, progress);
+  };
 }
 
 /** Checks that an argument from the interface describes a passage. */
@@ -342,10 +351,10 @@ export function registerIpcHandlers(options: IpcOptions): void {
   );
 
   handle(IpcChannel.compile, async (event, file) =>
-    currentSession().compile(text(file), (progress) => {
-      if (!event.sender.isDestroyed()) event.sender.send(IpcChannel.compileProgress, progress);
-    }),
+    currentSession().compile(text(file), reportTo(event.sender)),
   );
+
+  handle(IpcChannel.stopCompile, async () => session?.stopCompile());
 
   handle(IpcChannel.savePdf, async (event, rootFile, chooseAgain) =>
     savePdf(windowOf(event), await currentSession().pdfOf(text(rootFile)), chooseAgain === true),
@@ -354,7 +363,9 @@ export function registerIpcHandlers(options: IpcOptions): void {
   handle(IpcChannel.saveAllVersions, async (event, rootFile) => {
     const session = currentSession();
     const file = text(rootFile);
-    return saveVersions(windowOf(event), session.fullPath(file), () => session.pdfsOf(file));
+    return saveVersions(windowOf(event), session.fullPath(file), () =>
+      session.pdfsOf(file, reportTo(event.sender)),
+    );
   });
 
   handle(IpcChannel.changeVersion, async (_event, rootFile, change) => {
@@ -422,25 +433,29 @@ export function registerIpcHandlers(options: IpcOptions): void {
   });
 
   handle(IpcChannel.getSettings, async () => {
-    const { compileDelayMs, theme, automaticUpdates, reviewAiEdits } = await readSettings();
-    return { compileDelayMs, theme, automaticUpdates, reviewAiEdits };
+    const { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits } =
+      await readSettings();
+    return { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits };
   });
 
   handle(IpcChannel.saveSettings, async (_event, settings) => {
-    const { compileDelayMs, theme, automaticUpdates, reviewAiEdits } = Object(settings) as Record<
-      string,
-      unknown
-    >;
+    const { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits } = Object(
+      settings,
+    ) as Record<string, unknown>;
     const delay = compileDelayMs === undefined ? null : number(compileDelayMs);
+    const limit = compileLimitMs === undefined ? null : readCompileLimit(number(compileLimitMs));
     if (theme !== undefined && !isTheme(theme)) throw new TypeError('Expected a theme');
     // The page follows this without knowing about it, and so do the system's own dialogs.
     if (theme) nativeTheme.themeSource = theme;
     await updateSettings(() => ({
       ...(delay !== null && { compileDelayMs: delay }),
+      ...(limit !== null && { compileLimitMs: limit }),
       ...(theme && { theme }),
       ...(typeof automaticUpdates === 'boolean' && { automaticUpdates }),
       ...(typeof reviewAiEdits === 'boolean' && { reviewAiEdits }),
     }));
+    // An assistant's compiles have the same limit.
+    if (limit !== null && session) await shareFolder(session.folder, options.tectonicPath);
   });
 
   handle(IpcChannel.getVersion, async () => app.getVersion());

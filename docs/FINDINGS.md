@@ -257,3 +257,17 @@ Measured on the development laptop, outside the window:
 - `compat=1.18` gives two warnings about a missing character in every plot. `compat=1.17` does not.
 - Decimal commas need the full name `/pgf/number format/read comma as period` inside `table[...]`.
 - File names with spaces, `&`, `_` and accents work in `table {...}`.
+
+## A compile that never ends (2026-12-25, Linux)
+
+- **A stopped Tectonic leaves nothing**: no log, no `.aux`, no PDF. It writes all files at the end. The files of the
+  compile before it stay.
+- **Without `--print`, its output does not say where it is** (only "Running TeX"). With `--print`, everything that
+  LaTeX prints arrives at once, also a line that is not complete, such as `(part`. The log is still written.
+- **`--print` puts messages about downloads in the middle of LaTeX's lines**, such as
+  `(size10.clo))note: downloading tikz.sty`.
+- **`--print` took no measurable extra time** for a document of 272 pages (3.1 to 4.4 s without it, 3.2 to 3.9 s with it).
+- **`\def\x{\x a}\x` is not endless.** It stops in 0.2 s with "TeX capacity exceeded". `\def\x{\x}\x` is, and so is a
+  loop that prints: that one wrote 12 MB in 5 s, so Reda keeps only a part of the output.
+- **Tectonic reads the main file while it runs.** A document that was replaced by a shorter one during the compile ended
+  with "Emergency stop".
