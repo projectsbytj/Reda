@@ -127,11 +127,23 @@ export class AppDriver {
   async status(pattern: RegExp): Promise<void> {
     // Looks at every frame. A locator only looks twice per second and would miss a short
     // compile.
-    await this.page.waitForFunction(
-      (source) =>
-        new RegExp(source).test(document.querySelector('footer [role=status]')?.textContent ?? ''),
-      pattern.source,
-    );
+    try {
+      await this.page.waitForFunction(
+        (source) =>
+          new RegExp(source).test(
+            document.querySelector('footer [role=status]')?.textContent ?? '',
+          ),
+        pattern.source,
+      );
+    } catch (error) {
+      // Says what the window showed instead, because the window is gone when someone reads this.
+      const shown = await this.page
+        .evaluate(() => `${document.readyState}: ${document.body.innerText.slice(0, 1000)}`)
+        .catch(String);
+      throw new Error(`Waited for ${pattern}. ${this.pageErrors.join(' ')}\n${shown}`, {
+        cause: error,
+      });
+    }
   }
 
   /** Waits until no compile is running. */
