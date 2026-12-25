@@ -275,6 +275,11 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     'find-in-pdf',
     'Ctrl+F',
   ),
+  byHand(
+    'Paste text from Word',
+    'copy google docs libreoffice website formatted import plain',
+    'Paste it in the visual view. Ctrl+Shift+V pastes only the text',
+  ),
   byHand('Undo', 'back revert mistake redo', 'Press Ctrl+Z. Ctrl+Y does it again'),
   app(
     'Switch between Visual and Code',

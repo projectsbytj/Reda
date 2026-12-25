@@ -182,6 +182,21 @@ export class AppDriver {
     await this.#paste(data);
   }
 
+  /** Pastes text that another program also offers with its formatting. */
+  async pasteHtml(html: string, text: string): Promise<void> {
+    await this.#paste(
+      await this.page.evaluateHandle(
+        ([rich, plain]) => {
+          const data = new DataTransfer();
+          data.setData('text/html', rich!);
+          data.setData('text/plain', plain!);
+          return data;
+        },
+        [html, text],
+      ),
+    );
+  }
+
   /** Pastes normal text at the cursor. */
   async pasteText(text: string): Promise<void> {
     await this.#paste(

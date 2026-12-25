@@ -94,13 +94,14 @@ function placeAfterBlock(
 }
 
 /** Counts the line breaks to add so that a blank line separates the figure from the text. */
-function missingBreaksBefore(before: string): number {
+export function missingBreaksBefore(before: string): number {
   if (before.trim() === '') return 0;
   const breaks = /\s*$/.exec(before)![0].split('\n').length - 1;
   return Math.max(0, 2 - breaks);
 }
 
-function missingBreaksAfter(after: string): number {
+/** Counts the line breaks to add before the text that follows. */
+export function missingBreaksAfter(after: string): number {
   const breaks = /^\s*/.exec(after)![0].split('\n').length - 1;
   // At the end of the document, a line break is enough.
   const wanted = /^\s*(?:$|\\end\s*\{document\})/.test(after) ? 1 : 2;
@@ -128,4 +129,42 @@ export function loadPackage(settings: string, name: string, setup?: string): Tex
   const at = isAlone ? end : classEnd;
   const lines = [`\\usepackage{${name}}`, ...(setup ? [setup] : [])].join('\n');
   return { from: at, to: at, insert: `\n${lines}${isAlone ? '' : '\n'}` };
+}
+
+/** Packages that have to be loaded after hyperref. */
+const AFTER_HYPERREF = /^(?:cleveref|bookmark|hypcap|glossaries(?:-extra)?)$/;
+
+/**
+ * Loads hyperref if the settings of the document do not have it yet.
+ *
+ * It changes commands of many other packages, so it goes below them. Directly after
+ * \documentclass, for example, `float` would give two tables the same name in the PDF.
+ *
+ * @param settings The text up to \begin{document}.
+ */
+export function loadHyperref(settings: string): TextChange | null {
+  // Without this, LaTeX draws a red box around every link and reference.
+  const setup = '\\hypersetup{hidelinks}';
+  const load = loadPackage(settings, 'hyperref', setup);
+  if (!load) return null;
+  const code = withoutComments(settings);
+  const line = /^\\usepackage[ \t]*(?:\[[^\]]*\][ \t]*)?\{([^{}]*)\}[ \t]*$/gm;
+  let at = load.from;
+  let braces = 0;
+  let conditions = 0;
+  let seen = 0;
+  for (const match of code.matchAll(line)) {
+    const between = code.slice(seen, match.index).replace(/\\[{}]/g, '');
+    seen = match.index;
+    braces += (between.match(/\{/g)?.length ?? 0) - (between.match(/\}/g)?.length ?? 0);
+    conditions +=
+      (between.match(/\\if[a-zA-Z@]*/g)?.length ?? 0) - (between.match(/\\fi\b/g)?.length ?? 0);
+    // A package can be loaded only in some cases, or inside another command.
+    if (match.index < load.from || braces !== 0 || conditions !== 0) continue;
+    if (match[1]!.split(',').some((name) => AFTER_HYPERREF.test(name.trim()))) break;
+    at = match.index + match[0].length;
+  }
+  return at === load.from
+    ? load
+    : { from: at, to: at, insert: `\n\\usepackage{hyperref}\n${setup}` };
 }

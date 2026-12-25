@@ -406,6 +406,17 @@
   font-variant: small-caps;
 }
 
+.v-raised,
+.v-lowered {
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: super;
+}
+
+.v-lowered {
+  vertical-align: sub;
+}
+
 .v-comment {
   color: var(--code-comment);
   font-family: var(--font-code);

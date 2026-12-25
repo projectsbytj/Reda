@@ -137,6 +137,26 @@ In the visual view, a table looks like it does in the PDF. Click a cell and type
 - Copied cells go into the table from the open cell on, and the table grows if it has to.
 - A table with joined cells, colors or other unusual code stays a box with its code.
 
+## Pasting from Word, Google Docs and websites
+
+Copy text in Word, Google Docs, LibreOffice or on a website, and paste it into the visual view.
+
+- **Headings, bold and italic text, lists, links, tables, footnotes and quotes** become LaTeX. Fonts, colors and sizes
+  are left out.
+- "Heading 1" becomes the highest heading of your document: a chapter in a report or book, a section in an article.
+  The others follow. No level is skipped below the heading above the cursor. In a list, a heading becomes bold text.
+- **A message says what is missing**, such as "2 pictures and 1 comment were not pasted." Copy pictures one by one, and
+  paste each of them.
+- **Equations from Word are not converted yet.** Their places are marked with "TODO: equation" and what can be read of
+  them. "Check document" lists them all. Formulas on many websites, such as Wikipedia, are kept.
+- In a heading, a caption or bold text, only words with their formatting are pasted, because nothing else fits there.
+- Links need the package `hyperref`, and Reda adds it. In a file that another file includes, the address is written
+  after the text instead, unless the document has the package already.
+- **Ctrl+Z takes everything back in one step. Ctrl+Shift+V pastes only the text.**
+
+The code view pastes only the text, as it was copied. Text without formatting, for example from a code editor, is
+pasted as before in both views.
+
 ## Signs such as ≤, σ and →
 
 LaTeX leaves out characters that its font does not have, for example ≤ and most Greek letters.

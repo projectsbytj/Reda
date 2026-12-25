@@ -11,12 +11,14 @@ import {
   readFonts,
   knowDocument,
   numberDocument,
+  readPasteSettings,
   readValues,
   readVersions,
   type BibliographyEntry,
   type DocumentFonts,
   type KnownDocument,
   type LatexNode,
+  type PasteSettings,
   type PlacedTarget,
   type ReportValue,
   type Versions,
@@ -106,4 +108,14 @@ export function factsOf(state: EditorState, nodes?: readonly LatexNode[]): Docum
   };
   cache.set(state.doc, { knowledge, facts });
   return facts;
+}
+
+/**
+ * Reads the packages and the class of the complete document, for pasted text. It looks through
+ * all files, so it is not part of the facts, which are needed after every key.
+ */
+export function pasteSettingsOf(state: EditorState): PasteSettings {
+  const { document, openFile } = state.field(knowledgeField);
+  const others = document?.info.sources.filter(({ file }) => file !== openFile) ?? [];
+  return readPasteSettings([state.doc.toString(), ...others.map(({ text }) => text)]);
 }

@@ -682,3 +682,41 @@ The user asked to merge branches "just like git".
   another one is visible (`xn--`). A mail address that names an attachment is refused, because some mail programs would
   attach that file.
 - **Scripts, forms and other actions in a PDF do nothing.** Reda only reads links to a place and to an address.
+
+## Pasting formatted text (2026-12-25)
+
+- **Only the visual view converts.** The code view is for people who want to see exactly what goes into the file. A table
+  alone still becomes a table in both views, as before.
+- **The interface only copies the page into a tree of names, attributes and texts; `@reda/core` does the rest.** The HTML
+  is parsed by DOMParser, in a document that is not shown: nothing in it runs or loads. The rules can be tested without
+  a browser, and the app tests compare the result with the real parser of Chromium.
+- **There are two steps with a simple list of blocks between them.** `readPasted.ts` knows the programs, and
+  `writePasted.ts` knows LaTeX. Another program needs a change in only one of them.
+- **All text is escaped.** Only the LaTeX source of a formula on a website (KaTeX, MathJax, Wikipedia) is taken over, and only if
+  every command in it is on a list of commands that draw signs. A list of forbidden commands would never be complete.
+- **Links are kept only for `http`, `https` and `mailto`.** Everything else in an address that could end the command
+  is written as `%7D` and so on.
+- **Equations of Word are marked with visible text**, "(TODO: equation E=mc2)", and not with a LaTeX comment: "Check
+  document" already looks for TODO in the text, and a comment would not be seen in the PDF.
+- **Heading 1 is always the highest heading of the class**, also if the cursor is in a subsection. Long texts are
+  often pasted in several parts, and a part must not become deeper because of the part before it. The heading above the
+  cursor only limits this: a copied "Heading 3" below a section becomes a subsection, so that no number is "2.0.1".
+- **Formatting is lost where LaTeX does not allow it:** a heading or a caption is one line, and `\textbf` cannot hold a
+  paragraph. At the edge of a bold word, the text goes beside it.
+- **A table between paragraphs is centered and has no caption**, so it stays in its place. It becomes a numbered table if
+  Word has a caption beside it. Long texts in cells get columns with a fixed width, and more than 30 rows go on over
+  several pages. Joined cells are filled with empty ones, so that Reda can still show the table as a table.
+- **The numbers of a list go on after a paragraph** only if the first part was pasted too. Otherwise a copied item 5
+  would start with 5, which is rarely wanted.
+- **`hyperref` goes below the other packages**, but above `cleveref` and others that must come after it. It gets the option
+  `hidelinks`, because red boxes would appear around all links of the document.
+- **Without its settings in the open file, a document gets no package.** Links then show their address as text, tables
+  use `\hline`, and formulas that need a package are marked. So the result always compiles.
+- **Text counts as formatted only if the plain text would lose something.** Text that is only code, as from VS Code, is
+  pasted as before, also with colors and bold letters. Two paragraphs of Word are formatted, because Word separates
+  them with one line break, which means nothing in LaTeX.
+- **The message stays until it is closed.** The next compile, a few seconds later, would remove a normal one.
+- **Raised and lowered text** (`\textsuperscript`, `\textsubscript`) is now shown as such in the visual view. Numbers are
+  written as formulas, like the characters ² and ₂.
+- **Crossed-out text keeps its words**, with a message, because LaTeX needs another package for the line. Text that
+  Word has marked as deleted is left out and counted.
