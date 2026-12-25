@@ -20,6 +20,9 @@ import { cancelRestart, quitOrUpdate, startUpdates } from './updates.ts';
 const SAVE_TIMEOUT_MS = 5000;
 /** How long saving the last version may hold up the end of the program. */
 const VERSION_TIMEOUT_MS = 10_000;
+/** How often Reda tries to load its own page, and the pause before each new attempt. */
+const LOAD_ATTEMPTS = 5;
+const LOAD_PAUSE_MS = 200;
 
 // During development electron-vite serves the page, so edits appear at once. The packaged
 // app ignores this variable on purpose: otherwise anyone able to set it could load their
@@ -64,7 +67,25 @@ function createWindow(): void {
   window.webContents.on('will-navigate', (event) => event.preventDefault());
 
   saveBeforeClosing(window);
-  void window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`);
+  void loadInterface(window);
+}
+
+/**
+ * Loads Reda's own page.
+ *
+ * Rarely, about once in a hundred starts in the tests, Electron reports ERR_UNEXPECTED although
+ * the page is there. The window would then never appear, so Reda simply tries again.
+ */
+async function loadInterface(window: BrowserWindow): Promise<void> {
+  for (let attempt = 1; attempt <= LOAD_ATTEMPTS && !window.isDestroyed(); attempt++) {
+    try {
+      await window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`);
+      return;
+    } catch (error) {
+      console.error(`Loading the interface, attempt ${attempt}`, error);
+      await new Promise((resolve) => setTimeout(resolve, LOAD_PAUSE_MS));
+    }
+  }
 }
 
 /**
