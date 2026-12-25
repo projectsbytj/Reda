@@ -225,6 +225,7 @@ export function drawDocument(
       isLong: node.isLong,
       hasCaption: caption !== null,
       macros,
+      fonts: facts.fonts,
     });
     drawFloat(node, widget, node.gridFrom);
   };

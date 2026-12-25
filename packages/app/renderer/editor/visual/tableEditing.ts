@@ -13,6 +13,7 @@ import {
   hasHeading,
   insertColumn,
   insertRow,
+  keepCharacters,
   moveColumn,
   moveRow,
   parseCells,
@@ -24,6 +25,7 @@ import {
   setHeadingRow,
   setLong,
   type ColumnAlignment,
+  type DocumentFonts,
   type LatexNode,
   type Range,
   type TableNode,
@@ -43,6 +45,8 @@ export interface TableEditingOptions {
   toTransaction: (edit: TextEdit, userEvent: string) => object;
   ruled: () => object;
   showCode: (view: EditorView, range: Range) => void;
+  /** Which characters the document can print. */
+  fonts: (view: EditorView) => DocumentFonts;
   /** Puts the cursor in the text before or after a table. */
   leave: (view: EditorView, table: TableNode, direction: 'up' | 'down') => void;
 }
@@ -155,7 +159,9 @@ export function tableEditing(options: TableEditingOptions) {
       const table = tableOf(view, element);
       const cells = table && parseCells(copied);
       if (!cells) return false;
-      change(view, fillCells(view.state.doc.toString(), table, row, column, cells), {
+      const text = view.state.doc.toString();
+      const filled = fillCells(text, table, row, column, cells);
+      change(view, keepCharacters(text, filled, options.fonts(view)), {
         row: row + cells.length - 1,
         column: column + cells[0]!.length - 1,
       });

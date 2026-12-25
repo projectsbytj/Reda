@@ -7,7 +7,7 @@
 
 import { Facet } from '@codemirror/state';
 import { WidgetType, type EditorView } from '@codemirror/view';
-import { plainCell, writeCell, type Macro } from '@reda/core/browser';
+import { plainCell, writeCell, type DocumentFonts, type Macro } from '@reda/core/browser';
 import { drawInline } from './inlineDrawing.ts';
 
 export interface CellPlace {
@@ -53,6 +53,8 @@ export interface TableLook {
   isLong: boolean;
   hasCaption: boolean;
   macros: Record<string, Macro>;
+  /** Which characters the document can print; the others are written as commands. */
+  fonts: DocumentFonts;
 }
 
 /** What an element shows now, to change only the cells that are different. */
@@ -219,11 +221,12 @@ export class TableWidget extends WidgetType {
     code: string,
   ): void {
     const { open, view } = shown;
+    const { fonts } = this.#look;
     if (open) {
-      const isTyped = writeCell(open.input.value, open.isCode) === code;
+      const isTyped = writeCell(open.input.value, open.isCode, fonts) === code;
       // Something else has changed the cell, for example undo.
       if (open.code !== code && !isTyped) {
-        const plain = plainCell(code);
+        const plain = plainCell(code, fonts);
         open.isCode = plain === null;
         open.input.value = plain ?? code;
         open.input.classList.toggle('v-cell-code', open.isCode);
@@ -231,7 +234,7 @@ export class TableWidget extends WidgetType {
       open.code = code;
       return;
     }
-    const plain = plainCell(code);
+    const plain = plainCell(code, fonts);
     const input = document.createElement('input');
     input.type = 'text';
     input.value = plain ?? code;
@@ -248,7 +251,7 @@ export class TableWidget extends WidgetType {
     input.addEventListener('input', (event) => {
       // Accents and Asian letters arrive in steps; the last one brings the finished text.
       if ((event as InputEvent).isComposing) return;
-      const written = writeCell(input.value, state.isCode);
+      const written = writeCell(input.value, state.isCode, fonts);
       const isWritten = host()?.write(view, element, cell, written) ?? false;
       input.setAttribute('aria-invalid', String(!isWritten));
       input.title = isWritten ? '' : 'Not in the document yet: a bracket is missing.';

@@ -9,6 +9,8 @@ import type { CompilerAdapter, CompileRequest, CompileResult } from './compiler/
 import type { Diagnostic } from './diagnostics/diagnostic.ts';
 import { parseLatexLog } from './diagnostics/latexLog.ts';
 import { explainLog } from './explain/explain.ts';
+import { activeSources } from './latex/versions.ts';
+import { documentFiles } from './project/rootDocument.ts';
 
 /** A compile result together with its explained problems. */
 export interface CompiledDocument extends CompileResult {
@@ -33,7 +35,13 @@ export function diagnose(
   const resolveFile = (name: string) => findSourceFile(folder, name);
   const diagnostics = explainLog(
     parseLatexLog(result.log, (name) => resolveFile(name) !== null),
-    { rootFile, resolveFile, readSource, notDownloaded: result.notDownloaded },
+    {
+      rootFile,
+      resolveFile,
+      readSource,
+      sources: readSources(rootFile),
+      notDownloaded: result.notDownloaded,
+    },
   );
 
   // A failed compile must always show a reason, even when the log does not contain one.
@@ -57,6 +65,15 @@ function findSourceFile(folder: string, name: string): string | null {
     if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
   }
   return null;
+}
+
+/** Reads the main document and all files that it includes, without the text of other versions. */
+function readSources(rootFile: string): { file: string; text: string }[] {
+  const sources = documentFiles(rootFile, readSource).flatMap((file) => {
+    const text = readSource(file);
+    return text === null ? [] : [{ file, text }];
+  });
+  return activeSources(sources, rootFile);
 }
 
 /** Returns a file's text, or null if it cannot be read. */

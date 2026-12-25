@@ -8,6 +8,7 @@ import type { Diagnostic, QuickFix } from '../diagnostics/diagnostic.ts';
 import type { LogEntry } from '../diagnostics/latexLog.ts';
 import { closestWord } from './closestWord.ts';
 import { LOCATORS } from './locators.ts';
+import { explainMissingCharacters } from './missingCharacters.ts';
 import { RULES, type ExplanationRule } from './rules.ts';
 import { COMMANDS, ENVIRONMENTS, PACKAGE_COMMANDS, PACKAGE_ENVIRONMENTS } from './vocabulary.ts';
 
@@ -19,13 +20,16 @@ export interface ExplainContext {
   resolveFile: (name: string) => string | null;
   /** Returns the text of a file, or null if it cannot be read. */
   readSource: (file: string) => string | null;
+  /** All files of the document, the main one first; used to find characters. */
+  sources?: readonly { file: string; text: string }[];
   /** Package files that could not be downloaded because the computer is offline. */
   notDownloaded?: readonly string[];
 }
 
 /** Explains every problem from the log and leaves out the misleading ones. */
 export function explainLog(entries: readonly LogEntry[], context: ExplainContext): Diagnostic[] {
-  return withoutConsequences(entries).map((entry) => explainEntry(entry, context));
+  const missing = explainMissingCharacters(withoutConsequences(entries), context.sources ?? []);
+  return [...missing.diagnostics, ...missing.others.map((entry) => explainEntry(entry, context))];
 }
 
 /**

@@ -39,6 +39,8 @@ import {
   isFigureCode,
   isFloat,
   isTallImage,
+  keepCharacters,
+  keepInFormula,
   moveFormula,
   pasteText,
   readReference,
@@ -238,6 +240,17 @@ export function toTransaction(edit: TextEdit, userEvent: string): TransactionSpe
   };
 }
 
+/** The fonts of the document, which decide about the characters that it can print. */
+const fontsOf = (state: EditorState) => factsOf(state, visualNodes(state)).fonts;
+
+/**
+ * Turns an edit into one for CodeMirror, with commands for the new characters that would be
+ * missing in the PDF.
+ */
+function toWritten(state: EditorState, edit: TextEdit, userEvent: string): TransactionSpec {
+  return toTransaction(keepCharacters(state.doc.toString(), edit, fontsOf(state)), userEvent);
+}
+
 /** Makes deleting, cutting, pasting and dropping respect hidden code. */
 const protectCode = EditorState.transactionFilter.of((transaction) => {
   const isByUser = ['delete', 'input', 'move'].some((event) => transaction.isUserEvent(event));
@@ -247,17 +260,28 @@ const protectCode = EditorState.transactionFilter.of((transaction) => {
   const { nodes } = state.field(visualState);
   const text = state.doc.toString();
   const edits: TextEdit[] = [];
+  const plain: TextEdit = { changes: [] };
   let isInCode = false;
   transaction.changes.iterChanges((from, to, _newFrom, _newTo, inserted) => {
     if (isCodeAt(state, from) && isCodeAt(state, to)) isInCode = true;
+    plain.changes.push({ from, to, insert: inserted.toString() });
     const start = from === to ? textPosition(nodes, from) : from;
     const range = { from: start, to: Math.max(start, to) };
     edits.push(replaceVisible(text, nodes, range, inserted.toString()));
   });
-  if (isInCode) return transaction;
+  // Typed characters have their own rule, and accents that arrive in steps must not change.
+  const isPasted = transaction.isUserEvent('input') && !transaction.isUserEvent('input.type');
+  if (isInCode) {
+    const cursor = transaction.newSelection.main.head;
+    const written = isPasted && keepCharacters(text, { ...plain, cursor }, fontsOf(state));
+    return written && written.changes !== plain.changes
+      ? toTransaction(written, 'input.paste')
+      : transaction;
+  }
   const edit =
     edits.length === 1 ? edits[0]! : { changes: edits.flatMap(({ changes }) => changes) };
-  return toTransaction(edit, transaction.isUserEvent('delete') ? 'delete' : 'input.paste');
+  if (transaction.isUserEvent('delete')) return toTransaction(edit, 'delete');
+  return isPasted ? toWritten(state, edit, 'input.paste') : toTransaction(edit, 'input.paste');
 });
 
 /**
@@ -273,19 +297,88 @@ function withoutHiddenRest(state: EditorState, from: number, to: number, typed: 
   return isSame ? { to: from, typed: typed.slice(0, -rest.length) } : { to, typed };
 }
 
+/** Marks a command that got a space after it, so that the user can go on with any letter. */
+const spaceAdded = StateEffect.define();
+/** Marks that the user has typed the space that is there already. */
+const spaceUsed = StateEffect.define();
+/** The place after such a space, until something else happens. */
+const addedSpace = StateField.define<number | null>({
+  create: () => null,
+  update(value, transaction) {
+    const { head } = transaction.newSelection.main;
+    if (transaction.effects.some((effect) => effect.is(spaceAdded))) return head;
+    if (transaction.effects.some((effect) => effect.is(spaceUsed))) return null;
+    // The page can report the same cursor again.
+    return transaction.docChanged || head !== value ? null : value;
+  },
+});
+
+/**
+ * Types in code that the user has opened. Characters that LaTeX would leave out are written as
+ * commands there too, except in names, comments and listings.
+ */
+function typeInCode(view: EditorView, from: number, to: number, typed: string): boolean {
+  const { state } = view;
+  const space = state.field(addedSpace);
+  // The page does not say on which side of the first space the second one was typed.
+  if (typed === ' ' && from === to && (from === space || from + 1 === space)) {
+    view.dispatch({ effects: spaceUsed.of(null) });
+    return true;
+  }
+  const text = state.doc.toString();
+  const plain = { changes: [{ from, to, insert: typed }], cursor: from + typed.length };
+  const edit = keepCharacters(text, plain, fontsOf(state));
+  if (edit === plain) return false;
+  const last = edit.changes.at(-1)!;
+  const isCommand = /\\[a-zA-Z]+ ?$/.test(last.insert);
+  // Before a letter, the space is there already.
+  if (isCommand && !last.insert.endsWith(' ')) {
+    last.insert += ' ';
+    edit.cursor! += 1;
+  }
+  const effects = isCommand ? [spaceAdded.of(null)] : [];
+  view.dispatch({ ...toTransaction(edit, 'input.type'), effects });
+  return true;
+}
+
 /** Writes typed characters so that LaTeX prints them. */
 const typeAsText = EditorView.inputHandler.of((view, from, end, inserted) => {
   const { state } = view;
   const { to, typed } = withoutHiddenRest(state, from, end, inserted);
   // Accents and Asian letters arrive in steps that must not be changed.
-  if (view.composing || state.readOnly || isCodeAt(state, from)) return false;
+  if (view.composing || state.readOnly) return false;
+  if (isCodeAt(state, from)) return typeInCode(view, from, to, typed);
   const text = state.doc.toString();
   const nodes = visualNodes(state);
   const start = from === to ? textPosition(nodes, from) : from;
   const latex = typeText(typed, text.slice(Math.max(0, start - 40), start));
   const range = { from: start, to: Math.max(start, to) };
-  view.dispatch(toTransaction(replaceVisible(text, nodes, range, latex), 'input.type'));
+  view.dispatch(toWritten(state, replaceVisible(text, nodes, range, latex), 'input.type'));
   return true;
+});
+
+/**
+ * Writes the commands for the characters of an input method, such as the emoji panel of Windows,
+ * once it has finished.
+ */
+const finishComposing = EditorView.domEventHandlers({
+  compositionend({ data }, view) {
+    // The editor reads the finished text from the page a moment later.
+    setTimeout(() => {
+      const { state } = view;
+      const { main } = state.selection;
+      const from = main.head - data.length;
+      const isThere = data !== '' && from >= 0 && state.sliceDoc(from, main.head) === data;
+      if (!isThere || !main.empty || view.composing || !view.dom.isConnected) return;
+      const before = state.sliceDoc(0, from) + state.sliceDoc(main.head);
+      const plain = { changes: [{ from, to: from, insert: data }], cursor: main.head };
+      const edit = keepCharacters(before, plain, fontsOf(state));
+      if (edit === plain) return;
+      edit.changes.at(-1)!.to = main.head;
+      view.dispatch(toTransaction(edit, 'input.type'));
+    }, 60);
+    return false;
+  },
 });
 
 type Rule = (text: string, nodes: LatexNode[], range: Range) => TextEdit | null;
@@ -559,6 +652,7 @@ const tables = tableEditing({
   unpick,
   toTransaction,
   ruled: () => isRuled.of(true),
+  fonts: (view) => fontsOf(view.state),
   showCode,
   leave: leaveFloat,
 });
@@ -706,6 +800,7 @@ function startFormulaEditor(view: EditorView, node: MathNode, range: Range, late
       latex,
       source,
       macros: view.state.field(visualState).macros,
+      keep: (formula) => keepInFormula(formula, fontsOf(view.state)),
       onChange: (insert) => {
         const now = current();
         if (!now || now.code === insert) return;
@@ -774,6 +869,8 @@ export function visualView(): Extension {
     tableHost.of(tables.host),
     referenceTips((view) => view.state.field(visualState), showCode),
     protectCode,
+    addedSpace,
+    finishComposing,
     Prec.highest([typeAsText, keys]),
     Prec.highest(domEvents),
     EditorView.clipboardInputFilter.of((text, state) =>

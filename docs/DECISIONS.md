@@ -518,3 +518,26 @@ The user asked to merge branches "just like git".
 - **The search needs no AI.** Every entry has a list of everyday words. Words such as "how do I add" do not have to
   fit. Typos and words that do not fit are only allowed when nothing else is found.
 - **Commands from the Insert menu are defined once**, in `insertCommands.ts`, for the menu, the "/" list and this box.
+
+## Characters that LaTeX leaves out (2026-12-25)
+
+- **Reda replaces only what gets lost.** The characters that LaTeX's own font prints were measured (see FINDINGS), so
+  ±, ×, °, → and accented letters stay as they are in a sentence. In a formula, almost none of them print.
+- **One function finds out how LaTeX reads every place** (`findSpecialCharacters`): text, formula, name, listing or
+  comment. Typing, pasting, table cells, the equation editor and the problem list all use it, so they cannot disagree.
+- **Only new text is changed**, never what was in the file already. That is what the button in the problem list is for.
+- **Signs that follow each other become one formula**, so that LaTeX sets the right space between them, and the digits
+  of ¹² become one exponent. A letter after a command gets a space before it, as in `\sigma x`.
+- **The settings of the document decide.** `unicode-math` only gives formulas a full font, so ≤ in a sentence is still
+  replaced. With `\setmainfont` Reda trusts the choice of the user and leaves the text alone.
+- **Old fonts, as in `\usepackage[T1]{fontenc}`, print × as Œ, without any warning.** Reda replaces these characters
+  too, and lists the ones that are there already.
+- **ℝ and a few others need `amssymb`.** Reda adds it in the visual view, if the settings are in the open file.
+  Otherwise the character stays and the problem list explains what to add.
+- **A command in opened code gets a space after it**, because nobody can see that the next letter would become part of
+  its name. A space that the user types then does not add a second one.
+- **The problem list has one line for each line of the document with a missing character**, at most ten for each
+  character. The log has no line numbers and often names the wrong file, so Reda looks in all files of the document.
+- **Characters that nobody can see**, such as a zero-width space, are not reported.
+- **Names of units in `siunitx` commands and definitions of commands are never changed**, because a formula is not
+  always allowed there.

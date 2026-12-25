@@ -15,7 +15,7 @@ const samples = path.join(import.meta.dirname, '../../../samples/errors');
 const fixtures = path.join(import.meta.dirname, 'fixtures');
 
 /** The samples with only warnings: LaTeX still makes a PDF. */
-const COMPILES = new Set(['float-too-tall', 'warnings']);
+const COMPILES = new Set(['float-too-tall', 'missing-characters', 'warnings']);
 
 /** Explains the recorded log of one sample. */
 function diagnoseSample(name: string, notDownloaded: string[] = []): Diagnostic[] {
@@ -89,6 +89,33 @@ describe('other samples', () => {
     ]);
   });
 
+  it('finds the lines of characters that are missing in the PDF', () => {
+    const found = diagnoseSample('missing-characters');
+    expect(
+      found.map(({ file, line, title, fix }) => [
+        path.basename(file),
+        line,
+        /`(.+)`/.exec(title)?.[1],
+        fix?.label,
+      ]),
+    ).toEqual([
+      // One problem for a line, also if the character is there more than once.
+      ['missing-characters.tex', 6, 'σ', 'Replace with \\sigma'],
+      ['missing-characters.tex', 6, '≤', 'Replace with \\leq'],
+      ['missing-characters.tex', 10, '≤', 'Replace all on this line with $\\leq$ and \\leq'],
+      // The text prints an arrow, so only the one in the formula is a problem.
+      ['missing-characters.tex', 6, '→', 'Replace with \\rightarrow'],
+      ['symbols.tex', 3, 'ε', 'Replace with $\\varepsilon$'],
+      // Reda knows no command for this one.
+      ['missing-characters.tex', 15, '✪', undefined],
+    ]);
+    expect(found[2]!.fix).toMatchObject({
+      find: '≤ 1, y ≤ 2 and $z ≤',
+      replace: '$\\leq$ 1, y $\\leq$ 2 and $z \\leq',
+    });
+    expect(found.every(({ severity, kind }) => severity === 'warning' && kind)).toBe(true);
+  });
+
   it('explains a figure that is taller than the page', () => {
     const diagnostics = diagnoseSample('float-too-tall');
     expect(diagnostics).toHaveLength(1);
@@ -108,6 +135,7 @@ describe('other samples', () => {
     const tested = [
       ...EXPECTED.map(([name]) => name),
       'float-too-tall',
+      'missing-characters',
       'unknown-error',
       'warnings',
     ];

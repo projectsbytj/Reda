@@ -50,6 +50,21 @@ describe('checkDocument', () => {
     expect(check('One\none')[0]!.fix).toBeUndefined();
   });
 
+  it('starts with errors and missing characters, which cannot be ignored', () => {
+    const problem = { file: 'main.tex', line: 4, severity: 'warning', raw: '' } as const;
+    const found = check('A TODO here.', {
+      diagnostics: [
+        { ...problem, title: 'No label' },
+        { ...problem, title: 'The character is missing', kind: 'missing-character' },
+      ],
+    });
+    expect(found.map(({ title, canIgnore }) => [title, canIgnore])).toEqual([
+      ['The character is missing', false],
+      ['No label', true],
+      ['`TODO` is still in the text', true],
+    ]);
+  });
+
   it('finds figures and tables without a caption or a reference', () => {
     expect(titles(FIGURE)).toEqual(['4: Figure 1 is not mentioned in the text']);
     expect(titles(`${FIGURE} \\hyperref[fig:a]{there}`)).toEqual([]);

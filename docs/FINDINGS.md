@@ -257,3 +257,21 @@ Measured on the development laptop, outside the window:
 - `compat=1.18` gives two warnings about a missing character in every plot. `compat=1.17` does not.
 - Decimal commas need the full name `/pgf/number format/read comma as period` inside `table[...]`.
 - File names with spaces, `&`, `_` and accents work in `table {...}`.
+
+## Which characters are missing in the PDF (2026-12-25, Linux, Tectonic 0.17.0)
+
+- **LaTeX's own text font** (Latin Modern) has ± × ÷ · ° µ ¬ ∞ √ → ← ↑ ↓ −, dashes, quotes, ½, ², €, accented letters
+  and the Greek capitals. It lacks the small Greek letters, ≤ ≥ ≠ ≈ and nearly all other signs. Bold, italic,
+  sans-serif, typewriter, small capitals and other sizes have the same ones (except ™ and ﬁ in typewriter), and so do
+  the classes `IEEEtran` and `scrartcl`.
+- **In a formula, every character outside ASCII is missing**, also ± and °.
+- **With `\usepackage[T1]{fontenc}`, or the packages `fourier` and `stix2`, characters are wrong without a warning**:
+  ± prints as ś, × as Œ, ° as ř, µ as ţ and ß as SS. Only letters such as é and ñ are right.
+- **`unicode-math` changes only formulas.** The text keeps the font above.
+- **`libertinus` and `libertine` print most signs in the text.** `libertinus` also does so in formulas.
+- Every command in `characterTable.ts` was compiled in a sentence, in bold text, with T1 and in a formula. No
+  character was missing, and the pages were looked at.
+- **The log names the font but no line**: `There is no ≤ ("2264) in font cmr10` in a formula and
+  `There is no ≤ (U+2264) in font [lmroman10-regular]` in the text.
+- **MathLive replaces typed signs itself**, for example ≤ with `\le`.
+- **CodeMirror cannot say on which side of a space a second space was typed**, because the page looks the same.

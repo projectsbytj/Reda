@@ -19,7 +19,7 @@ export interface Command extends Range {
 const VERBATIM = /^\\begin\s*\{((?:verbatim|Verbatim|lstlisting|minted|comment|filecontents)\*?)\}/;
 
 /** A command in one of these is only an example of what happens later. */
-const DEFINITIONS =
+export const DEFINITIONS =
   /^(?:(?:re|provide)?newcommand|(?:Declare|New|Renew|Provide)\w*Command\w*|(?:re)?newenvironment|[gex]?def)\*?$/;
 
 /**

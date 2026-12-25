@@ -44,6 +44,7 @@ export * from './latex/scanLatex.ts';
 export * from './latex/visualEdits.ts';
 export type { AddedCitation, Bibliography } from './citation/addedCitation.ts';
 export { findDoi } from './citation/doi.ts';
+export * from './latex/characters.ts';
 export * from './latex/citation.ts';
 export * from './latex/commands.ts';
 export * from './latex/documentSettings.ts';

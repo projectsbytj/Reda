@@ -1,0 +1,16 @@
+% No errors, but characters that LaTeX leaves out: ≤ (lines 6 and 10), σ (line 6), → (line 6).
+\documentclass{article}
+% A comment with ≤ and σ does not count.
+\begin{document}
+\label{sec:≤}
+If $σ ≤ 5$ and $a → b$, then a → b.
+
+\input{chapters/symbols}
+
+Here x ≤ 1, y ≤ 2 and $z ≤ 3$ are missing.
+
+\begin{verbatim}
+σ in a listing
+\end{verbatim}
+A star that no command of Reda has: ✪.
+\end{document}

@@ -8,11 +8,13 @@
 import { StateEffect, StateField, type EditorState, type Text } from '@codemirror/state';
 import {
   VALUES_FILE,
+  readFonts,
   knowDocument,
   numberDocument,
   readValues,
   readVersions,
   type BibliographyEntry,
+  type DocumentFonts,
   type KnownDocument,
   type LatexNode,
   type PlacedTarget,
@@ -41,6 +43,8 @@ export interface DocumentFacts {
   values: readonly ReportValue[];
   /** The versions of the document; null if it has none. */
   versions: Versions | null;
+  /** Which characters the document can print. */
+  fonts: DocumentFonts;
   /** Whether the document can use \eqref. */
   hasEqref: boolean;
 }
@@ -95,6 +99,7 @@ export function factsOf(state: EditorState, nodes?: readonly LatexNode[]): Docum
       .filter(({ file }) => file.split('/').at(-1) === VALUES_FILE)
       .flatMap((source) => readValues(source.text)),
     versions: readVersions(rootText ?? ''),
+    fonts: readFonts(rootText ?? ''),
     hasEqref: [text, ...sources.map((source) => source.text)].some((code) =>
       /\{[^{}]*\b(?:amsmath|mathtools)\b[^{}]*\}/.test(code),
     ),

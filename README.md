@@ -119,6 +119,19 @@ In the visual view, a table looks like it does in the PDF. Click a cell and type
 - Copied cells go into the table from the open cell on, and the table grows if it has to.
 - A table with joined cells, colors or other unusual code stays a box with its code.
 
+## Signs such as ≤, σ and →
+
+LaTeX leaves out characters that its font does not have, for example ≤ and most Greek letters.
+
+- **In the visual view**, just type or paste them. Reda writes the LaTeX command, such as `$\leq$`, and shows the
+  sign. This also works in headings, captions, cells of tables and equations.
+- **In the code view**, everything stays as you type it. The problem list shows every line with a missing
+  character, with a button that writes the command.
+- Reda does not replace anything in links, labels, file names, comments and code listings. It also leaves the
+  signs alone if your document sets a font that has them, or defines them itself.
+
+"Check document" shows missing characters first, and they cannot be ignored.
+
 ## Citations
 
 Paste a DOI, such as `10.1038/171737a0` or its `https://doi.org/` address. Reda looks up the source,
@@ -168,7 +181,7 @@ write them too:
 
 Open the problem list and click **Check document**. Reda compiles once more and lists what LaTeX accepts
 but a reader would notice: broken references, figures and tables without a caption or never mentioned in
-the text, leftover notes such as TODO, repeated words, text that runs into the margin, and blurry images. Click a line to go there.
+the text, leftover notes such as TODO, repeated words, text that runs into the margin, blurry images and characters that are missing. Click a line to go there.
 
 **Ignore** hides something that is there on purpose, also the next time. The list follows your changes,
 and when it is empty you can save the PDF from there.
