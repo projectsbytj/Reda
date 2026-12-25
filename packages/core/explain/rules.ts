@@ -9,6 +9,7 @@
  */
 
 import type { LocatorName } from './locators.ts';
+import type { PlaceName } from './places.ts';
 
 /** One explanation rule. */
 export interface ExplanationRule {
@@ -20,6 +21,8 @@ export interface ExplanationRule {
   before?: RegExp;
   /** If given, must also match the text right after that point. */
   after?: RegExp;
+  /** If given, must match the name of the file that LaTeX was reading. */
+  file?: RegExp;
   /** Looks up <<command>> or <<environment>> in the vocabulary. */
   lookup?: 'command' | 'environment';
   /**
@@ -29,6 +32,12 @@ export interface ExplanationRule {
   requires?: 'package' | 'suggestion' | 'not-downloaded';
   /** How to find the line with the mistake when LaTeX reports another one. */
   locate?: LocatorName;
+  /**
+   * Searches all files of the document, for problems that LaTeX reports in another file. It
+   * can also offer a fix that changes several places. The rule is skipped if it finds that
+   * the problem is another one.
+   */
+  place?: PlaceName;
   title: string;
   explanation: string;
   /** One-click fix; only offered when `find` really is on that line. */
@@ -37,10 +46,123 @@ export interface ExplanationRule {
 
 const UNDEFINED_COMMAND = /^Undefined control sequence/;
 const AT_COMMAND = /\\(?<command>[A-Za-z@]+)\s*$/;
+/** Settings of pdfTeX that XeTeX does not know. Names that packages define are not here. */
+const PDFTEX_COMMAND = new RegExp(
+  String.raw`\\(?<command>pdf(?:${[
+    'adjustinterwordglue|adjustspacing|annot|appendkern|catalog|colorstack|compresslevel|copyfont',
+    'decimaldigits|dest|destmargin|draftmode|endlink|fakespace|fontattr|fontexpand|forcepagebox',
+    'gamma|gentounicode|glyphtounicode|horigin|vorigin|imageapplygamma|imagegamma|imagehicolor',
+    'imageresolution|inclusioncopyfonts|inclusionerrorlevel|info|infoomitdate|interwordspaceoff',
+    'interwordspaceon|linkmargin|literal|majorversion|mapfile|mapline|minorversion|names',
+    'nobuiltintounicode|obj|objcompresslevel|optionpdfminorversion|outline|output|pageattr',
+    'pageresources|pagesattr|pkmode|pkresolution|prependkern|protrudechars|refobj|refxform',
+    'refximage|restore|save|setmatrix|startlink|suppressptexinfo|suppresswarning[a-z]+',
+    'threadmargin|tracingfonts|trailer|trailerid|uniqueresname|xform|ximage|tex(?:revision|version)',
+  ].join('|')}))\s*$`,
+);
 const UNKNOWN_ENVIRONMENT = /^Environment (?<environment>\S+) undefined/;
 
 /** All rules, in the order they are tried. */
 export const RULES: readonly ExplanationRule[] = [
+  // --- biblatex ---
+  {
+    // Not a message of LaTeX: findMissingBiber in compileDocument.ts makes it.
+    id: 'missing-biber',
+    message: /^Biber could not be started$/,
+    place: 'biblatex',
+    title: 'This document needs Biber, which Reda does not include',
+    explanation:
+      'The package `biblatex` lets the program Biber sort the sources. BibTeX, which Reda includes, can do this for most styles: load the package with the option `backend=bibtex`.',
+  },
+  {
+    id: 'style-needs-biber',
+    message: /^Package biblatex Error: Biber backend is required/,
+    place: 'biblatex-style',
+    title: 'This style of `biblatex` only works with Biber, which Reda does not include',
+    explanation:
+      'Changing to BibTeX does not help for this style. Choose another one, for example `style=authoryear`, `style=numeric` or `style=ieee`.',
+  },
+  {
+    id: 'feature-needs-biber',
+    message:
+      /^(?:.* not supported by the BibTeX backend|.*Consider (?:using|switching to) Biber instead)/,
+    title: 'A setting of `biblatex` only works with Biber, which Reda does not include',
+    explanation:
+      'BibTeX makes the list of references without this setting. The raw log names the setting.',
+  },
+
+  // --- Documents for pdfLaTeX, a newer LaTeX or another computer ---
+  {
+    id: 'pdftex-option',
+    message: UNDEFINED_COMMAND,
+    before: /\\pdf(?:shellescape|colorstack)\s*$/,
+    place: 'pdftex-option',
+    title: 'The option `pdftex` is only for pdfLaTeX',
+    explanation:
+      'Reda uses XeLaTeX, which makes the PDF in another way. Without this option, the package finds out by itself what to do.',
+  },
+  {
+    id: 'pdftex-option-hyperref',
+    message: /^Package hyperref Error: Wrong driver option `pdftex'/,
+    place: 'pdftex-option',
+    title: 'The option `pdftex` is only for pdfLaTeX',
+    explanation:
+      'Reda uses XeLaTeX, which makes the PDF in another way. Without this option, the package finds out by itself what to do.',
+  },
+  {
+    id: 'pdftex-line',
+    message: UNDEFINED_COMMAND,
+    before: PDFTEX_COMMAND,
+    place: 'pdftex-line',
+    title: 'This line is only for pdfLaTeX',
+    explanation:
+      '`\\<<command>>` controls how pdfLaTeX writes the PDF file. Reda uses XeLaTeX, which does not know it. The text of the document does not need it.',
+  },
+  {
+    id: 'document-metadata',
+    message: UNDEFINED_COMMAND,
+    before: /\\DocumentMetadata\s*$/,
+    place: 'document-metadata',
+    title: 'This needs a newer LaTeX',
+    explanation:
+      '`\\DocumentMetadata` adds information for tagged and archived PDF files. The LaTeX in Reda is older and does not know it. Without it, the document looks the same.',
+  },
+  {
+    id: 'minted',
+    message: /^Package minted Error: You must invoke LaTeX/,
+    place: 'minted',
+    title: '`minted` starts other programs, which Reda blocks for safety',
+    explanation:
+      'Use the package `listings` instead: load it with `\\usepackage{listings}`, and write `\\begin{lstlisting}[language=Python]` in place of `\\begin{minted}{python}`.',
+  },
+  {
+    id: 'missing-font',
+    message: /^Package fontspec Error: The font "(?<font>[^"]+)" cannot be found/,
+    place: 'font',
+    title: 'The font `<<font>>` was not found',
+    explanation:
+      'It is not installed on this computer. Install it, choose another font, or use the default font of LaTeX. If it is a font file of the project, check its name and folder.',
+  },
+  {
+    id: 'class-refuses-xetex',
+    message: /^Class (?<class>\S+) Error: .*\b(?:pdfLaTeX|pdfTeX|LuaLaTeX|LuaTeX|XeLaTeX|XeTeX)\b/i,
+    place: 'document-class',
+    title: 'This template does not work in Reda',
+    explanation:
+      'The class `<<class>>` refuses XeLaTeX, which Reda uses, and no setting changes that. Compile this document with another LaTeX program, or use another class such as `article`.',
+  },
+  {
+    id: 'link-in-references',
+    message: /^Missing \$ inserted/,
+    file: /\.bbl$/,
+    // The line stops after the link. LaTeX cuts the start of a long line off.
+    before: /(?:\\(?:doi|url)\s*\{[^{}]*|^\.\.\.[^{}\s]*)_[^{}]*\}$/,
+    place: 'link-in-references',
+    title: 'A link in the list of references contains `_`',
+    explanation:
+      'The list needs the package `url` to print such a DOI or web address. Add `\\usepackage{url}` on its own line, after `\\documentclass`.',
+  },
+
   // --- Unknown commands ---
   {
     id: 'command-needs-package',
@@ -319,6 +441,13 @@ export const RULES: readonly ExplanationRule[] = [
     title: 'This figure or table is <<points>> pt too tall for the page',
     explanation:
       'With its caption it needs more height than a page has, so it sticks out at the bottom. Make the image smaller: click the picture in the visual view and choose a width, and Reda keeps it within the page. For a table, use fewer rows or split it in two. 1 pt is about 0.35 mm.',
+  },
+  {
+    id: 'empty-glossary',
+    message: /^Empty glossary for \\print\w+\[type=\{(?<name>[^}]*)\}\]/,
+    title: 'The glossary `<<name>>` has no entries',
+    explanation:
+      'It only lists words that the text uses with `\\gls`. If this glossary stays empty, remove the command that prints it.',
   },
   {
     id: 'missing-character',

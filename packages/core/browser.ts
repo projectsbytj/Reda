@@ -12,8 +12,9 @@ export type {
   CompileResult,
 } from './compiler/compilerAdapter.ts';
 export * from './compiler/compileLimit.ts';
-export type { Diagnostic, QuickFix, Severity } from './diagnostics/diagnostic.ts';
+export type { Diagnostic, FixEdit, QuickFix, Severity } from './diagnostics/diagnostic.ts';
 export { formatForAi } from './explain/copyForAi.ts';
+export { locateFix } from './explain/fixes.ts';
 export type { BibliographyEntry, DocumentInfo } from './project/documentInfo.ts';
 export type { ImageResult } from './project/imageResult.ts';
 export type { SaveResult } from './project/saveResult.ts';

@@ -188,6 +188,26 @@ the text, leftover notes such as TODO, repeated words, text that runs into the m
 **Ignore** hides something that is there on purpose, also the next time. The list follows your changes,
 and when it is empty you can save the PDF from there.
 
+## Documents that need something Reda does not have
+
+Some documents work elsewhere but not in Reda at first. The problem list says why, and often has a button that
+changes the document for you. One Ctrl+Z takes such a change back.
+
+- **`biblatex` with Biber**: Reda does not include Biber. **Use BibTeX instead** changes one option of the package.
+  A few styles, such as `apa`, only work with Biber; the problem list says so.
+- **Lists that would be missing without a word**: some packages need another program that sorts the entries, and
+  Reda does not run it. The document compiles, and the list is not in the PDF. The problem list warns you:
+  - `glossaries`: **Let LaTeX sort the glossary** changes the commands, and the glossary appears. If they are in
+    several files, the text says what to change.
+  - `nomencl`: write the list of symbols in the document itself, for example as a table.
+  - `makeidx` and `imakeidx`: compile the finished document with another LaTeX program to get the index.
+- **Documents for pdfLaTeX or a newer LaTeX**, for example from Overleaf: the problem list names the line and can
+  remove it, such as `\pdfminorversion=7`, `\input{glyphtounicode}`, `\DocumentMetadata{...}` or the option `pdftex`.
+- **A font that is not on this computer**: **Use the default font** removes the line that chooses it.
+- **`_` in a DOI with `natbib`**: **Add the package url** makes the list of references work.
+- **`minted`** starts other programs, which Reda blocks for safety. Use `listings` instead.
+- **A few templates**, such as `asmeconf`, refuse the kind of LaTeX that Reda uses. They only work elsewhere.
+
 ## The command box
 
 Press Ctrl+K, or click **Commands** at the top, and type what you want to do in your own words, such as "new

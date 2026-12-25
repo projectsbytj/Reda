@@ -15,19 +15,40 @@ const samples = path.join(import.meta.dirname, '../../../samples/errors');
 const fixtures = path.join(import.meta.dirname, 'fixtures');
 
 /** The samples with only warnings: LaTeX still makes a PDF. */
-const COMPILES = new Set(['float-too-tall', 'warnings']);
+const COMPILES = new Set([
+  'biber-replaced',
+  'float-too-tall',
+  'glossary',
+  'glossary-extra',
+  'glossary-sorted',
+  'index',
+  'index-ready',
+  'lists-in-comments',
+  'symbol-list',
+  'warnings',
+]);
 
 /** Explains the recorded log of one sample. */
 function diagnoseSample(name: string, notDownloaded: string[] = []): Diagnostic[] {
   const log = fs.readFileSync(path.join(fixtures, `${name}.log`), 'utf8');
+  const printed = path.join(fixtures, `${name}.output`);
+  const output = fs.existsSync(printed) ? fs.readFileSync(printed, 'utf8') : '';
   return diagnose(
-    { success: COMPILES.has(name), log, output: '', notDownloaded },
+    { success: COMPILES.has(name), log, output, notDownloaded },
     path.join(samples, `${name}.tex`),
   );
 }
 
 // sample, expected line, expected title, expected one-click fix, file if not the sample
 const EXPECTED: [string, number, string, string?, string?][] = [
+  [
+    'biber-needed',
+    2,
+    'needs Biber, which Reda does not include',
+    '\\usepackage[backend=bibtex,\n  style=ieee, % numbers in brackets\n]{biblatex}',
+  ],
+  ['biber-style', 2, 'style of `biblatex` only works with Biber'],
+  ['class-refuses-xetex', 1, 'This template does not work in Reda'],
   ['command-needs-package', 4, '`\\includegraphics` needs the `graphicx` package'],
   ['double-superscript', 4, 'Two superscripts in a row'],
   ['end-without-begin', 5, '`\\end{itemize}` has no matching `\\begin{itemize}`'],
@@ -35,14 +56,31 @@ const EXPECTED: [string, number, string, string?, string?][] = [
   ['extra-brace', 4, 'one `}` too many'],
   ['here-needs-package', 5, '`[H]` needs the `float` package'],
   ['included-file', 2, 'Did you mean `\\emph`?', '\\emph', 'chapters/beams.tex'],
+  [
+    'link-in-references',
+    1,
+    'A link in the list of references contains `_`',
+    '\\documentclass{article}\n\\usepackage{url}',
+  ],
+  ['minted-blocked', 2, '`minted` starts other programs, which Reda blocks for safety'],
   ['missing-begin-document', 3, 'text before `\\begin{document}`'],
   ['missing-dollar', 4, '`_` and `^` only work inside math', '$F_1$'],
+  [
+    'missing-font',
+    3,
+    'The font `Reda No Such Font With a Name That Is Too Long for One Line` was not found',
+    '',
+  ],
   ['missing-image', 5, 'The image `no-such-image.png` could not be loaded'],
   ['missing-image-no-extension', 5, 'The file `figures/no-such-image` was not found'],
   ['missing-input', 4, 'The file `chapters/nowhere.tex` was not found'],
   ['missing-item', 5, 'text before its first `\\item`'],
   ['missing-package', 3, 'The package `reda-no-such-package` was not found'],
+  ['newer-latex', 1, 'This needs a newer LaTeX', ''],
   ['package-before-class', 2, '`\\usepackage` must come after `\\documentclass`'],
+  ['pdftex-letters', 2, 'This line is only for pdfLaTeX', ''],
+  ['pdftex-line', 3, 'This line is only for pdfLaTeX', ''],
+  ['pdftex-option', 2, 'The option `pdftex` is only for pdfLaTeX', '\\usepackage[final]{graphicx}'],
   ['stray-ampersand', 4, '`&` only works inside tables', 'Research \\&'],
   ['table-extra-column', 6, 'more cells than the table has columns'],
   ['two-errors', 4, 'Did you mean `\\textbf`?', '\\textbf'],
@@ -73,6 +111,26 @@ describe('sample documents with one error', () => {
   });
 });
 
+describe('lists that LaTeX leaves out without a warning', () => {
+  it.each([
+    ['glossary', 8, 'The glossary is not in the PDF', 'Let LaTeX sort the glossary'],
+    ['glossary-extra', 7, 'The glossary is not in the PDF', 'Let LaTeX sort the glossary'],
+    ['symbol-list', 6, 'The list of symbols is not in the PDF', undefined],
+    ['index', 6, 'The index is not in the PDF', undefined],
+  ])('%s: line %i', (name, line, title, button) => {
+    // The package glossaries-extra prints instructions that are too wide for the page.
+    const diagnostics = diagnoseSample(name).filter(({ severity }) => severity !== 'badbox');
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({ severity: 'warning', line, title });
+    expect(diagnostics[0]?.explanation).toBeTruthy();
+    expect(diagnostics[0]?.fix?.label).toBe(button);
+  });
+
+  it.each(['glossary-sorted', 'index-ready', 'lists-in-comments'])('%s: no warning', (name) => {
+    expect(diagnoseSample(name)).toEqual([]);
+  });
+});
+
 describe('other samples', () => {
   it('keeps the original message when no rule fits', () => {
     const [diagnostic] = diagnoseSample('unknown-error');
@@ -87,6 +145,10 @@ describe('other samples', () => {
       ['warning', 5],
       ['badbox', 7],
     ]);
+  });
+
+  it('does not repeat requests to run programs that Reda runs itself', () => {
+    expect(diagnoseSample('biber-replaced')).toEqual([]);
   });
 
   it('explains a figure that is taller than the page', () => {
@@ -105,17 +167,29 @@ describe('other samples', () => {
 
   it('has an expectation for every sample', () => {
     const all = fs.readdirSync(samples).filter((name) => name.endsWith('.tex'));
-    const tested = [
-      ...EXPECTED.map(([name]) => name),
-      'float-too-tall',
-      'unknown-error',
-      'warnings',
-    ];
+    const tested = [...EXPECTED.map(([name]) => name), ...COMPILES, 'unknown-error'];
     expect(all.map((name) => path.basename(name, '.tex')).sort()).toEqual(tested.sort());
   });
 });
 
 describe('a failed compile without a usable log', () => {
+  it('does not blame Biber for another file that is missing', () => {
+    const output = (last: string) =>
+      `note: Running TeX ...\n${last}\nerror: No such file or directory (os error 2)\n`;
+    const titleOf = (text: string) =>
+      diagnose(
+        { success: false, log: '', output: text, notDownloaded: [] },
+        path.join(samples, 'biber-needed.tex'),
+      )[0]?.title;
+    expect(titleOf(output('note: Running external tool biber ...'))).toContain('needs Biber');
+    expect(titleOf(output('note: Writing `.build/a.log` (1 KiB)'))).toBe(
+      'No such file or directory (os error 2)',
+    );
+    expect(
+      titleOf(output('note: Running external tool biber ...\nnote: Running xdvipdfmx ...')),
+    ).toBe('No such file or directory (os error 2)');
+  });
+
   it('still reports the reason', () => {
     const [diagnostic] = diagnose(
       { success: false, log: '', output: 'error: disk is full\n', notDownloaded: [] },

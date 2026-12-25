@@ -9,7 +9,8 @@ import path from 'node:path';
 import { CompileClock, DEFAULT_COMPILE_LIMIT_MS, describeLimit } from './compiler/compileLimit.ts';
 import type { CompilerAdapter, CompileRequest, CompileResult } from './compiler/compilerAdapter.ts';
 import type { Diagnostic } from './diagnostics/diagnostic.ts';
-import { parseLatexLog } from './diagnostics/latexLog.ts';
+import { parseLatexLog, type LogEntry } from './diagnostics/latexLog.ts';
+import { findEmptyLists } from './explain/emptyLists.ts';
 import { explainLog } from './explain/explain.ts';
 import { findSourceFile } from './project/findSourceFile.ts';
 
@@ -24,6 +25,8 @@ export interface DocumentRequest extends CompileRequest {
 
 /** Why a compile was stopped: someone aborted its signal, or it took too long. */
 export type StopReason = 'request' | { limitMs: number };
+import type { SourceFile } from './explain/fixes.ts';
+import { documentFiles } from './project/rootDocument.ts';
 
 /** A compile result together with its explained problems. */
 export interface CompiledDocument extends CompileResult {
@@ -82,10 +85,28 @@ export function diagnose(
 ): Diagnostic[] {
   const folder = path.dirname(rootFile);
   const resolveFile = (name: string) => findSourceFile(folder, name);
-  const diagnostics = explainLog(
-    parseLatexLog(result.log, (name) => resolveFile(name) !== null),
-    { rootFile, resolveFile, readSource, notDownloaded: result.notDownloaded },
-  );
+  const entries = parseLatexLog(result.log, (name) => resolveFile(name) !== null);
+  const missingBiber = result.success ? null : findMissingBiber(result.output);
+  if (missingBiber) entries.unshift(missingBiber);
+  const sources = readSources(rootFile);
+  const explained = explainLog(entries, {
+    rootFile,
+    resolveFile,
+    readSource,
+    sources,
+    notDownloaded: result.notDownloaded,
+  });
+
+  // An error stops LaTeX before the end, so then nothing is known about the lists.
+  const emptyLists = result.success ? findEmptyLists(result.log, sources) : [];
+
+  const diagnostics = [
+    // The package glossaries-extra says the same in its own words.
+    ...explained.filter(
+      ({ title }) => emptyLists.length === 0 || !/^Glossary `.*' is missing/.test(title),
+    ),
+    ...emptyLists,
+  ];
 
   if (result.stopped) {
     diagnostics.unshift(explainStop(result.stopped, result, rootFile));
@@ -130,6 +151,57 @@ function explainStop(
       : `Reda stopped the compile after ${describeLimit(stopped.limitMs)}`,
     explanation: sentences.join(' '),
   };
+}
+
+/**
+ * Recognises that Tectonic could not start Biber.
+ *
+ * Tectonic only prints "No such file or directory", without a name, and the log of LaTeX has
+ * no error at all. So the message counts only if starting Biber was the last thing it did.
+ */
+function findMissingBiber(output: string): LogEntry | null {
+  const lines = output.split(/\r?\n/).filter((line) => !line.includes('note: downloading'));
+  // Not only at the start of a line, because LaTeX's own line can be unfinished in front of it.
+  const start = lines.findLastIndex((line) => line.includes('note: Running '));
+  if (!/note: Running external tool biber\b/.test(lines[start] ?? '')) return null;
+  // Errors arrive on a second channel, so they can be a little ahead of the notes. Windows has
+  // other words for this one.
+  const error = lines.find((line) => line.startsWith('error:'));
+  if (!/\(os error 2\)|program not found/.test(error ?? '')) return null;
+  return {
+    severity: 'error',
+    file: null,
+    fileWasClosed: false,
+    line: null,
+    message: 'Biber could not be started',
+    raw: lines.join('\n').trim(),
+    before: '',
+    after: '',
+    macroBefore: '',
+  };
+}
+
+/** Reads the files that the user wrote: the main document, all it includes, and own packages. */
+function readSources(rootFile: string): SourceFile[] {
+  const folder = path.dirname(rootFile);
+  const files = new Set(documentFiles(rootFile, readSource));
+  // Packages and classes in the folder of the document. A Set also visits what is added.
+  for (const file of files) {
+    const text = readSource(file)?.replace(/(?<!\\)%.*$/gm, '') ?? '';
+    const loads =
+      /\\(usepackage|RequirePackage|documentclass|LoadClass)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g;
+    for (const [, command, names] of text.matchAll(loads)) {
+      const ending = /class$/i.test(command!) ? '.cls' : '.sty';
+      for (const name of names!.split(',')) {
+        const own = path.resolve(folder, `${name.trim()}${ending}`);
+        if (fs.existsSync(own)) documentFiles(own, readSource).forEach((part) => files.add(part));
+      }
+    }
+  }
+  return [...files].flatMap((file) => {
+    const text = readSource(file);
+    return text === null ? [] : [{ file, text: text.replace(/\r\n?/g, '\n') }];
+  });
 }
 
 /** Returns a file's text, or null if it cannot be read. */

@@ -1,0 +1,10 @@
+\documentclass{article}
+\usepackage[acronym,automake,toc]{glossaries}
+\newglossaryentry{beam}{name=beam,description={a long part that carries load}}
+\newacronym{fem}{FEM}{finite element method}
+\makeglossaries
+\begin{document}
+A \gls{beam} and the \gls{fem}.
+\printglossary[title=Words]
+\printacronyms[style=long]
+\end{document}

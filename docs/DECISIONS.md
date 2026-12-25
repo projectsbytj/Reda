@@ -545,3 +545,49 @@ The user asked to merge branches "just like git".
   document can print its own. When they do not fit, the message has no file.
 - **The compiler is ended with SIGKILL.** It has nothing to tidy up, and a busy program cannot ignore it. On Windows,
   Node.js ends a program at once with every signal.
+
+## Biber and fixes with several changes (2026-12-25)
+
+- **Reda explains that Biber is missing and offers BibTeX.** Tectonic starts Biber as a separate program and does not
+  include it. Its own message is only "No such file or directory (os error 2)". Reda blames Biber only when starting
+  it was the last thing that Tectonic did, because the same message can be about any file.
+- **The button changes one option of `biblatex`** and nothing else. If one line loads several packages, the option goes
+  into a `\PassOptionsToPackage` line above it, because the other packages would refuse it.
+- **The button also appears for styles that need Biber**, such as `apa`. Reda has no list of these styles; `biblatex`
+  itself reports it at the next compile, and then the text says that the change does not help.
+- **Two routine messages are hidden:** the note that `biblatex` uses BibTeX, and the request to run BibTeX, which Reda
+  has already done. Both also appear when the list of references is right. The request of `imakeidx` to run LaTeX again
+  is hidden too.
+- **A fix can change several places of one file** (`more` in `QuickFix`). It is all or nothing, and one step for
+  Ctrl+Z. A fix never changes two files, because Ctrl+Z only works in the open one.
+- **A fix names the text to replace, not its position**, so it still works after typing. `locateFix` takes the nearest
+  place and changes only the characters that differ.
+- **Rules can search the whole document** (`place` in `rules.ts`), for problems that LaTeX reports in a file of a
+  package.
+
+## Lists that stay empty (2026-12-25)
+
+- **Reda warns when a glossary, a list of symbols or an index is not in the PDF.** LaTeX itself says nothing: it only
+  writes "No file main.gls" in its log.
+- **The log decides, not only the text.** It names the packages that are really loaded and the sorted files that LaTeX
+  did not find. So comments do not count, and a sorted file from another program needs no warning.
+- **One sorted file is enough for all glossaries**, because `makeglossaries` makes none for a glossary without entries.
+- **The button lets LaTeX sort the glossary** (`\makenoidxglossaries`). It keeps all options except `automake`, which
+  is an error with that command. LaTeX sorts slowly, but that only matters for hundreds of entries.
+- **There is no button if a simple replacement is not enough:** the commands are in several files or inside the
+  definition of another command, or the package uses the option `record`. The text then says what to change.
+- **For symbols and indexes Reda only explains the limit.** The text for symbols will name Reda's own symbol list when it
+  exists; a comment in `emptyLists.ts` marks the place.
+
+## Documents for pdfLaTeX or a newer LaTeX (2026-12-25)
+
+- **The button removes exactly one statement**, with its line only if nothing else is on it. Tectonic stops at the first
+  error, so a document with four such lines needs four clicks. Reda never removes something that was not reported.
+- **There is no button if the value is not a plain number or text in braces**, or if the document only reads the
+  setting, as in `\ifnum\pdfminorversion=5`.
+- **Only commands of pdfTeX itself count.** Packages also define names that start with `\pdf`, such as `\pdfbookmark`.
+- **The option `pdftex` is explained too.** It was not in the plan, but it is common in the same old documents.
+- **"Use the default font" removes the line** of `\setmainfont`, `\setsansfont`, `\setmonofont` or `\setmathfont`. For
+  `\newfontfamily` there is no button, because the command it creates would be missing.
+- **`minted` is only explained.** Its code would have to be rewritten for `listings`, and the result looks different.
+- **The package `url` goes into the main document**, directly after `\documentclass`, where it is always allowed.
