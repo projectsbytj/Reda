@@ -9,6 +9,7 @@
  */
 
 import type { LocatorName } from './locators.ts';
+import type { PlaceName } from './places.ts';
 
 /** One explanation rule. */
 export interface ExplanationRule {
@@ -20,6 +21,8 @@ export interface ExplanationRule {
   before?: RegExp;
   /** If given, must also match the text right after that point. */
   after?: RegExp;
+  /** If given, must match the name of the file that LaTeX was reading. */
+  file?: RegExp;
   /** Looks up <<command>> or <<environment>> in the vocabulary. */
   lookup?: 'command' | 'environment';
   /**
@@ -29,6 +32,12 @@ export interface ExplanationRule {
   requires?: 'package' | 'suggestion' | 'not-downloaded';
   /** How to find the line with the mistake when LaTeX reports another one. */
   locate?: LocatorName;
+  /**
+   * Searches all files of the document, for problems that LaTeX reports in another file. It
+   * can also offer a fix that changes several places. The rule is skipped if it finds that
+   * the problem is another one.
+   */
+  place?: PlaceName;
   title: string;
   explanation: string;
   /** One-click fix; only offered when `find` really is on that line. */
@@ -41,6 +50,33 @@ const UNKNOWN_ENVIRONMENT = /^Environment (?<environment>\S+) undefined/;
 
 /** All rules, in the order they are tried. */
 export const RULES: readonly ExplanationRule[] = [
+  // --- biblatex ---
+  {
+    // Not a message of LaTeX: findMissingBiber in compileDocument.ts makes it.
+    id: 'missing-biber',
+    message: /^Biber could not be started$/,
+    place: 'biblatex',
+    title: 'This document needs Biber, which Reda does not include',
+    explanation:
+      'The package `biblatex` lets the program Biber sort the sources. BibTeX, which Reda includes, can do this for most styles: load the package with the option `backend=bibtex`.',
+  },
+  {
+    id: 'style-needs-biber',
+    message: /^Package biblatex Error: Biber backend is required/,
+    place: 'biblatex-style',
+    title: 'This style of `biblatex` only works with Biber, which Reda does not include',
+    explanation:
+      'Changing to BibTeX does not help for this style. Choose another one, for example `style=authoryear`, `style=numeric` or `style=ieee`.',
+  },
+  {
+    id: 'feature-needs-biber',
+    message:
+      /^(?:.* not supported by the BibTeX backend|.*Consider (?:using|switching to) Biber instead)/,
+    title: 'A setting of `biblatex` only works with Biber, which Reda does not include',
+    explanation:
+      'BibTeX makes the list of references without this setting. The raw log names the setting.',
+  },
+
   // --- Unknown commands ---
   {
     id: 'command-needs-package',

@@ -518,3 +518,22 @@ The user asked to merge branches "just like git".
 - **The search needs no AI.** Every entry has a list of everyday words. Words such as "how do I add" do not have to
   fit. Typos and words that do not fit are only allowed when nothing else is found.
 - **Commands from the Insert menu are defined once**, in `insertCommands.ts`, for the menu, the "/" list and this box.
+
+## Biber and fixes with several changes (2026-12-25)
+
+- **Reda explains that Biber is missing and offers BibTeX.** Tectonic starts Biber as a separate program and does not
+  include it. Its own message is only "No such file or directory (os error 2)". Reda blames Biber only when starting
+  it was the last thing that Tectonic did, because the same message can be about any file.
+- **The button changes one option of `biblatex`** and nothing else. If one line loads several packages, the option goes
+  into a `\PassOptionsToPackage` line above it, because the other packages would refuse it.
+- **The button also appears for styles that need Biber**, such as `apa`. Reda has no list of these styles; `biblatex`
+  itself reports it at the next compile, and then the text says that the change does not help.
+- **Two routine messages are hidden:** the note that `biblatex` uses BibTeX, and the request to run BibTeX, which Reda
+  has already done. Both also appear when the list of references is right. The request of `imakeidx` to run LaTeX again
+  is hidden too.
+- **A fix can change several places of one file** (`more` in `QuickFix`). It is all or nothing, and one step for
+  Ctrl+Z. A fix never changes two files, because Ctrl+Z only works in the open one.
+- **A fix names the text to replace, not its position**, so it still works after typing. `locateFix` takes the nearest
+  place and changes only the characters that differ.
+- **Rules can search the whole document** (`place` in `rules.ts`), for problems that LaTeX reports in a file of a
+  package.

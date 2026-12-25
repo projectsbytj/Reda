@@ -37,6 +37,12 @@ try {
     if (result.error) throw result.error;
     const logName = file.replace(/\.tex$/, '.log');
     fs.copyFileSync(path.join(outDir, logName), path.join(fixtures, logName));
+    // When another program cannot start, the reason is only in what Tectonic prints.
+    const output = `${result.stdout}${result.stderr}`.replaceAll(outDir, '.build');
+    if (result.status !== 0 && output.includes('note: Running external tool')) {
+      const lines = output.split(/\r?\n/).filter((line) => !line.startsWith('note: downloading'));
+      fs.writeFileSync(path.join(fixtures, file.replace(/\.tex$/, '.output')), lines.join('\n'));
+    }
     console.log(`${logName}: exit code ${result.status}`);
   }
 } finally {

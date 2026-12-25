@@ -7,7 +7,9 @@
 import type { Diagnostic, QuickFix } from '../diagnostics/diagnostic.ts';
 import type { LogEntry } from '../diagnostics/latexLog.ts';
 import { closestWord } from './closestWord.ts';
+import type { SourceFile } from './fixes.ts';
 import { LOCATORS } from './locators.ts';
+import { PLACES } from './places.ts';
 import { RULES, type ExplanationRule } from './rules.ts';
 import { COMMANDS, ENVIRONMENTS, PACKAGE_COMMANDS, PACKAGE_ENVIRONMENTS } from './vocabulary.ts';
 
@@ -19,13 +21,24 @@ export interface ExplainContext {
   resolveFile: (name: string) => string | null;
   /** Returns the text of a file, or null if it cannot be read. */
   readSource: (file: string) => string | null;
+  /** The files that the user wrote: the main document first, then all it includes. */
+  sources: readonly SourceFile[];
   /** Package files that could not be downloaded because the computer is offline. */
   notDownloaded?: readonly string[];
 }
 
+/**
+ * Requests to start a program that Reda starts by itself (BibTeX), or cannot start at all
+ * (makeindex). They are printed every time, even when everything is fine.
+ */
+const REQUESTS =
+  /^(?:Using fall-back BibTeX\(8\) backend|Please \(re\)run (?:BibTeX|Biber) on the file|Remember to run \S+ again after calling)/;
+
 /** Explains every problem from the log and leaves out the misleading ones. */
 export function explainLog(entries: readonly LogEntry[], context: ExplainContext): Diagnostic[] {
-  return withoutConsequences(entries).map((entry) => explainEntry(entry, context));
+  return withoutConsequences(entries)
+    .filter(({ severity, message }) => severity !== 'warning' || !REQUESTS.test(message))
+    .map((entry) => explainEntry(entry, context));
 }
 
 /**
@@ -39,7 +52,9 @@ function withoutConsequences(entries: readonly LogEntry[]): readonly LogEntry[] 
   return entries.filter(
     (entry) =>
       entry.severity !== 'warning' ||
-      !/^(?:Reference|Citation) .* undefined|^File .* not found/.test(entry.message),
+      !/^(?:Reference|Citation) .* undefined|^File .* not found|^Empty bibliography/.test(
+        entry.message,
+      ),
   );
 }
 
@@ -56,13 +71,17 @@ function explainEntry(entry: LogEntry, context: ExplainContext): Diagnostic {
     const values = matchRule(rule, entry, context.notDownloaded ?? []);
     if (!values) continue;
 
+    const { sources } = context;
+    const place = rule.place && PLACES[rule.place]({ sources, file, line: reported, values });
+    if (place === null) continue;
     const located =
       rule.locate && lines ? LOCATORS[rule.locate]({ lines, reported, values }) : null;
-    const line = located ?? reported;
+    const line = place?.line ?? located ?? reported;
     values['line'] = line === null ? '?' : String(line);
-    const fix = rule.fix && line !== null && createFix(rule.fix, values, line, lines);
+    const fix =
+      place?.fix ?? (rule.fix && line !== null && createFix(rule.fix, values, line, lines));
     return {
-      file,
+      file: place?.file ?? file,
       line,
       severity: entry.severity,
       raw: entry.raw,
@@ -83,6 +102,7 @@ function matchRule(
   entry: LogEntry,
   notDownloaded: readonly string[],
 ): Record<string, string> | null {
+  if (rule.file && !rule.file.test(entry.file ?? '')) return null;
   const matches = [
     rule.message.exec(entry.message),
     // For an error inside a macro, the macro's own text shows the problem.

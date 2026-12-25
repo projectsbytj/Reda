@@ -28,6 +28,7 @@ import {
   insertFigure,
   insertFloat,
   insertFormula,
+  locateFix,
   insertReference,
   insertPlot,
   insertTable,
@@ -928,25 +929,17 @@ export class LatexEditor {
    * @returns False when the text to replace is not there anymore.
    */
   applyFix(fix: QuickFix): boolean {
-    const { doc } = this.#view.state;
-    // Lines may have moved since the compile, so look at the nearest lines first.
-    for (let distance = 0; distance < doc.lines; distance++) {
-      for (const number of new Set([fix.line - distance, fix.line + distance])) {
-        if (number < 1 || number > doc.lines) continue;
-        const line = doc.line(number);
-        const column = line.text.indexOf(fix.find);
-        if (column === -1) continue;
-        const from = line.from + column;
-        this.#view.dispatch({
-          changes: { from, to: from + fix.find.length, insert: fix.replace },
-          selection: { anchor: from + fix.replace.length },
-          scrollIntoView: true,
-        });
-        this.#view.focus();
-        return true;
-      }
-    }
-    return false;
+    const edit = locateFix(this.text, fix);
+    if (!edit) return false;
+    this.#view.dispatch({
+      changes: edit.changes,
+      ...(edit.cursor !== undefined && { selection: { anchor: edit.cursor } }),
+      scrollIntoView: true,
+      // One step of its own, also when the user typed a moment ago.
+      annotations: isolateHistory.of('full'),
+    });
+    this.#view.focus();
+    return true;
   }
 
   /** Lets the user go on typing at the cursor. */

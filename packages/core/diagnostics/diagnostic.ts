@@ -9,16 +9,25 @@
 /** How serious a problem is. A "badbox" is text that does not fit its line or page. */
 export type Severity = 'error' | 'warning' | 'badbox';
 
-/** A one-click replacement offered by an explanation rule. */
-export interface QuickFix {
-  /** Button text, e.g. "Replace with \begin". */
-  label: string;
-  /** Line to edit, counted from 1. */
+/** One replacement in the file of a problem. */
+export interface FixEdit {
+  /** Line where the text to replace starts, counted from 1. */
   line: number;
-  /** Text to replace on that line. */
+  /** Text to replace. It may span several lines, separated by "\n". */
   find: string;
   /** Replacement text. */
   replace: string;
+}
+
+/**
+ * A one-click fix. Most fixes are one replacement; others also change more places of the
+ * same file. All of them together are one step for Ctrl+Z.
+ */
+export interface QuickFix extends FixEdit {
+  /** Button text, e.g. "Replace with \begin". */
+  label: string;
+  /** Other places to change at the same time. If one is gone, nothing is changed. */
+  more?: FixEdit[];
 }
 
 /** One problem reported by the compiler. */

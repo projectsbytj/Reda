@@ -15,19 +15,28 @@ const samples = path.join(import.meta.dirname, '../../../samples/errors');
 const fixtures = path.join(import.meta.dirname, 'fixtures');
 
 /** The samples with only warnings: LaTeX still makes a PDF. */
-const COMPILES = new Set(['float-too-tall', 'warnings']);
+const COMPILES = new Set(['biber-replaced', 'float-too-tall', 'warnings']);
 
 /** Explains the recorded log of one sample. */
 function diagnoseSample(name: string, notDownloaded: string[] = []): Diagnostic[] {
   const log = fs.readFileSync(path.join(fixtures, `${name}.log`), 'utf8');
+  const printed = path.join(fixtures, `${name}.output`);
+  const output = fs.existsSync(printed) ? fs.readFileSync(printed, 'utf8') : '';
   return diagnose(
-    { success: COMPILES.has(name), log, output: '', notDownloaded },
+    { success: COMPILES.has(name), log, output, notDownloaded },
     path.join(samples, `${name}.tex`),
   );
 }
 
 // sample, expected line, expected title, expected one-click fix, file if not the sample
 const EXPECTED: [string, number, string, string?, string?][] = [
+  [
+    'biber-needed',
+    2,
+    'needs Biber, which Reda does not include',
+    '\\usepackage[backend=bibtex,\n  style=ieee, % numbers in brackets\n]{biblatex}',
+  ],
+  ['biber-style', 2, 'style of `biblatex` only works with Biber'],
   ['command-needs-package', 4, '`\\includegraphics` needs the `graphicx` package'],
   ['double-superscript', 4, 'Two superscripts in a row'],
   ['end-without-begin', 5, '`\\end{itemize}` has no matching `\\begin{itemize}`'],
@@ -89,6 +98,10 @@ describe('other samples', () => {
     ]);
   });
 
+  it('does not repeat requests to run programs that Reda runs itself', () => {
+    expect(diagnoseSample('biber-replaced')).toEqual([]);
+  });
+
   it('explains a figure that is taller than the page', () => {
     const diagnostics = diagnoseSample('float-too-tall');
     expect(diagnostics).toHaveLength(1);
@@ -107,6 +120,7 @@ describe('other samples', () => {
     const all = fs.readdirSync(samples).filter((name) => name.endsWith('.tex'));
     const tested = [
       ...EXPECTED.map(([name]) => name),
+      'biber-replaced',
       'float-too-tall',
       'unknown-error',
       'warnings',
@@ -116,6 +130,23 @@ describe('other samples', () => {
 });
 
 describe('a failed compile without a usable log', () => {
+  it('does not blame Biber for another file that is missing', () => {
+    const output = (last: string) =>
+      `note: Running TeX ...\n${last}\nerror: No such file or directory (os error 2)\n`;
+    const titleOf = (text: string) =>
+      diagnose(
+        { success: false, log: '', output: text, notDownloaded: [] },
+        path.join(samples, 'biber-needed.tex'),
+      )[0]?.title;
+    expect(titleOf(output('note: Running external tool biber ...'))).toContain('needs Biber');
+    expect(titleOf(output('note: Writing `.build/a.log` (1 KiB)'))).toBe(
+      'No such file or directory (os error 2)',
+    );
+    expect(
+      titleOf(output('note: Running external tool biber ...\nnote: Running xdvipdfmx ...')),
+    ).toBe('No such file or directory (os error 2)');
+  });
+
   it('still reports the reason', () => {
     const [diagnostic] = diagnose(
       { success: false, log: '', output: 'error: disk is full\n', notDownloaded: [] },

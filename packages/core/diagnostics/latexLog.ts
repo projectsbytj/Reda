@@ -102,8 +102,14 @@ function readError(lines: string[], start: number, files: FileTracker): Found | 
   const match = ERROR.exec(lines[start]!);
   if (!match) return null;
 
+  // A package breaks a long message itself and starts the next lines with its own name.
+  let message = match[1]!;
+  let continued = start + 1;
+  for (; /^\([\w-]+\) {2,}\S/.test(lines[continued] ?? ''); continued++) {
+    message += ` ${lines[continued]!.replace(/^\(\S+\)\s+/, '')}`;
+  }
   // Tectonic sometimes doubles the "!" and the final full stop.
-  const message = match[1]!
+  message = message
     .replace(/^! /, '')
     .replace(/^LaTeX Error: /, '')
     .replace(/\s*\.+$/, '');
@@ -251,7 +257,8 @@ class FileTracker {
         const name = match[1]!.trim();
         // Files from LaTeX packages are not in the user's folder, but an ending such as
         // ".sty" identifies them.
-        const known = name !== '' && (this.#isFile(name) || /^\S+\.[a-z]{3}$/.test(name));
+        // The list of references has the name of the document, which can contain spaces.
+        const known = name !== '' && (this.#isFile(name) || /^\S+\.[a-z]{3}$|.\.bbl$/.test(name));
         this.#open.push(known ? name : null);
         continue;
       }
@@ -266,7 +273,7 @@ class FileTracker {
  *
  * Without this, long file names and labels would be broken in two.
  */
-function joinWrappedLines(lines: string[]): string[] {
+export function joinWrappedLines(lines: string[]): string[] {
   const joined: string[] = [];
   let previousWasFull = false;
   for (const line of lines) {

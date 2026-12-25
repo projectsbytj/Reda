@@ -173,6 +173,14 @@ the text, leftover notes such as TODO, repeated words, text that runs into the m
 **Ignore** hides something that is there on purpose, also the next time. The list follows your changes,
 and when it is empty you can save the PDF from there.
 
+## Documents that need something Reda does not have
+
+Some documents work elsewhere but not in Reda at first. The problem list says why, and often has a button that
+changes the document for you. One Ctrl+Z takes such a change back.
+
+- **`biblatex` with Biber**: Reda does not include Biber. **Use BibTeX instead** changes one option of the package.
+  A few styles, such as `apa`, only work with Biber; the problem list says so.
+
 ## The command box
 
 Press Ctrl+K, or click **Commands** at the top, and type what you want to do in your own words, such as "new

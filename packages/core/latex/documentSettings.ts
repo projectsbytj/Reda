@@ -60,13 +60,13 @@ const SPACING = /^(?:singlespacing|onehalfspacing|doublespacing|setstretch|lines
 const slice = (text: string, { from, to }: Range) => text.slice(from, to);
 
 /** One entry of a list such as [11pt, a4paper]. */
-interface Option extends Range {
+export interface Option extends Range {
   key: string;
   value: string | null;
 }
 
 /** Splits options at the commas that are not in braces. */
-function optionsIn(text: string, list: Range | null | undefined): Option[] {
+export function optionsIn(text: string, list: Range | null | undefined): Option[] {
   if (!list) return [];
   const options: Option[] = [];
   let from = list.from;

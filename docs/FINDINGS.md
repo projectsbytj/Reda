@@ -257,3 +257,11 @@ Measured on the development laptop, outside the window:
 - `compat=1.18` gives two warnings about a missing character in every plot. `compat=1.17` does not.
 - Decimal commas need the full name `/pgf/number format/read comma as period` inside `table[...]`.
 - File names with spaces, `&`, `_` and accents work in `table {...}`.
+
+## Biber (2026-12-25, Linux)
+
+- **With `backend=bibtex`, the styles `ieee`, `authoryear` and `numeric` work** in Tectonic 0.17.0. `apa` stops with
+  "Biber backend is required by style".
+- **Old files of Biber do no harm.** Tectonic does not read its output folder. A `.bcf`, `.run.xml` or `.bbl` from
+  another program next to the document is replaced in memory.
+- **Not tested:** the message on Windows. Reda also accepts "program not found", which Rust programs print there.
