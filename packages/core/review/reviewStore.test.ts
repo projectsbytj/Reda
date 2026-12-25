@@ -41,6 +41,15 @@ it('remembers edits until the user has decided', async () => {
   expect(await store.list()).toEqual([]);
 });
 
+it('follows a file that gets another name', async () => {
+  await store.rename('a.tex', 'b.tex');
+  expect(fs.existsSync(path.join(root, '.reda'))).toBe(false);
+  await edit('two', '2');
+  fs.renameSync(path.join(root, 'a.tex'), path.join(root, 'b.tex'));
+  await store.rename('a.tex', 'b.tex');
+  expect(await store.list()).toMatchObject([{ file: 'b.tex', changes: [{ oldText: 'two' }] }]);
+});
+
 it('remembers new files as one change', async () => {
   write('b.tex', 'New');
   await store.addFile('b.tex');

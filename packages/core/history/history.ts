@@ -58,6 +58,8 @@ const NAMES_FILE = 'reda-branches.json';
 const AUTHOR = { name: 'Reda', email: 'reda@localhost' };
 /** The line in a commit message that says why the version was saved. */
 const KIND_LINE = /^Reda-Kind: (\S+)$/m;
+/** The line that says which file got another name: the old and the new one. */
+const RENAMED_LINE = /^Reda-Renamed: (.+)$/m;
 
 /** Versions that are listed when nothing else is asked for. */
 const PAGE = 200;
@@ -136,6 +138,22 @@ function questionsIn(file: string, content: MergedFile['content']): MergeQuestio
   return content.flatMap((part) => (typeof part === 'string' ? [] : [{ file, passage: part }]));
 }
 
+/** A file that got another name; both paths are relative to the project folder. */
+interface Rename {
+  from: string;
+  to: string;
+}
+
+/** Reads the names in a commit message, which can come from someone else with the project. */
+function readRename(line: string | undefined): Rename | null {
+  try {
+    const [from, to] = JSON.parse(line ?? 'null') as unknown[];
+    return typeof from === 'string' && typeof to === 'string' ? { from, to } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Contents of files by path: the id that Git gives them. */
 type Snapshot = Map<string, string>;
 
@@ -159,6 +177,8 @@ export class History {
   readonly #known = new Map<string, KnownFile>();
   /** Versions that were read before. A commit never changes, so they stay right. */
   readonly #versions = new Map<string, Version>();
+  /** The renamed file for each of those versions that has one. */
+  readonly #renames = new Map<string, Rename>();
   #queue: Promise<unknown> = Promise.resolve();
 
   /** @param root Full path of the project folder. Nothing is created yet. */
@@ -170,13 +190,19 @@ export class History {
   /**
    * Saves a version if something has changed since the last one.
    *
+   * @param renamed A file that got another name just before. Comparing with older versions then
+   *   finds it again.
    * @returns False when there was nothing to save.
    */
-  async record(kind: Exclude<VersionKind, 'named'>, name: string): Promise<boolean> {
+  async record(
+    kind: Exclude<VersionKind, 'named'>,
+    name: string,
+    renamed?: Rename,
+  ): Promise<boolean> {
     return this.#inTurn(async () => {
       // A folder without documents is not a LaTeX project, so nothing is created in it.
       if (!(await this.#hasDocuments())) return false;
-      return this.#locked(() => this.#commit(kind, name));
+      return this.#locked(() => this.#commit(kind, name, { renamed }));
     });
   }
 
@@ -219,20 +245,51 @@ export class History {
     return this.#inTurn(async () => {
       const before = await this.#filesOf(id);
       const now = await this.#scan(false);
+      const newNames = await this.#newNames(id, before);
+      const oldNames = new Map([...newNames].map(([old, name]) => [name, old]));
+      const files = [...before.keys()].map((file) => newNames.get(file) ?? file);
       const changes: FileChange[] = [];
-      for (const file of [...new Set([...before.keys(), ...now.keys()])].sort((a, b) =>
+      for (const file of [...new Set([...files, ...now.keys()])].sort((a, b) =>
         a.localeCompare(b),
       )) {
-        const oid = before.get(file);
-        if (oid === now.get(file)) continue;
+        const oldFile = oldNames.get(file);
+        // A new file can have the old name of a renamed one.
+        const oid = before.get(oldFile ?? (newNames.has(file) ? '' : file));
+        if (!oldFile && oid === now.get(file)) continue;
         changes.push({
           file,
+          ...(oldFile && { oldFile }),
           status: !oid ? 'added' : now.has(file) ? 'changed' : 'deleted',
           texts: await this.#textsOf(file, oid, now.has(file)),
         });
       }
       return changes;
     });
+  }
+
+  /**
+   * Finds the files of a version that have another name now.
+   *
+   * @returns The new names by the old ones.
+   */
+  async #newNames(id: string, before: Snapshot): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    let next = await this.#head();
+    // Back from the current text. A version on another branch is not on this way.
+    while (next && next !== id) {
+      const { parents } = await this.#version(next);
+      const renamed = this.#renames.get(next);
+      if (renamed) {
+        const name = names.get(renamed.to) ?? renamed.to;
+        names.delete(renamed.to);
+        names.set(renamed.from, name);
+      }
+      next = parents[0] ?? null;
+    }
+    if (next !== id) return new Map();
+    return new Map(
+      [...names].filter(([old, name]) => old !== name && before.has(old) && !before.has(name)),
+    );
   }
 
   /**
@@ -381,7 +438,7 @@ export class History {
         await fs.mkdir(path.dirname(target), { recursive: true });
         await fs.writeFile(target, data);
       }
-      await this.#commit('merged', `Merged ${branch.name}`, from.newest);
+      await this.#commit('merged', `Merged ${branch.name}`, { merged: from.newest });
       return results.map(({ file }) => file);
     });
   }
@@ -515,6 +572,13 @@ export class History {
   /** The files of a version that are different now, after checking that all can be written. */
   async #targetsOf(id: string, file?: string): Promise<Target[]> {
     const before = await this.#filesOf(id);
+    if (file !== undefined) {
+      // A file that was renamed gets its old text under its new name.
+      for (const [old, name] of await this.#newNames(id, before)) {
+        before.set(name, before.get(old)!);
+        before.delete(old);
+      }
+    }
     if (file !== undefined && !before.has(file)) {
       throw new ProjectFileError(`${file} is not in this version.`);
     }
@@ -539,7 +603,11 @@ export class History {
    *
    * @param merged Id of a version on another branch that is in the files now too.
    */
-  async #commit(kind: VersionKind, name: string, merged?: string): Promise<boolean> {
+  async #commit(
+    kind: VersionKind,
+    name: string,
+    { merged, renamed }: { merged?: string; renamed?: Rename | undefined } = {},
+  ): Promise<boolean> {
     const files = await this.#scan(true);
     const tree = await this.#writeTree(files);
     const parent = await this.#head();
@@ -556,7 +624,9 @@ export class History {
       fs: gitFs,
       gitdir: this.#gitdir,
       commit: {
-        message: `${name}\n\nReda-Kind: ${kind}\n`,
+        message:
+          `${name}\n\nReda-Kind: ${kind}\n` +
+          (renamed ? `Reda-Renamed: ${JSON.stringify([renamed.from, renamed.to])}\n` : ''),
         tree,
         parent: [parent, merged].filter((id) => id !== null && id !== undefined),
         author: signature,
@@ -774,6 +844,8 @@ export class History {
       time: committer.timestamp * 1000,
       parents: parent,
     };
+    const renamed = readRename(RENAMED_LINE.exec(message)?.[1]);
+    if (renamed) this.#renames.set(id, renamed);
     this.#versions.set(id, version);
     return version;
   }

@@ -171,6 +171,33 @@ figure, table, equation, reference, citation, footnote, table of contents, page 
 The visual view shows the numbers of the PDF. Hold the mouse on a reference to see what it points to, and
 click it to go there. A reference to something that does not exist is red.
 
+## Files and chapters
+
+The list at the left shows the LaTeX files of the folder. Click one to open it.
+
+**New chapter**, above the list, asks for a title and a place. Reda creates a file in the folder `chapters`, adds
+the line that includes it to the main document, and opens it with the cursor below the heading. The first
+choice is the end of the text, before the references and the appendix.
+
+Right-click a file, or click the three dots beside it, for more:
+
+- **Rename** also changes every line that includes the file. The window lists these lines first.
+- **Duplicate** makes a copy, such as `intro-copy.tex`, and opens it.
+- **Show in folder** opens the folder of the file.
+- **Delete** moves the file to the recycle bin. The window lists the lines that still include it and can remove
+  the file from them too.
+
+Reda saves a version before it renames or deletes, so the history can bring a file back.
+
+## Find in all files
+
+Press Ctrl+Shift+F, or click the magnifying glass above the list of files. Type a text, and Reda lists every place
+in the LaTeX and `.bib` files of the folder. Click a place to go there. The two buttons beside the text match
+capitals and whole words.
+
+**Replace all** changes all of them, after saving a version. The list follows your changes. Ctrl+F still
+searches only the open file.
+
 ## Outline and word count
 
 The headings are listed below the files, also those of included files. Click one to go there.

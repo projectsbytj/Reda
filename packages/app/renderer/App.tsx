@@ -9,6 +9,7 @@ import { CommandBox } from './components/CommandBox.tsx';
 import { DocumentSettingsPanel } from './components/DocumentSettingsPanel.tsx';
 import { EditorPane } from './components/EditorPane.tsx';
 import { EditorToolbar } from './components/EditorToolbar.tsx';
+import { DeleteDialog, NewChapterDialog, RenameDialog } from './components/FileDialogs.tsx';
 import { FileList } from './components/FileList.tsx';
 import { FolderMenu } from './components/FolderMenu.tsx';
 import { HistoryPage } from './components/HistoryPage.tsx';
@@ -20,6 +21,7 @@ import { Outline } from './components/Outline.tsx';
 import { PdfPane } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
 import { ReviewBar } from './components/ReviewBar.tsx';
+import { SearchPanel } from './components/SearchPanel.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { ValuesPanel } from './components/ValuesPanel.tsx';
@@ -32,6 +34,7 @@ import {
   ResizablePanelGroup,
 } from './components/ui/resizable.tsx';
 import type { AppAction, QuickAction } from './editor/quickCommands.ts';
+import { useFiles } from './state/useFiles.ts';
 import { useUpdates } from './state/useUpdates.ts';
 import { useWorkspace } from './state/useWorkspace.ts';
 
@@ -41,6 +44,7 @@ const TILE = 'h-full overflow-hidden border-2 bg-background focus-within:border-
 /** The whole interface. */
 export function App() {
   const workspace = useWorkspace();
+  const files = useFiles(workspace);
   const update = useUpdates();
   const { project, openFile, report, activity, notice, showsHistory } = workspace;
   const diagnostics = report?.diagnostics ?? [];
@@ -71,16 +75,21 @@ export function App() {
     else void openHistory();
   }, [closeHistory, openHistory, showsHistory]);
   const hasProject = project !== null;
+  const { openSearch } = files;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const isShortcut = (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey;
-      if (!isShortcut || event.key.toLowerCase() !== 'h' || !hasProject) return;
+      const key = event.key.toLowerCase();
+      if (!isShortcut || (key !== 'h' && key !== 'f') || !hasProject) return;
       event.preventDefault();
-      if (!event.repeat) toggleHistory();
+      if (event.repeat) return;
+      if (key === 'h') toggleHistory();
+      // The history covers the panel, and a window has its own fields.
+      else if (!showsHistory && !document.querySelector('dialog[open]')) openSearch();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hasProject, toggleHistory]);
+  }, [hasProject, openSearch, showsHistory, toggleHistory]);
   const folderActions = {
     onNew: () => setShowNew(true),
     onChoose: () => void workspace.chooseFolder(),
@@ -104,6 +113,7 @@ export function App() {
       if (showsHistory) return 'Close the version history first.';
       const needsPdf = isApp && ['save-pdf', 'print', 'show-in-pdf'].includes(action.app);
       if (needsPdf && !hasPdf) return 'There is no PDF yet.';
+      if (isApp && action.app === 'find-in-files') return null;
       if (!openFile) return 'Open a file first.';
       const needsDocument =
         !isApp || ['document-settings', 'switch-view', 'show-in-pdf'].includes(action.app);
@@ -125,12 +135,19 @@ export function App() {
     'switch-view': () => workspace.changeMode(workspace.mode === 'code' ? 'visual' : 'code'),
     'show-in-pdf': () => void workspace.showInPdf(),
     find: workspace.find,
+    'find-in-files': files.openSearch,
+    'new-chapter': () => openFile && files.showDialog('chapter', openFile),
+    'rename-file': () => openFile && files.showDialog('rename', openFile),
+    'duplicate-file': () => openFile && void files.duplicate(openFile),
+    'show-file': () => openFile && files.showInFolder(openFile),
+    'delete-file': () => openFile && files.showDialog('delete', openFile),
   };
   const runCommand = (action: QuickAction) => {
     if (action.kind === 'insert') workspace.insert(action.insert);
     else if (action.kind === 'format') workspace.format(action.format);
     else appActions[action.app]();
   };
+  const { dialog } = files;
   const errors = diagnostics.filter(({ severity }) => severity === 'error');
 
   return (
@@ -195,6 +212,30 @@ export function App() {
       )}
       {showCommands && (
         <CommandBox problemWith={problemWith} onRun={runCommand} onClose={closeCommands} />
+      )}
+      {dialog?.kind === 'chapter' && (
+        <NewChapterDialog
+          plan={dialog.plan}
+          onAdd={(title, place) => files.addChapter(dialog, title, place)}
+          onDone={workspace.focusEditor}
+          onClose={files.closeDialog}
+        />
+      )}
+      {dialog?.kind === 'rename' && (
+        <RenameDialog
+          file={dialog.file}
+          uses={dialog.uses}
+          onRename={(name) => files.rename(dialog, name)}
+          onClose={files.closeDialog}
+        />
+      )}
+      {dialog?.kind === 'delete' && (
+        <DeleteDialog
+          file={dialog.file}
+          uses={dialog.uses}
+          onDelete={(removesLines) => files.remove(dialog, removesLines)}
+          onClose={files.closeDialog}
+        />
       )}
       {workspace.picker && (
         <InsertPicker
@@ -287,6 +328,12 @@ export function App() {
                   filesWithErrors={new Set(errors.map(({ file }) => file))}
                   onOpen={(file) => void workspace.open(file)}
                   onNew={() => setShowNew(true)}
+                  onNewChapter={() => openFile && files.showDialog('chapter', openFile)}
+                  onSearch={files.openSearch}
+                  onRename={(file) => files.showDialog('rename', file)}
+                  onDuplicate={(file) => void files.duplicate(file)}
+                  onShowInFolder={files.showInFolder}
+                  onDelete={(file) => files.showDialog('delete', file)}
                 />
               </div>
               {openFile && workspace.canBeVisual && (
@@ -343,6 +390,17 @@ export function App() {
                       onRemove={workspace.removeValue}
                       onInsert={workspace.insertValue}
                       onClose={workspace.closeValues}
+                    />
+                  )}
+                  {files.showsSearch && project && (
+                    <SearchPanel
+                      search={files.search}
+                      onSearch={files.setSearch}
+                      result={files.result}
+                      focusCount={files.focusCount}
+                      onOpen={files.showPlace}
+                      onReplaceAll={files.replaceAll}
+                      onClose={files.closeSearch}
                     />
                   )}
                   <ReviewBar

@@ -10,10 +10,16 @@
 
 import type {
   AddedCitation,
+  ChapterPlace,
+  ChapterPlan,
   CompileProgress,
   Diagnostic,
   DocumentInfo,
   FileChange,
+  FileUse,
+  FileUses,
+  FoundFile,
+  FoundText,
   MergeChoice,
   MergeEnds,
   MergePlan,
@@ -23,6 +29,7 @@ import type {
   PdfArea,
   SaveResult,
   SourceLine,
+  TextSearch,
   VersionList,
   ReviewedFile,
   VersionChange,
@@ -46,6 +53,13 @@ export interface ProjectChange {
   files: string[];
   /** The files that were added, changed or deleted, including images and data. */
   changed: string[];
+}
+
+/** The result of an action with one file. */
+export interface FileAction {
+  /** The file, with its new name if it has one. */
+  file: string;
+  change: ProjectChange;
 }
 
 /** What the interface needs to know about a finished compile. */
@@ -176,6 +190,48 @@ export interface RedaApi {
   changedText(file: string): Promise<string | null>;
   /** Tells the system that the editor now shows the other program's version. */
   acceptChange(file: string, text: string): Promise<void>;
+  /** Says where a new chapter can go in the document that a file belongs to. */
+  planChapter(file: string): Promise<ChapterPlan>;
+  /**
+   * Creates a chapter in a file of its own, and includes it in the main document.
+   *
+   * @param place One of the places of planChapter.
+   */
+  addChapter(file: string, title: string, place: ChapterPlace): Promise<FileAction>;
+  /** Lists the lines in all files that name a file, such as \input{beams}. */
+  fileUses(file: string): Promise<FileUses>;
+  /**
+   * Renames a file in its folder, and changes the lines that name it.
+   *
+   * @param seen The lines that the user has seen. Nothing happens if there are others now.
+   */
+  renameFile(file: string, name: string, seen: FileUse[]): Promise<FileAction>;
+  /** Copies a file next to itself. */
+  duplicateFile(file: string): Promise<FileAction>;
+  /** Shows a file in the file manager. */
+  showFile(file: string): Promise<void>;
+  /**
+   * Moves a file to the recycle bin, after a version is saved.
+   *
+   * @param removesLines True to remove the lines in `seen` too.
+   */
+  deleteFile(file: string, seen: FileUse[], removesLines: boolean): Promise<FileAction>;
+  /**
+   * Finds a text in all files.
+   *
+   * @param open The file in the editor, with its text of now.
+   */
+  searchFiles(search: TextSearch, open: { file: string; text: string } | null): Promise<FoundText>;
+  /**
+   * Replaces a text in all files on the disk, after a version is saved.
+   *
+   * @param seen What the user has seen. Nothing happens if the files are different now.
+   */
+  replaceInFiles(
+    search: TextSearch,
+    replacement: string,
+    seen: Pick<FoundFile, 'file' | 'count'>[],
+  ): Promise<ProjectChange>;
   /**
    * Saves an image for the document that the file belongs to, and returns the path to write
    * in that document.
@@ -325,6 +381,15 @@ export const IpcChannel = {
   saveFile: 'file:save',
   changedText: 'file:changed-text',
   acceptChange: 'file:accept-change',
+  planChapter: 'chapter:plan',
+  addChapter: 'chapter:add',
+  fileUses: 'file:uses',
+  renameFile: 'file:rename',
+  duplicateFile: 'file:duplicate',
+  showFile: 'file:show',
+  deleteFile: 'file:delete',
+  searchFiles: 'search:find',
+  replaceInFiles: 'search:replace',
   saveImage: 'image:save',
   addData: 'data:add',
   readData: 'data:read',

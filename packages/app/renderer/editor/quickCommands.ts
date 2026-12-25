@@ -6,6 +6,10 @@
 import { INSERT_COMMANDS, type InsertKind } from './insertCommands.ts';
 import type { FormatCommand } from './latexEditor.ts';
 
+/** What can be done with the open file. */
+export type FileCommand =
+  'new-chapter' | 'rename-file' | 'duplicate-file' | 'show-file' | 'delete-file';
+
 /** What Reda itself can do, apart from changing the text. */
 export type AppAction =
   | 'compile'
@@ -20,7 +24,9 @@ export type AppAction =
   | 'document-settings'
   | 'switch-view'
   | 'show-in-pdf'
-  | 'find';
+  | 'find'
+  | 'find-in-files'
+  | FileCommand;
 
 export type QuickAction =
   | { kind: 'insert'; insert: InsertKind }
@@ -248,6 +254,13 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
   app('Save PDF', 'export download', 'Use Save PDF above the preview', 'save-pdf', 'Ctrl+Shift+S'),
   app('Print', 'paper printer', 'Use the menu next to Save PDF', 'print', 'Ctrl+P'),
   app('Find and replace', 'search word text', 'Press the shortcut in the text', 'find', 'Ctrl+F'),
+  app(
+    'Find in all files',
+    'search replace everywhere whole project other files',
+    'Press the shortcut, or use the magnifier above the list of files',
+    'find-in-files',
+    'Ctrl+Shift+F',
+  ),
   byHand('Undo', 'back revert mistake redo', 'Press Ctrl+Z. Ctrl+Y does it again'),
   app(
     'Switch between Visual and Code',
@@ -277,6 +290,36 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     'Ctrl+Shift+H',
   ),
   app('New document', 'create file template start', 'Use New at the top', 'new', 'Ctrl+N'),
+  app(
+    'New chapter',
+    'file part split include input section',
+    'Use New chapter above the list of files',
+    'new-chapter',
+  ),
+  app(
+    'Rename this file',
+    'name change file chapter',
+    'Right-click the file in the list, then Rename',
+    'rename-file',
+  ),
+  app(
+    'Duplicate this file',
+    'copy file chapter',
+    'Right-click the file in the list, then Duplicate',
+    'duplicate-file',
+  ),
+  app(
+    'Show this file in its folder',
+    'explorer file manager location disk',
+    'Right-click the file in the list, then Show in folder',
+    'show-file',
+  ),
+  app(
+    'Delete this file',
+    'remove trash recycle bin file chapter',
+    'Right-click the file in the list, then Delete',
+    'delete-file',
+  ),
   app(
     'Open a folder',
     'project file load',

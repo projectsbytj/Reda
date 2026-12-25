@@ -626,3 +626,27 @@ The user asked to merge branches "just like git".
 - **Own templates keep their paper.** The choice is switched off for them and says "As in the template".
 - All four templates were compiled with both papers, also with other margins: the pages are 612 by 792 pt and 595 by
   842 pt.
+
+## Files and chapters (2026-12-25)
+
+- **One function knows how LaTeX names a file** (`findFileLinks`). New chapters, renaming and deleting all use it. It
+  does not know `\import`, and it leaves lines alone that are commented out.
+- **A chapter is a file in `chapters`**, because one place is easy to find. Reda uses `\include` only if the document
+  already does. Letters and `standalone` documents get no chapters.
+- **Renaming changes only the name, not the folder or the ending.** Moving a file would also break the paths inside it.
+- **Names with characters that LaTeX or Windows cannot handle are refused**, on every system, because projects move
+  between computers. Spaces are refused only for `.bib` files (see FINDINGS). Names that differ only in capitals count
+  as the same, except when a file gets new capitals itself.
+- **The user sees the lines before they change, and Reda compares them again before it acts.** If they are different by
+  then, nothing happens and the window shows the new ones.
+- **Several files change together or not at all.** If one cannot be written, the others get their old text back.
+- **Renaming, deleting and replacing need a saved version first.** A folder that is too large for the history therefore
+  cannot do them in Reda. Without a version there would be no way back.
+- **The history remembers a rename**, so comparing shows the changed words and not a deleted and a new file. Merging
+  branches does not follow renames yet.
+- **Ctrl+Z does not take a rename back**, because it only knows the text of the open file.
+- **A copy never becomes the main document by itself.** `main-copy.tex` would otherwise compete with `main.tex`.
+- **`values.tex` cannot be renamed while it has values**, because Reda finds them by that name.
+- **Find in all files searches plain text**, not patterns, and only `.tex`, `.bib`, `.sty` and `.cls`. It uses the
+  unsaved text of the open file. It lists at most 1000 places. Links to other folders are not searched.
+- **Files that are not UTF-8 are named but never changed**, because writing them could damage their letters.

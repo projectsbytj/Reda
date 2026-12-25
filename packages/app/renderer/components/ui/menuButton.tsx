@@ -7,7 +7,8 @@ import { useId, useRef, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { Button } from './button.tsx';
 
-const ITEM =
+/** The look of one line of a menu. */
+export const MENU_ITEM =
   'flex w-full items-center gap-2 rounded-xs px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0';
 
 /** One line of a menu. */
@@ -88,7 +89,7 @@ export function MenuButton({
           <button
             key={label}
             type="button"
-            className={ITEM}
+            className={MENU_ITEM}
             disabled={isOff}
             onClick={() => {
               menu.current?.hidePopover();

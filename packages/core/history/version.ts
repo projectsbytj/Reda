@@ -13,6 +13,10 @@ export const VERSION_KINDS = [
   'named',
   /** Saved because an AI assistant was about to change something. */
   'before-ai',
+  /** Saved because files were about to be renamed, deleted or changed all at once. */
+  'before-change',
+  /** The files after that. */
+  'changed',
   /** Saved because an older version was about to come back. */
   'before-restore',
   /** The text after a file or a passage of an older version came back. */
@@ -84,6 +88,8 @@ export interface MergePlan {
 export interface FileChange {
   /** Path relative to the project folder, with "/" on every system. */
   file: string;
+  /** Its name in the version, if it was renamed since then. */
+  oldFile?: string;
   /** What happened to it since the version. */
   status: 'changed' | 'added' | 'deleted';
   /** Both texts, "" for one that does not exist. Null for images and data. */
