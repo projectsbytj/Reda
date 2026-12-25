@@ -248,6 +248,11 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
   app('Save PDF', 'export download', 'Use Save PDF above the preview', 'save-pdf', 'Ctrl+Shift+S'),
   app('Print', 'paper printer', 'Use the menu next to Save PDF', 'print', 'Ctrl+P'),
   app('Find and replace', 'search word text', 'Press the shortcut in the text', 'find', 'Ctrl+F'),
+  byHand(
+    'Paste text from Word',
+    'copy google docs libreoffice website formatted import plain',
+    'Paste it in the visual view. Ctrl+Shift+V pastes only the text',
+  ),
   byHand('Undo', 'back revert mistake redo', 'Press Ctrl+Z. Ctrl+Y does it again'),
   app(
     'Switch between Visual and Code',

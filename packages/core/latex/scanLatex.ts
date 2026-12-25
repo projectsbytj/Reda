@@ -15,7 +15,8 @@ export interface Range {
   to: number;
 }
 
-export type TextStyle = 'bold' | 'italic' | 'underline' | 'mono' | 'smallcaps' | 'version';
+export type TextStyle =
+  'bold' | 'italic' | 'underline' | 'mono' | 'smallcaps' | 'raised' | 'lowered' | 'version';
 export type ListName = 'itemize' | 'enumerate' | 'description';
 
 /** Formatted text: the command around it is hidden, the inner part stays visible. */
@@ -144,6 +145,8 @@ const STYLES = new Map<string, TextStyle>([
   ['underline', 'underline'],
   ['texttt', 'mono'],
   ['textsc', 'smallcaps'],
+  ['textsuperscript', 'raised'],
+  ['textsubscript', 'lowered'],
 ]);
 
 const HEADINGS = new Map([
@@ -326,7 +329,8 @@ class Scanner {
    * @param depth How many lists are around this part.
    */
   #scan(from: number, to: number, list: ListNode | null, depth: number): void {
-    const special = /[\\%$~]|---?|``|''/g;
+    // The last one is a bracket or star that would be an option of the command before it.
+    const special = /[\\%$~]|---?|``|''|\{[[*]\}/g;
     let position = from;
     while (position < to) {
       special.lastIndex = position;
@@ -342,6 +346,7 @@ class Scanner {
       else if (found === '---') this.#symbol(start, next, '—');
       else if (found === '--') this.#symbol(start, next, '–');
       else if (found === '``') this.#symbol(start, next, '“');
+      else if (found[0] === '{') this.#symbol(start, next, found[1]!);
       else this.#symbol(start, next, '”');
       position = Math.max(next, start + 1);
     }

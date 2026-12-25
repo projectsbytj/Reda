@@ -178,6 +178,15 @@ describe('scanLatex', () => {
     ]);
   });
 
+  it('hides the braces that protect a bracket, and shows raised text', () => {
+    expect(scan('\\\\ {[}a] {*} 1\\textsuperscript{st}')).toEqual([
+      'symbol \\\\ = ↵',
+      'symbol {[} = [',
+      'symbol {*} = *',
+      'raised st',
+    ]);
+  });
+
   it('shows accents and special characters', () => {
     expect(scan('\\"{o} \\aa{} 50\\% a--b')).toEqual([
       'symbol \\"{o} = ö',

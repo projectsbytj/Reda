@@ -35,6 +35,9 @@ import {
   keepCharacters,
   setVersionOf,
   parseCells,
+  pasteFormatted,
+  plainCells,
+  readPasted,
   readReference,
   replaceVisible,
   scanLatex,
@@ -51,6 +54,7 @@ import {
   type ImageResult,
   type KnownDocument,
   type ListName,
+  type Pasted,
   type PlacedTarget,
   type QuickFix,
   type Range,
@@ -60,8 +64,15 @@ import {
   type ValueDraft,
   type WordInPdf,
 } from '@reda/core/browser';
+import { readClipboardTree } from './clipboardTree.ts';
 import { completions } from './completions.ts';
-import { factsOf, knowledgeField, setKnowledge, type DocumentFacts } from './documentFacts.ts';
+import {
+  factsOf,
+  knowledgeField,
+  pasteSettingsOf,
+  setKnowledge,
+  type DocumentFacts,
+} from './documentFacts.ts';
 import type { InsertKind } from './insertCommands.ts';
 import { versionMarks } from './versionMarks.ts';
 import { reviewField, reviewMarks, setReview } from './reviewMarks.ts';
@@ -147,6 +158,8 @@ export interface EditorEvents {
   isDocument: () => boolean;
   /** The user pasted a DOI. The text shows it until `replace` puts a citation there. */
   onDoi: (doi: string, replace: ReplaceDoi) => void;
+  /** Text with formatting was pasted, and something is different from the original. */
+  onPasteReport: (message: string | null) => void;
   /** The user pasted or dropped images. */
   onImages: (images: File[]) => void;
   /** A data file was dropped or chosen, for a table or a plot. */
@@ -232,11 +245,34 @@ function imagesIn(data: DataTransfer | null): File[] {
 }
 
 /**
- * The cells in pasted data, or null if it is not a table. Programs offer a table as HTML too;
- * without that, tabs are normal text. "Paste as plain text" (Ctrl+Shift+V) never has HTML.
+ * The formatted text in pasted data, or null if there is only plain text. "Paste as plain text"
+ * (Ctrl+Shift+V) never has HTML.
  */
-function cellsIn(data: DataTransfer | null): string[][] | null {
-  if (!data || !/<table\b/i.test(data.getData('text/html'))) return null;
+function formattedIn(data: DataTransfer | null): Pasted | null {
+  const html = data?.getData('text/html');
+  return html ? readPasted(readClipboardTree(html)) : null;
+}
+
+/**
+ * The cells in pasted data, or null if it is not a table alone. Programs offer a table as HTML
+ * too; without that, tabs are normal text.
+ *
+ * @param canFormat True if links and formulas in the cells can be kept in another way.
+ */
+function cellsIn(
+  data: DataTransfer | null,
+  pasted: Pasted | null,
+  canFormat: boolean,
+): string[][] | null {
+  if (!data || !pasted || !/<table\b/i.test(data.getData('text/html'))) return null;
+  const { blocks, source, hasFormatting } = pasted;
+  if (source !== 'spreadsheet' && hasFormatting) {
+    // With other text around it, the tabs of the table are not all there is.
+    if (!blocks.every(({ kind }) => kind === 'table')) return null;
+    const cells = plainCells(pasted);
+    if (canFormat && !cells) return null;
+    if (source === 'writer' && cells) return cells;
+  }
   return parseCells(data.getData('text/plain'));
 }
 
@@ -328,14 +364,20 @@ export class LatexEditor {
             event.preventDefault();
             return true;
           }
-          const cells = cellsIn(event.clipboardData);
+          const pasted = events.isDocument() ? formattedIn(event.clipboardData) : null;
+          const cells = cellsIn(event.clipboardData, pasted, this.#mode === 'visual');
           if (cells && events.isDocument() && this.#insertTable(cells)) {
+            event.preventDefault();
+            return true;
+          }
+          const plainText = event.clipboardData?.getData('text/plain') ?? '';
+          if (pasted && this.#insertFormatted(pasted, plainText)) {
             event.preventDefault();
             return true;
           }
           const images = imagesIn(event.clipboardData);
           // Word and Excel add a picture of the copied text. The text itself is wanted then.
-          if (images.length === 0 || event.clipboardData?.getData('text/plain')) return false;
+          if (images.length === 0 || plainText) return false;
           event.preventDefault();
           const figure = pickedFigure(this.#view.state);
           if (figure === null) events.onImages(images);
@@ -805,6 +847,31 @@ export class LatexEditor {
     // The code view shows what was copied, so nothing is replaced there.
     const isVisual = edit && this.#mode === 'visual';
     return this.#insertBlock(isVisual ? keepCharacters(text, edit, this.facts.fonts) : edit);
+  }
+
+  /**
+   * Inserts copied text with its headings, lists and so on. Returns false if the text itself is
+   * wanted: in the code view, which shows exactly what was copied, in opened code, and if there is
+   * no formatting.
+   */
+  #insertFormatted(pasted: Pasted, plain: string): boolean {
+    if (this.#mode !== 'visual' || !pasted.hasFormatting) return false;
+    const view = this.#view;
+    const { state } = view;
+    const result = pasteFormatted(this.text, visualNodes(state), state.selection.main, pasted, {
+      settings: pasteSettingsOf(state),
+      fonts: this.facts.fonts,
+      plain,
+    });
+    if (!result) return false;
+    view.dispatch({
+      ...toTransaction(result.edit, 'input.paste'),
+      // One step of its own for Ctrl+Z, also when the user typed a moment ago.
+      annotations: [isRuled.of(true), isolateHistory.of('full')],
+    });
+    view.focus();
+    this.#events.onPasteReport(result.message);
+    return true;
   }
 
   /** Inserts a plot of a data file near the cursor. Returns false if there is no place. */

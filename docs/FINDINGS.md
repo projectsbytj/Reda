@@ -317,3 +317,18 @@ Measured on the development laptop, outside the window:
   `There is no ≤ (U+2264) in font [lmroman10-regular]` in the text.
 - **MathLive replaces typed signs itself**, for example ≤ with `\le`.
 - **CodeMirror cannot say on which side of a space a second space was typed**, because the page looks the same.
+
+## Formatted text on the clipboard (2026-12-25, Linux, Tectonic 0.17.0)
+
+Nothing here was copied on Windows. The HTML for the tests was written by hand in the form of published examples.
+
+- **65 examples of Word 2016 to 2023 and Google Docs from the tests of CKEditor 5** were pasted into the app, to look at the
+  result. They are not part of this repository. None of them has an equation, a footnote or a comment.
+- **Word skips levels in lists**, for example from 2 to 4, and gives a list inside another list a name of its own.
+- **`\url` with a `#` in a heading stops LaTeX** ("File ended while scanning use of \@@BOOKMARK"). `\href` does not.
+- **`\%`, `\#` and `\&` in an address are right** in text, footnotes, headings, captions, tables and bold text: the PDF has
+  the plain characters. `_` and `~` need nothing.
+- **`hyperref` above `float` gives two tables the same name** in the PDF ("Object @table.1 already defined").
+- **A `\label` in the heading of a long table is written once for every page**, so it belongs above `\endfirsthead`.
+- **Pasting at 86 places of a document** with headings, lists, a table, a caption and formulas compiled every time.
+- **Chromium reports an `onerror` in the parsed page** as blocked by the security policy, although it could not run.

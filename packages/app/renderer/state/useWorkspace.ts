@@ -1261,6 +1261,8 @@ export function useWorkspace() {
         onShowInPdf: () => void showInPdf(),
         onSwitchMode: () => changeMode(modeRef.current === 'code' ? 'visual' : 'code'),
         isDocument: () => canBeVisual(openFileRef.current),
+        // The next compile would hide a normal message before anybody has read it.
+        onPasteReport: showLasting,
         onDoi: (doi, replace) => void cite(doi, replace),
         onImages: (images) => void insertImages(images),
         onData: (file) => void showData(file),
@@ -1290,6 +1292,7 @@ export function useWorkspace() {
       showData,
       showError,
       showInPdf,
+      showLasting,
       showValues,
       summarizeSoon,
       toggleDocumentSettings,

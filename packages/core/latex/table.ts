@@ -12,6 +12,9 @@ import { pasteText, type TextEdit } from './visualEdits.ts';
 /** A number as people write it: with a sign, a currency, separators, an exponent or "%". */
 const NUMBER = /^[-+−]?\s?[$€£]?\s?(?:\d[\d.,  ]*|[.,]\d+)(?:[eE][-+−]?\d+)?\s?%?$/;
 
+/** True for a number, also with a currency or "%". */
+export const isNumber = (value: string) => NUMBER.test(value);
+
 /**
  * Splits copied text into cells.
  *
