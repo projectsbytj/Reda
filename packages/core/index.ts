@@ -36,6 +36,10 @@ export { describeDocument } from './project/describeDocument.ts';
 export { isChange, ReviewStore } from './review/reviewStore.ts';
 export { changeValue } from './project/changeValue.ts';
 export { createFile } from './project/createFile.ts';
+export { addChapter, planChapter } from './project/addChapter.ts';
+export { findFileUses, resolveOwnFile } from './project/fileUses.ts';
+export { deleteFile, duplicateFile, renameFile, type ChangedFiles } from './project/manageFiles.ts';
+export { replaceInFiles, searchFiles } from './project/searchFiles.ts';
 export {
   addTemplate,
   createDocument,

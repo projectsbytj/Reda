@@ -731,6 +731,13 @@ export class LatexEditor {
     });
   }
 
+  /** Selects a place and goes on there. Code that the visual view hides there is opened. */
+  showPlace(range: Range): void {
+    this.select(range);
+    this.#view.focus();
+    if (this.#mode === 'visual') revealCodeAt(this.#view, range.from);
+  }
+
   /** Shows the code of the settings, which the visual view draws as a box. */
   showSettingsCode(): void {
     if (this.#mode === 'visual') revealCodeAt(this.#view, 0);

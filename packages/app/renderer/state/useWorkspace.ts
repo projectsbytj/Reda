@@ -55,6 +55,7 @@ import {
 import type {
   CompileReport,
   DocumentChoices,
+  FileAction,
   NewDocument,
   Project,
   ProjectChange,
@@ -337,7 +338,9 @@ export function useWorkspace() {
         const result = await window.reda.saveFile(file, text, overwrite);
         if (!result.saved) {
           setConflict({ deleted: result.diskText === null });
-          throw new ConflictError('The file was changed by another program.');
+          throw new ConflictError(
+            'Another program changed the open file. Choose first which version to keep.',
+          );
         }
         setConflict(null);
         // With the new places of the changes that the user has not decided about.
@@ -1151,7 +1154,9 @@ export function useWorkspace() {
   const leaveFiles = useCallback(
     async (files: string[]) => {
       if (!openFileRef.current || !files.includes(openFileRef.current)) return;
-      const other = filesRef.current.find((file) => canBeVisual(file) && !files.includes(file));
+      const main = knownRef.current?.info.rootFile;
+      const others = filesRef.current.filter((file) => canBeVisual(file) && !files.includes(file));
+      const other = others.find((file) => file === main) ?? others[0];
       if (other && (await open(other))) return;
       scheduler.current?.cancel();
       openFileRef.current = null;
@@ -1163,6 +1168,66 @@ export function useWorkspace() {
     },
     [markUnsaved, open],
   );
+
+  /**
+   * Runs a request that changes, adds or removes files on the disk, and shows the result.
+   *
+   * The open file is saved first, and a running compile is stopped, because it would read some
+   * files before the change and others after it.
+   */
+  const changeFiles = useCallback(
+    async <T extends FileAction | ProjectChange>(
+      request: () => Promise<T>,
+      show?: (result: T) => Promise<void>,
+    ): Promise<T> => {
+      await save();
+      scheduler.current?.cancel();
+      try {
+        const result = await request();
+        await show?.(result);
+        await handleChange('change' in result ? result.change : result);
+        return result;
+      } catch (error) {
+        scheduler.current?.compileNow();
+        throw error;
+      }
+    },
+    [handleChange, save],
+  );
+
+  /** Goes on with a file that has another name now. The undo history and the cursor stay. */
+  const followRename = useCallback(
+    async (from: string, to: string) => {
+      setSameNumber(null);
+      // If the next compile fails, this stays the last good PDF of the document.
+      setPdf((shown) => (shown?.rootFile === from ? { ...shown, rootFile: to } : shown));
+      if (openFileRef.current !== from) return;
+      const text = await window.reda.readFile(to);
+      openFileRef.current = to;
+      setOpenFile(to);
+      editor.current?.update(text);
+      await describe(to, true);
+    },
+    [describe],
+  );
+
+  /** Opens a file and selects a place in it. */
+  const openAt = useCallback(
+    async (file: string, placeIn: (text: string) => Range | null) => {
+      if (!(await open(file)) || !editor.current) return;
+      const place = placeIn(editor.current.text);
+      if (place) editor.current.showPlace(place);
+    },
+    [open],
+  );
+
+  /** The file in the editor with its text of now, which may not be saved yet. */
+  const readEditor = useCallback(() => {
+    const file = openFileRef.current;
+    if (!file || !editor.current) return null;
+    const { text, selection } = editor.current;
+    return { file, text, selected: text.slice(selection.from, selection.to) };
+  }, []);
 
   /** Keeps or undoes the change on screen, and shows the next one. */
   const decide = useCallback(
@@ -1566,6 +1631,14 @@ export function useWorkspace() {
     automaticUpdates,
     isStarting,
     open,
+    save,
+    changeFiles,
+    followRename,
+    leaveFiles,
+    openAt,
+    readEditor,
+    showLasting,
+    focusEditor: useCallback(() => editor.current?.focus(), []),
     showsHistory,
     openHistory,
     closeHistory,

@@ -188,6 +188,38 @@ describe('comparing', () => {
     ]);
   });
 
+  it('finds a file again that was renamed since, also twice', async () => {
+    const rename = async (from: string, to: string) => {
+      fs.renameSync(path.join(root, from), path.join(root, to));
+      await history.record('changed', `Renamed ${from}`, { from, to });
+    };
+    write('main.tex', 'Main.');
+    write('a.tex', 'First.');
+    await history.record('automatic', 'Automatic');
+    const old = await newest();
+    await rename('a.tex', 'b.tex');
+    await rename('b.tex', 'c.tex');
+    // Another file with the old name.
+    write('a.tex', 'Other.');
+    write('c.tex', 'Second.');
+    history = new History(root);
+    expect(await history.compare(old)).toEqual([
+      { file: 'a.tex', status: 'added', texts: { before: '', now: 'Other.' } },
+      {
+        file: 'c.tex',
+        oldFile: 'a.tex',
+        status: 'changed',
+        texts: { before: 'First.', now: 'Second.' },
+      },
+    ]);
+    expect(await history.restoreFile(old, 'c.tex')).toEqual(['c.tex']);
+    expect(read('c.tex')).toBe('First.');
+    expect(read('a.tex')).toBe('Other.');
+    // The complete version has the old name.
+    await history.restore(old);
+    expect(read('a.tex')).toBe('First.');
+  });
+
   it('refuses ids that are not versions', async () => {
     write('main.tex', 'One.');
     await history.record('automatic', 'Automatic');

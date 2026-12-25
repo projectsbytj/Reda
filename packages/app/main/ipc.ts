@@ -27,6 +27,8 @@ import {
   relativeToProject,
   type CompileProgress,
   type CompilerAdapter,
+  type FileUse,
+  type TextSearch,
   type ValueChange,
 } from '@reda/core';
 import { IpcChannel, type IpcAnswer, type PassagePlace, type Project } from '../shared/api.ts';
@@ -169,6 +171,32 @@ function valueChange(value: unknown): ValueChange {
   };
 }
 
+/** Checks that an argument from the interface is a list of objects, and reads each of them. */
+function listOf<T>(value: unknown, read: (entry: Record<string, unknown>) => T): T[] {
+  if (!Array.isArray(value)) throw new TypeError('Expected a list');
+  return value.map((entry) => read(Object(entry) as Record<string, unknown>));
+}
+
+/** Checks that an argument from the interface lists lines that name a file. */
+function fileUses(value: unknown): FileUse[] {
+  return listOf(value, (use) => ({
+    file: text(use['file']),
+    line: number(use['line']),
+    text: text(use['text']),
+    canChange: use['canChange'] === true,
+  }));
+}
+
+/** Checks that an argument from the interface says what to look for. */
+function textSearch(value: unknown): TextSearch {
+  const search = Object(value) as Record<string, unknown>;
+  return {
+    text: text(search['text']),
+    matchCase: search['matchCase'] === true,
+    wholeWord: search['wholeWord'] === true,
+  };
+}
+
 /**
  * Replaces the open project and remembers it for the next start.
  *
@@ -286,6 +314,48 @@ export function registerIpcHandlers(options: IpcOptions): void {
 
   handle(IpcChannel.acceptChange, async (_event, file, content) =>
     currentSession().acceptChange(text(file), text(content)),
+  );
+
+  handle(IpcChannel.planChapter, async (_event, file) => currentSession().planChapter(text(file)));
+
+  handle(IpcChannel.addChapter, async (_event, file, title, place) => {
+    const { at, label } = Object(place) as Record<string, unknown>;
+    return currentSession().addChapter(text(file), text(title), {
+      at: number(at),
+      label: text(label),
+    });
+  });
+
+  handle(IpcChannel.fileUses, async (_event, file) => currentSession().fileUses(text(file)));
+
+  handle(IpcChannel.renameFile, async (_event, file, name, seen) =>
+    currentSession().renameFile(text(file), text(name), fileUses(seen)),
+  );
+
+  handle(IpcChannel.duplicateFile, async (_event, file) =>
+    currentSession().duplicateFile(text(file)),
+  );
+
+  handle(IpcChannel.showFile, async (_event, file) => currentSession().showFile(text(file)));
+
+  handle(IpcChannel.deleteFile, async (_event, file, seen, removesLines) =>
+    currentSession().deleteFile(text(file), fileUses(seen), removesLines === true),
+  );
+
+  handle(IpcChannel.searchFiles, async (_event, search, open) => {
+    const { file, text: content } = Object(open) as Record<string, unknown>;
+    return currentSession().searchFiles(
+      textSearch(search),
+      open === null ? null : { file: text(file), text: text(content) },
+    );
+  });
+
+  handle(IpcChannel.replaceInFiles, async (_event, search, replacement, seen) =>
+    currentSession().replaceInFiles(
+      textSearch(search),
+      text(replacement),
+      listOf(seen, ({ file, count }) => ({ file: text(file), count: number(count) })),
+    ),
   );
 
   handle(IpcChannel.addData, async (_event, file, name, source, data) =>

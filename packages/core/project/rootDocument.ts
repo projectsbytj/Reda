@@ -29,6 +29,18 @@ export function isMainDocument(text: string): boolean {
 }
 
 /**
+ * Moves the copies that "Duplicate" makes to the end. "main-copy.tex" includes the same files as
+ * "main.tex", and without this it would become their main document.
+ */
+function originalsFirst(files: readonly string[]): string[] {
+  const isCopy = (file: string) => {
+    const name = path.basename(file).replace(/-copy(?:-\d+)?(?=\.[^.]*$)/, '');
+    return name !== path.basename(file) && files.includes(path.join(path.dirname(file), name));
+  };
+  return [...files.filter((file) => !isCopy(file)), ...files.filter(isCopy)];
+}
+
+/**
  * Returns the full path of the document to compile for an open file.
  *
  * @param file Full path of the open file.
@@ -48,12 +60,15 @@ export function findRootDocument(
   const comment = /^%\s*!TEX\s+root\s*=\s*(.+?)\s*$/im.exec(text);
   if (comment?.[1]) {
     const named = path.resolve(path.dirname(file), comment[1]);
-    if (projectFiles.includes(named)) return named;
+    const found = [named, `${named}.tex`].find((candidate) => projectFiles.includes(candidate));
+    if (found) return found;
   }
 
-  const mainDocuments = projectFiles.filter(
-    (candidate) =>
-      path.extname(candidate).toLowerCase() === '.tex' && isMainDocument(read(candidate) ?? ''),
+  const mainDocuments = originalsFirst(
+    projectFiles.filter(
+      (candidate) =>
+        path.extname(candidate).toLowerCase() === '.tex' && isMainDocument(read(candidate) ?? ''),
+    ),
   );
   const includer = mainDocuments.find((main) => includesFile(main, file, read));
   if (includer) return includer;
@@ -80,7 +95,9 @@ export async function mainDocumentOf(realRoot: string, file: string): Promise<st
  * otherwise the first main document, otherwise the first file.
  */
 export function chooseStartFile(projectFiles: readonly string[], read: ReadFile): string | null {
-  const mainDocuments = projectFiles.filter((file) => isMainDocument(read(file) ?? ''));
+  const mainDocuments = originalsFirst(
+    projectFiles.filter((file) => isMainDocument(read(file) ?? '')),
+  );
   return (
     mainDocuments.find((file) => path.basename(file).toLowerCase() === 'main.tex') ??
     mainDocuments[0] ??
@@ -112,8 +129,12 @@ export function documentFiles(main: string, read: ReadFile): string[] {
 function includedFiles(text: string, folder: string): string[] {
   const withoutComments = text.replace(/(?<!\\)%.*$/gm, '');
   const includes = withoutComments.matchAll(/\\(?:input|include|subfile)\s*\{([^}]+)\}/g);
-  return [...includes].map((match) => {
+  return [...includes].flatMap((match) => {
     const name = match[1]!.trim();
-    return path.resolve(folder, path.extname(name) === '' ? `${name}.tex` : name);
+    const ending = path.extname(name).toLowerCase();
+    // LaTeX adds the ending to "part-1.2" too.
+    const names =
+      ending === '' ? [`${name}.tex`] : ending === '.tex' ? [name] : [name, `${name}.tex`];
+    return names.map((candidate) => path.resolve(folder, candidate));
   });
 }

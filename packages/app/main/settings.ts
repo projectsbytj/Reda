@@ -100,6 +100,28 @@ export function updateSettings(
   return update;
 }
 
+/**
+ * Keeps what is remembered about a document when its file gets another name.
+ *
+ * @param from The old full path.
+ * @param to The new one.
+ */
+export async function moveDocumentSettings(from: string, to: string): Promise<void> {
+  const { documents, savedPdfs } = await readSettings();
+  if (!(from in documents) && !(from in savedPdfs)) return;
+  // The order stays, because the oldest ones are forgotten first.
+  const move = <T>(entries: Record<string, T>): Record<string, T> =>
+    Object.fromEntries(
+      Object.entries(entries)
+        .filter(([document]) => document !== to || !(from in entries))
+        .map(([document, value]) => [document === from ? to : document, value]),
+    );
+  await updateSettings((current) => ({
+    documents: move(current.documents),
+    savedPdfs: move(current.savedPdfs),
+  }));
+}
+
 /** Checks choices that come from the interface or the file. Anything invalid is left out. */
 export function readChoices(stored: unknown): DocumentChoices {
   const { ignored } = Object(stored) as Record<string, unknown>;

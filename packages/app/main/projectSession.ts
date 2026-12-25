@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { net, shell } from 'electron';
 import {
+  addChapter,
   addCitation,
   addDataFile,
   changeDocumentVersion,
@@ -17,26 +18,41 @@ import {
   changeValue,
   BUILD_FOLDER,
   compileProjectFile,
+  deleteFile,
   describeDocument,
   documentTitle,
+  duplicateFile,
+  findFileUses,
   History,
   listDocuments,
   listProjectFiles,
+  planChapter,
   ProjectFileError,
   readImage,
   readSyncTex,
   relativeToProject,
+  renameFile,
+  replaceInFiles,
   resolveInside,
+  resolveOwnFile,
   ReviewStore,
   saveImage,
+  searchFiles,
   TrackedFiles,
   VersionTimer,
   watchProject,
   type AddedCitation,
+  type ChangedFiles,
+  type ChapterPlace,
+  type ChapterPlan,
   type CompilerAdapter,
   type CompileProgress,
   type DocumentInfo,
   type FileChange,
+  type FileUse,
+  type FileUses,
+  type FoundFile,
+  type FoundText,
   type MergeChoice,
   type MergeEnds,
   type MergePlan,
@@ -45,17 +61,19 @@ import {
   type SaveResult,
   type SourceLine,
   type SyncTex,
+  type TextSearch,
   type ValueChange,
   type VersionChange,
 } from '@reda/core';
 import type {
   CompileReport,
+  FileAction,
   PassagePlace,
   Project,
   ProjectChange,
   ShownVersions,
 } from '../shared/api.ts';
-import { readSettings } from './settings.ts';
+import { moveDocumentSettings, readSettings } from './settings.ts';
 
 /** The PDF that Reda made of a main document. */
 export interface BuiltPdf {
@@ -179,6 +197,120 @@ export class ProjectSession {
   /** Changes a value of a report; see changeValue in core. */
   async changeValue(file: string, change: ValueChange): Promise<{ mustInclude: boolean }> {
     return changeValue(this.#root, file, change);
+  }
+
+  /** Says where a new chapter can go; see planChapter in core. */
+  async planChapter(file: string): Promise<ChapterPlan> {
+    return planChapter(this.#root, file);
+  }
+
+  /** Creates a chapter in a file of its own; see addChapter in core. */
+  async addChapter(file: string, title: string, place: ChapterPlace): Promise<FileAction> {
+    const added = await addChapter(this.#root, file, title, place);
+    return {
+      file: added.file,
+      change: await this.#describeChange([added.file, added.main]),
+    };
+  }
+
+  /** Lists the lines that name a file; see findFileUses in core. */
+  async fileUses(file: string): Promise<FileUses> {
+    return findFileUses(this.#root, file);
+  }
+
+  /** Renames a file, with the lines that name it and everything that Reda knows about it. */
+  async renameFile(file: string, name: string, seen: FileUse[]): Promise<FileAction> {
+    const renamed = await renameFile(this.#root, file, name, {
+      seen,
+      beforeChange: () => this.#recordBefore(`Before renaming ${file}`),
+    });
+    if (renamed.file === file) return this.#describeAction(renamed);
+    const [from, to] = [this.fullPath(file), this.fullPath(renamed.file)];
+    // The file has its new name already, so a problem here must not look like a failure.
+    const follow = async () => {
+      await this.review.rename(file, renamed.file);
+      await moveDocumentSettings(from, to);
+      await this.#moveBuildFiles(from, to);
+    };
+    await follow().catch((error: unknown) => console.error('After renaming a file', error));
+    this.#recordAfter(`Renamed ${file} to ${renamed.file}`, { from: file, to: renamed.file });
+    return this.#describeAction(renamed);
+  }
+
+  /** Copies a file next to itself; see duplicateFile in core. */
+  async duplicateFile(file: string): Promise<FileAction> {
+    const copy = await duplicateFile(this.#root, file);
+    return this.#describeAction({ file: copy, changed: [copy] });
+  }
+
+  /** Shows a file in the file manager. */
+  async showFile(file: string): Promise<void> {
+    shell.showItemInFolder(await resolveOwnFile(this.#root, file));
+  }
+
+  /** Moves a file to the recycle bin; see deleteFile in core. */
+  async deleteFile(file: string, seen: FileUse[], removesLines: boolean): Promise<FileAction> {
+    const deleted = await deleteFile(this.#root, file, {
+      seen,
+      removesLines,
+      beforeChange: () => this.#recordBefore(`Before deleting ${file}`),
+      trash: (target) => shell.trashItem(target),
+    });
+    await this.review
+      .keep([file])
+      .catch((error: unknown) => console.error('After deleting a file', error));
+    this.#recordAfter(`Deleted ${file}`);
+    return this.#describeAction(deleted);
+  }
+
+  /** Finds a text in all files; see searchFiles in core. */
+  async searchFiles(
+    search: TextSearch,
+    open: { file: string; text: string } | null,
+  ): Promise<FoundText> {
+    return searchFiles(this.#root, search, open);
+  }
+
+  /** Replaces a text in all files; see replaceInFiles in core. */
+  async replaceInFiles(
+    search: TextSearch,
+    replacement: string,
+    seen: Pick<FoundFile, 'file' | 'count'>[],
+  ): Promise<ProjectChange> {
+    const short = (text: string) => (text.length > 40 ? `${text.slice(0, 40)}...` : text);
+    const names = `“${short(search.text)}” with “${short(replacement)}”`;
+    const changed = await replaceInFiles(this.#root, search, replacement, seen, () =>
+      this.#recordBefore(`Before replacing ${names}`),
+    );
+    this.#recordAfter(`Replaced ${names}`);
+    return this.#describeChange(changed);
+  }
+
+  async #describeAction({ file, changed }: ChangedFiles): Promise<FileAction> {
+    return { file, change: await this.#describeChange(changed) };
+  }
+
+  /** Saves a version before an action. Without this way back, the action does not happen. */
+  async #recordBefore(name: string): Promise<void> {
+    await this.#history.record('before-change', name);
+  }
+
+  /** Saves a version after an action, without making the user wait for it. */
+  #recordAfter(name: string, renamed?: { from: string; to: string }): void {
+    this.#history
+      .record('changed', name, renamed)
+      .catch((error: unknown) => console.error('Saving a version', error));
+    // When the project closes at once, this waits until the version is saved.
+    this.#versionTimer.onChange();
+  }
+
+  /** Keeps the PDF and the numbers of the last compile, for when the next one fails. */
+  async #moveBuildFiles(from: string, to: string): Promise<void> {
+    const placeOf = (document: string, ending: string) =>
+      path.join(path.dirname(document), BUILD_FOLDER, path.parse(document).name + ending);
+    for (const ending of ['.pdf', '.aux']) {
+      await fs.promises.rename(placeOf(from, ending), placeOf(to, ending)).catch(() => {});
+    }
   }
 
   /** Takes back the changes by an AI assistant in some files. */

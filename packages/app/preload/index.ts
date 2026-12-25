@@ -40,6 +40,17 @@ const api: RedaApi = {
   saveFile: (file, text, overwrite) => request(IpcChannel.saveFile, file, text, overwrite),
   changedText: (file) => request(IpcChannel.changedText, file),
   acceptChange: (file, text) => request(IpcChannel.acceptChange, file, text),
+  planChapter: (file) => request(IpcChannel.planChapter, file),
+  addChapter: (file, title, place) => request(IpcChannel.addChapter, file, title, place),
+  fileUses: (file) => request(IpcChannel.fileUses, file),
+  renameFile: (file, name, seen) => request(IpcChannel.renameFile, file, name, seen),
+  duplicateFile: (file) => request(IpcChannel.duplicateFile, file),
+  showFile: (file) => request(IpcChannel.showFile, file),
+  deleteFile: (file, seen, removesLines) =>
+    request(IpcChannel.deleteFile, file, seen, removesLines),
+  searchFiles: (search, open) => request(IpcChannel.searchFiles, search, open),
+  replaceInFiles: (search, replacement, seen) =>
+    request(IpcChannel.replaceInFiles, search, replacement, seen),
   addData: async (file, data) =>
     request(
       IpcChannel.addData,

@@ -317,3 +317,9 @@ Measured on the development laptop, outside the window:
   `There is no ≤ (U+2264) in font [lmroman10-regular]` in the text.
 - **MathLive replaces typed signs itself**, for example ≤ with `\le`.
 - **CodeMirror cannot say on which side of a space a second space was typed**, because the page looks the same.
+
+## Names of included files (2026-12-25, Linux, Tectonic 0.17.0)
+
+- **`\include` and `\input` accept** spaces, dots as in `v1.2`, `ö` and the characters `'()!+=;@` in a name.
+- **A `.bib` file with a space in its name does not work.** BibTeX reports errors, both with `\bibliography` and with
+  `\addbibresource`, and Tectonic still ends without an error.

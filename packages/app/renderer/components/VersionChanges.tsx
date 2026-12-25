@@ -57,7 +57,7 @@ export function VersionChanges({
 
 /** One file with its passages. */
 function FileChanges({
-  change: { file, status, texts },
+  change: { file, oldFile, status, texts },
   busy,
   onRestoreFile,
   onRestorePassage,
@@ -66,12 +66,15 @@ function FileChanges({
     () => (texts && status === 'changed' ? compareTexts(texts.before, texts.now) : []),
     [status, texts],
   );
+  const isOnlyRenamed = oldFile !== undefined && texts !== null && texts.before === texts.now;
   return (
     <section aria-label={file} className="mb-5">
       <div className="flex items-center gap-2 border-b pb-1">
         <h3 className="truncate font-semibold">{file}</h3>
-        <span className="shrink-0 text-xs text-muted-foreground">{STATUS_TEXT[status]}</span>
-        {status !== 'added' && (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {oldFile && status === 'changed' ? `was ${oldFile} then` : STATUS_TEXT[status]}
+        </span>
+        {status !== 'added' && !isOnlyRenamed && (
           <Button
             variant="ghost"
             size="sm"
@@ -85,7 +88,11 @@ function FileChanges({
       </div>
       {status === 'changed' && passages.length === 0 && (
         <p className="mt-2 text-muted-foreground">
-          {texts ? 'Only the way the file is stored is different.' : 'Its contents are different.'}
+          {isOnlyRenamed
+            ? 'Only its name is different.'
+            : texts
+              ? 'Only the way the file is stored is different.'
+              : 'Its contents are different.'}
         </p>
       )}
       {passages.slice(0, MAX_PASSAGES).map((passage) => (

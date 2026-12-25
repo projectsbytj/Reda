@@ -111,6 +111,17 @@ export class ReviewStore {
     await this.#update((files) => files.filter(({ file }) => kept && !kept.includes(file)));
   }
 
+  /** Keeps the changes of a file with it when it gets another name. */
+  async rename(from: string, to: string): Promise<void> {
+    // Without a waiting change, not even the hidden folder is needed.
+    if ((await this.#read()).length === 0) return;
+    await this.#update((files) =>
+      files
+        .filter(({ file }) => file !== to)
+        .map((entry) => (entry.file === from ? { ...entry, file: to } : entry)),
+    );
+  }
+
   /** Takes back all changes in a file that existed before. Files by the assistant are left out. */
   async undo(file: string): Promise<void> {
     const entry = (await this.list()).find((known) => known.file === file);

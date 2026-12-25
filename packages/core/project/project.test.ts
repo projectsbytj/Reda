@@ -100,6 +100,17 @@ describe('findRootDocument', () => {
     expect(find('parts/one.tex', files)).toBe(at('b.tex'));
   });
 
+  it('prefers a document to a copy of it, and adds missing endings', () => {
+    const files = {
+      'main-copy.tex': `${MAIN}\\input{part-1.2}`,
+      'main.tex': `${MAIN}\\input{part-1.2}`,
+      'part-1.2.tex': 'text',
+      'other.tex': '% !TEX root = main-copy',
+    };
+    expect(find('part-1.2.tex', files)).toBe(at('main.tex'));
+    expect(find('other.tex', files)).toBe(at('main-copy.tex'));
+  });
+
   it('uses the only main document for a .bib file, and gives up when there are two', () => {
     expect(find('refs.bib', { 'a.tex': MAIN, 'refs.bib': '' })).toBe(at('a.tex'));
     expect(find('refs.bib', { 'a.tex': MAIN, 'b.tex': MAIN, 'refs.bib': '' })).toBeNull();
