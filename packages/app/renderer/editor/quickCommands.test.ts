@@ -36,6 +36,8 @@ describe('searchQuickCommands', () => {
     ['new chapter', 'New chapter'],
     ['rename file', 'Rename this file'],
     ['delete a chapter', 'Delete this file'],
+    ['search in pdf', 'Find in the PDF'],
+    ['clickable link', 'Links in the PDF'],
     ['dark mode', 'Settings of Reda'],
     ['%', 'Special characters'],
     ['picture beside something else', 'Figure'],

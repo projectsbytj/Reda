@@ -17,6 +17,7 @@ run so far.
 - Stops a compile that never ends, so a mistake cannot block you.
 - Explains common LaTeX errors, jumps to the right line and fixes some of them with one click.
 - Keeps the last good PDF on screen while there are errors.
+- Finds and copies text in the PDF, and follows its links.
 - Downloads LaTeX packages the first time a document uses them. After that it works offline.
 
 - Keeps older versions of a project, shows which words have changed and brings any version back.
@@ -275,6 +276,28 @@ Click **Visual** above the editor, or press Ctrl+Alt+V.
 
 Double-click in the PDF to go to that word in the editor. "Show in PDF" (Ctrl+Alt+J) goes the other
 way.
+
+## Finding, copying and following links in the PDF
+
+Click the PDF first. Its border shows that the keyboard now works there.
+
+- **Find:** press Ctrl+F, or use the magnifying glass above the PDF. Enter goes to the next result, Shift+Enter to
+  the previous one, and Escape closes the search. In the text, Ctrl+F still searches the text.
+  - Capitals make no difference, and words that are split at the end of a line are found too.
+  - `cafe` also finds "café". If you type the accent, only words with the accent are found.
+- **Copy:** select text with the mouse and press Ctrl+C. The lines stay as they are in the PDF. Ctrl+A selects the
+  page, and Shift with a click extends the selection, also to a later page.
+- **Links:** click a reference, a citation, a footnote or a line in the table of contents to go there. **Back** in the
+  corner, or Alt+Left, returns.
+- **Web and mail links:** Reda shows the complete address and asks before it opens your browser or mail program. It
+  never follows links to files, programs or scripts.
+
+**The PDF only has links if the document loads the package `hyperref`.** Reda does not add it by itself, because it can
+change how a document looks. For links, add this line above `\begin{document}`:
+
+```latex
+\usepackage{hyperref}
+```
 
 ## Tables and plots from data
 

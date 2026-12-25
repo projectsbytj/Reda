@@ -316,6 +316,8 @@ export interface RedaApi {
   sourceAt(rootFile: string, page: number, x: number, y: number): Promise<SourceLine | null>;
   /** Finds where a source line is in the PDF of a main document. */
   pdfAreaOf(rootFile: string, file: string, line: number): Promise<PdfArea | null>;
+  /** Opens a web or mail address of a PDF outside Reda, after the user has agreed. */
+  openWebLink(address: string): Promise<void>;
   /**
    * Changes a value in the file values.tex of the document that a file belongs to.
    *
@@ -417,6 +419,7 @@ export const IpcChannel = {
   showSavedPdf: 'pdf:show-saved',
   sourceAt: 'pdf:source-at',
   pdfAreaOf: 'pdf:area-of',
+  openWebLink: 'pdf:open-web-link',
   changeValue: 'values:change',
   readReview: 'review:read',
   decideReview: 'review:decide',

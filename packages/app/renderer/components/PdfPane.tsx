@@ -1,8 +1,9 @@
 /**
- * The PDF preview with its toolbar, and the banner for a failed compile.
+ * The PDF preview with its toolbar, its search field, and the banner for a failed compile.
  */
 
 import {
+  ArrowLeft,
   ChevronDown,
   Download,
   FolderOpen,
@@ -11,19 +12,36 @@ import {
   MoveHorizontal,
   Plus,
   Printer,
+  Search,
   TriangleAlert,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type Ref,
+} from 'react';
 import type { PdfArea, Versions } from '@reda/core/browser';
 import { PdfDisplay, type PdfClick, type PdfState } from '../pdf/pdfDisplay.ts';
+import type { SearchResult } from '../pdf/pdfSearch.ts';
 import type { ShownPdf } from '../state/useWorkspace.ts';
+import { LinkDialog } from './LinkDialog.tsx';
+import { PdfSearchBar } from './PdfSearchBar.tsx';
 import { Button } from './ui/button.tsx';
 import { MenuButton } from './ui/menuButton.tsx';
 
 /** How much one click on + or - changes the size. */
 const ZOOM_STEP = 1.2;
 
+/** What the rest of the window can do with this panel. */
+export interface PdfPaneHandle {
+  openSearch: () => void;
+}
+
 interface PdfPaneProps {
+  ref?: Ref<PdfPaneHandle>;
   pdf: ShownPdf | null;
   /** True when the last compile failed, so the PDF is older than the text. */
   outdated: boolean;
@@ -43,10 +61,12 @@ interface PdfPaneProps {
   onSaveVersions: () => void;
   onPrint: () => void;
   onShowSaved: () => void;
+  onError: (error: unknown) => void;
 }
 
 /** Shows the newest PDF. */
 export function PdfPane({
+  ref,
   pdf,
   outdated,
   stopped,
@@ -59,6 +79,7 @@ export function PdfPane({
   onSaveVersions,
   onPrint,
   onShowSaved,
+  onError,
 }: PdfPaneProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const display = useRef<PdfDisplay | null>(null);
@@ -67,14 +88,22 @@ export function PdfPane({
   /** Name of the file that "Save PDF" updates; read when the menu opens. */
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const searchField = useRef<HTMLInputElement>(null);
+  const [showsSearch, setShowsSearch] = useState(false);
+  /** What is searched; it stays when the field closes, for the next time. */
+  const [query, setQuery] = useState('');
+  const [result, setResult] = useState<SearchResult | null>(null);
+  /** The web address that waits for an answer. */
+  const [address, setAddress] = useState<string | null>(null);
 
   useEffect(() => {
     if (!scroller.current) return;
-    const created = new PdfDisplay(
-      scroller.current,
-      setState,
-      (click) => void onDoubleClick(click),
-    );
+    const created = new PdfDisplay(scroller.current, {
+      onState: setState,
+      onDoubleClick: (click) => void onDoubleClick(click),
+      onSearch: setResult,
+      onWebLink: setAddress,
+    });
     display.current = created;
     return () => {
       created.destroy();
@@ -106,8 +135,43 @@ export function PdfPane({
     if (state) void display.current?.setZoom(state.scale * factor);
   };
 
+  const openSearch = () => {
+    if (!pdf) return;
+    if (showsSearch) {
+      searchField.current?.focus();
+      searchField.current?.select();
+      return;
+    }
+    setShowsSearch(true);
+    display.current?.find(query);
+  };
+  const closeSearch = () => {
+    setShowsSearch(false);
+    display.current?.closeSearch();
+    scroller.current?.focus({ preventScroll: true });
+  };
+  useImperativeHandle(ref, () => ({ openSearch }));
+
+  /** The shortcuts that work while the focus is anywhere in this panel. */
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!pdf || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+    const isField = event.target instanceof HTMLInputElement;
+    const isControl = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+    const key = event.key.toLowerCase();
+    if (isControl && key === 'f') openSearch();
+    else if (isControl && key === 'a' && !isField) display.current?.selectPage();
+    else if (event.altKey && !event.ctrlKey && key === 'arrowleft') display.current?.goBack();
+    else if (key === 'escape' && showsSearch) closeSearch();
+    else return;
+    event.preventDefault();
+  };
+
   return (
-    <section aria-label="PDF preview" className="flex h-full flex-col bg-pdf-desk">
+    <section
+      aria-label="PDF preview"
+      onKeyDown={onKeyDown}
+      className="flex h-full flex-col bg-pdf-desk"
+    >
       {pdf && state && (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b bg-background px-2">
           <div className="flex">
@@ -172,6 +236,15 @@ export function PdfPane({
           <span className="mr-auto pl-1 text-xs text-muted-foreground tabular-nums">
             Page {state.page} of {state.pageCount}
           </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            title="Find in the PDF (Ctrl+F)"
+            aria-pressed={showsSearch}
+            onClick={showsSearch ? closeSearch : openSearch}
+          >
+            <Search />
+          </Button>
           <Button variant="ghost" size="icon" title="Smaller" onClick={() => zoomBy(1 / ZOOM_STEP)}>
             <Minus />
           </Button>
@@ -202,17 +275,55 @@ export function PdfPane({
       )}
       {error && <p className="p-3 text-destructive">{error}</p>}
       {!pdf && <p className="m-auto p-6 text-center text-muted-foreground">{placeholder}</p>}
-      {/* Always present, because the display is created once and then reused. The stable
-          gutter keeps the width the same with and without a scrollbar. */}
-      <div
-        ref={scroller}
-        tabIndex={0}
-        className={
-          pdf
-            ? 'min-h-0 flex-1 overflow-auto outline-none [scrollbar-gutter:stable]'
-            : 'h-0 overflow-hidden'
-        }
-      />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {pdf && showsSearch && (
+          <PdfSearchBar
+            ref={searchField}
+            query={query}
+            result={result}
+            onQuery={(typed) => {
+              setQuery(typed);
+              display.current?.find(typed);
+            }}
+            onStep={(direction) => display.current?.stepResult(direction)}
+            onClose={closeSearch}
+          />
+        )}
+        {/* Always present, because the display is created once and then reused. The stable
+            gutter keeps the width the same with and without a scrollbar. */}
+        <div
+          ref={scroller}
+          role="group"
+          aria-label="Pages of the PDF"
+          tabIndex={pdf ? 0 : -1}
+          className={
+            pdf
+              ? 'min-h-0 flex-1 overflow-auto outline-none [scrollbar-gutter:stable]'
+              : 'h-0 overflow-hidden'
+          }
+        />
+        {pdf && state?.canGoBack && (
+          <Button
+            variant="outline"
+            size="sm"
+            title="Back to where you were (Alt+Left)"
+            className="absolute bottom-3 left-3 shadow-md"
+            onClick={() => display.current?.goBack()}
+          >
+            <ArrowLeft /> Back
+          </Button>
+        )}
+      </div>
+      {address && (
+        <LinkDialog
+          address={address}
+          onOpen={() => window.reda.openWebLink(address).catch(onError)}
+          onClose={() => {
+            setAddress(null);
+            scroller.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
     </section>
   );
 }

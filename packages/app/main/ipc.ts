@@ -46,6 +46,7 @@ import { findRecent, folderOf, listRecent, rememberFolder } from './recentFolder
 import { prepareSample } from './sample.ts';
 import { isTheme, readChoices, readSettings, updateSettings } from './settings.ts';
 import { checkForUpdates, restartToUpdate, updateState } from './updates.ts';
+import { openWebLink } from './webLinks.ts';
 
 let session: ProjectSession | null = null;
 /** Full path of the document that the user double-clicked, until the interface opens it. */
@@ -463,6 +464,8 @@ export function registerIpcHandlers(options: IpcOptions): void {
   handle(IpcChannel.pdfAreaOf, async (_event, rootFile, file, line) =>
     currentSession().pdfAreaOf(text(rootFile), text(file), number(line)),
   );
+
+  handle(IpcChannel.openWebLink, async (_event, address) => openWebLink(text(address)));
 
   handle(IpcChannel.changeValue, async (_event, file, change) =>
     currentSession().changeValue(text(file), valueChange(change)),

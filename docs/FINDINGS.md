@@ -69,7 +69,6 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 ### Known limits
 
 - Problems inside `.bib` files are not explained; only the citation is reported as unknown.
-- Text in the PDF cannot be selected yet.
 
 ## Phase 2 (2026-12-16, Windows 11)
 
@@ -323,3 +322,16 @@ Measured on the development laptop, outside the window:
 - **`\include` and `\input` accept** spaces, dots as in `v1.2`, `ö` and the characters `'()!+=;@` in a name.
 - **A `.bib` file with a space in its name does not work.** BibTeX reports errors, both with `\bibliography` and with
   `\addbibresource`, and Tectonic still ends without an error.
+
+## Text and links of a PDF (2026-12-25, Linux, Tectonic 0.17.0, pdf.js 6.5.438)
+
+- **hyperref names the places** (`section.2`, `cite.knuth`, `Hfootnote.1`), and pdf.js finds them with `getDestination`.
+  They are `XYZ` by default, and `FitH` with `pdfview=FitH`. Both were tested.
+- **A link that is split over two lines is two links** with the same address.
+- **For links to files, programs, `run:` and `javascript:`, pdf.js gives only `unsafeUrl` and no `url`.** Reda never
+  reads that field.
+- **pdf.js gives joined letters, and a space as a piece of its own** when LaTeX stretched it. An empty piece can carry
+  the end of the line.
+- **The invisible letters have another font than the picture.** Every piece has exactly the right width, but inside a
+  long piece a letter can be off by a few pixels. A mark or selection can therefore start slightly beside the letter.
+- **None of the four templates loads hyperref**, so new documents have no links yet.

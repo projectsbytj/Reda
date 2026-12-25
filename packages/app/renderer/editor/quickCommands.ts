@@ -26,7 +26,8 @@ export type AppAction =
   | 'show-in-pdf'
   | 'find'
   | 'find-in-files'
-  | FileCommand;
+  | FileCommand
+  | 'find-in-pdf';
 
 export type QuickAction =
   | { kind: 'insert'; insert: InsertKind }
@@ -225,6 +226,12 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     "``quoted''",
   ),
   byHand(
+    'Links in the PDF',
+    'clickable hyperlink url web address jump hyperref',
+    'In the code view, add this line above \\begin{document}',
+    '\\usepackage{hyperref}',
+  ),
+  byHand(
     'Comment',
     'note hide hidden text ignore',
     'In the code view, start with %. The PDF does not show the rest of the line',
@@ -260,6 +267,13 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     'Press the shortcut, or use the magnifier above the list of files',
     'find-in-files',
     'Ctrl+Shift+F',
+  ),
+  app(
+    'Find in the PDF',
+    'search word text preview',
+    'Click the PDF and press the shortcut',
+    'find-in-pdf',
+    'Ctrl+F',
   ),
   byHand('Undo', 'back revert mistake redo', 'Press Ctrl+Z. Ctrl+Y does it again'),
   app(
