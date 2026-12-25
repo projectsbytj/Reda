@@ -101,3 +101,46 @@ it('lets LaTeX sort a glossary, in one step for undo', async () => {
   await driver.page.keyboard.press('Control+z');
   expect(await driver.saved()).toBe(GLOSSARY);
 });
+
+it('removes what only pdfLaTeX and newer versions understand, one statement at a time', async () => {
+  const start = '\\DocumentMetadata{\n  lang=en,\n}\n';
+  const rest = '\\documentclass{article}\n\\pdfminorversion=7 \\pdfcompresslevel=9\n';
+  const body = '\\begin{document}\nText.\n\\end{document}\n';
+  driver = await AppDriver.start({ 'main.tex': start + rest + body });
+  await driver.see('This needs a newer LaTeX');
+  await driver.click('Remove it');
+  await driver.see('\\pdfminorversion controls how');
+  await driver.click('Remove it');
+  await driver.see('\\pdfcompresslevel controls how');
+  expect(driver.read('main.tex')).toBe(`\\documentclass{article}\n\\pdfcompresslevel=9\n${body}`);
+  await driver.click('Remove it');
+  await driver.see('No problems found.');
+  expect(driver.read('main.tex')).toBe(`\\documentclass{article}\n${body}`);
+});
+
+it('replaces a missing font, and adds the package for links in the references', async () => {
+  const text = String.raw`\documentclass{article}
+\usepackage{natbib}
+\usepackage{fontspec}
+\setmainfont{Reda No Such Font}
+\begin{document}
+Text \citep{beam}.
+\bibliographystyle{plainnat}
+\bibliography{links}
+\end{document}
+`;
+  driver = await AppDriver.start({
+    'main.tex': text,
+    'links.bib': '@article{beam, author={A. B}, title={C}, year={2001}, doi={10.1007/978_16}}\n',
+  });
+  await driver.see('The font Reda No Such Font was not found');
+  await driver.click('Use the default font');
+  await driver.see('A link in the list of references contains');
+  await driver.click('Add the package url');
+  await driver.see('No problems found.');
+  expect(driver.read('main.tex')).toBe(
+    text
+      .replace('\\setmainfont{Reda No Such Font}\n', '')
+      .replace('{article}\n', '{article}\n\\usepackage{url}\n'),
+  );
+});

@@ -186,6 +186,12 @@ changes the document for you. One Ctrl+Z takes such a change back.
     several files, the text says what to change.
   - `nomencl`: write the list of symbols in the document itself, for example as a table.
   - `makeidx` and `imakeidx`: compile the finished document with another LaTeX program to get the index.
+- **Documents for pdfLaTeX or a newer LaTeX**, for example from Overleaf: the problem list names the line and can
+  remove it, such as `\pdfminorversion=7`, `\input{glyphtounicode}`, `\DocumentMetadata{...}` or the option `pdftex`.
+- **A font that is not on this computer**: **Use the default font** removes the line that chooses it.
+- **`_` in a DOI with `natbib`**: **Add the package url** makes the list of references work.
+- **`minted`** starts other programs, which Reda blocks for safety. Use `listings` instead.
+- **A few templates**, such as `asmeconf`, refuse the kind of LaTeX that Reda uses. They only work elsewhere.
 
 ## The command box
 

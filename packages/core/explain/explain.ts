@@ -52,7 +52,7 @@ function withoutConsequences(entries: readonly LogEntry[]): readonly LogEntry[] 
   return entries.filter(
     (entry) =>
       entry.severity !== 'warning' ||
-      !/^(?:Reference|Citation) .* undefined|^File .* not found|^Empty bibliography/.test(
+      !/^(?:Reference|Citation) .* undefined|^File .* not found|^Empty bibliography|^shell escape (?:is )?disabled/i.test(
         entry.message,
       ),
   );

@@ -551,3 +551,16 @@ The user asked to merge branches "just like git".
   definition of another command, or the package uses the option `record`. The text then says what to change.
 - **For symbols and indexes Reda only explains the limit.** The text for symbols will name Reda's own symbol list when it
   exists; a comment in `emptyLists.ts` marks the place.
+
+## Documents for pdfLaTeX or a newer LaTeX (2026-12-25)
+
+- **The button removes exactly one statement**, with its line only if nothing else is on it. Tectonic stops at the first
+  error, so a document with four such lines needs four clicks. Reda never removes something that was not reported.
+- **There is no button if the value is not a plain number or text in braces**, or if the document only reads the
+  setting, as in `\ifnum\pdfminorversion=5`.
+- **Only commands of pdfTeX itself count.** Packages also define names that start with `\pdf`, such as `\pdfbookmark`.
+- **The option `pdftex` is explained too.** It was not in the plan, but it is common in the same old documents.
+- **"Use the default font" removes the line** of `\setmainfont`, `\setsansfont`, `\setmonofont` or `\setmathfont`. For
+  `\newfontfamily` there is no button, because the command it creates would be missing.
+- **`minted` is only explained.** Its code would have to be rewritten for `listings`, and the result looks different.
+- **The package `url` goes into the main document**, directly after `\documentclass`, where it is always allowed.

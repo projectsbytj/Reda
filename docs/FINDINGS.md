@@ -140,7 +140,7 @@ The parser is now at `src/parse/parser/latexlog.ts`, as the plan said. These thi
 - A table with more rows than fit on a page is cut off in the PDF, because `table` cannot be split.
 - Long texts in cells are not wrapped, so a wide table can stick out into the margin.
 - With `natbib` and its style `plainnat`, a DOI with `_` can stop the compile, unless the document also
-  loads the package `url`.
+  loads the package `url`. Since 2026-12-25 the problem list explains this and adds the package.
 
 ### Hands-on test (2026-12-22, Windows 11)
 
@@ -273,3 +273,15 @@ Measured on the development laptop, outside the window:
 - **LaTeX reads a sorted file only next to the document**, not in `.build`.
 - **The changed glossary appears in the PDF**, tested with the options `acronym`, `symbols`, `index` and `automake`, with
   `\newglossary`, with formulas as names, and with `glossaries-extra`.
+
+## Documents for pdfLaTeX or a newer LaTeX (2026-12-25, Linux)
+
+- **Some settings of pdfTeX do no harm:** `\pdfoutput=1`, `\pdfpagewidth`, `\pdfpageheight`, `\pdfmapfile` and
+  `\pdfsavepos` compile without an error, so there is nothing to explain.
+- **All others stop with "Undefined control sequence"**, among them `\pdfminorversion`, `\pdfcompresslevel`,
+  `\pdfobjcompresslevel`, `\pdfgentounicode` and `\pdfinfo`.
+- **`\input{glyphtounicode}` is reported in line 7 of that file**, which belongs to LaTeX. Reda searches the document for
+  the line that reads it.
+- **The option `pdftex` breaks `graphicx`, `color` and `hyperref`**, each with another message.
+- **Packages break long messages into lines that start with their name.** The log reader now joins them for errors too.
+- **`\babelfont` with a missing font** gives the same message as `\setmainfont`. Reda explains it without a button.

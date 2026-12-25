@@ -46,6 +46,20 @@ export interface ExplanationRule {
 
 const UNDEFINED_COMMAND = /^Undefined control sequence/;
 const AT_COMMAND = /\\(?<command>[A-Za-z@]+)\s*$/;
+/** Settings of pdfTeX that XeTeX does not know. Names that packages define are not here. */
+const PDFTEX_COMMAND = new RegExp(
+  String.raw`\\(?<command>pdf(?:${[
+    'adjustinterwordglue|adjustspacing|annot|appendkern|catalog|colorstack|compresslevel|copyfont',
+    'decimaldigits|dest|destmargin|draftmode|endlink|fakespace|fontattr|fontexpand|forcepagebox',
+    'gamma|gentounicode|glyphtounicode|horigin|vorigin|imageapplygamma|imagegamma|imagehicolor',
+    'imageresolution|inclusioncopyfonts|inclusionerrorlevel|info|infoomitdate|interwordspaceoff',
+    'interwordspaceon|linkmargin|literal|majorversion|mapfile|mapline|minorversion|names',
+    'nobuiltintounicode|obj|objcompresslevel|optionpdfminorversion|outline|output|pageattr',
+    'pageresources|pagesattr|pkmode|pkresolution|prependkern|protrudechars|refobj|refxform',
+    'refximage|restore|save|setmatrix|startlink|suppressptexinfo|suppresswarning[a-z]+',
+    'threadmargin|tracingfonts|trailer|trailerid|uniqueresname|xform|ximage|tex(?:revision|version)',
+  ].join('|')}))\s*$`,
+);
 const UNKNOWN_ENVIRONMENT = /^Environment (?<environment>\S+) undefined/;
 
 /** All rules, in the order they are tried. */
@@ -75,6 +89,78 @@ export const RULES: readonly ExplanationRule[] = [
     title: 'A setting of `biblatex` only works with Biber, which Reda does not include',
     explanation:
       'BibTeX makes the list of references without this setting. The raw log names the setting.',
+  },
+
+  // --- Documents for pdfLaTeX, a newer LaTeX or another computer ---
+  {
+    id: 'pdftex-option',
+    message: UNDEFINED_COMMAND,
+    before: /\\pdf(?:shellescape|colorstack)\s*$/,
+    place: 'pdftex-option',
+    title: 'The option `pdftex` is only for pdfLaTeX',
+    explanation:
+      'Reda uses XeLaTeX, which makes the PDF in another way. Without this option, the package finds out by itself what to do.',
+  },
+  {
+    id: 'pdftex-option-hyperref',
+    message: /^Package hyperref Error: Wrong driver option `pdftex'/,
+    place: 'pdftex-option',
+    title: 'The option `pdftex` is only for pdfLaTeX',
+    explanation:
+      'Reda uses XeLaTeX, which makes the PDF in another way. Without this option, the package finds out by itself what to do.',
+  },
+  {
+    id: 'pdftex-line',
+    message: UNDEFINED_COMMAND,
+    before: PDFTEX_COMMAND,
+    place: 'pdftex-line',
+    title: 'This line is only for pdfLaTeX',
+    explanation:
+      '`\\<<command>>` controls how pdfLaTeX writes the PDF file. Reda uses XeLaTeX, which does not know it. The text of the document does not need it.',
+  },
+  {
+    id: 'document-metadata',
+    message: UNDEFINED_COMMAND,
+    before: /\\DocumentMetadata\s*$/,
+    place: 'document-metadata',
+    title: 'This needs a newer LaTeX',
+    explanation:
+      '`\\DocumentMetadata` adds information for tagged and archived PDF files. The LaTeX in Reda is older and does not know it. Without it, the document looks the same.',
+  },
+  {
+    id: 'minted',
+    message: /^Package minted Error: You must invoke LaTeX/,
+    place: 'minted',
+    title: '`minted` starts other programs, which Reda blocks for safety',
+    explanation:
+      'Use the package `listings` instead: load it with `\\usepackage{listings}`, and write `\\begin{lstlisting}[language=Python]` in place of `\\begin{minted}{python}`.',
+  },
+  {
+    id: 'missing-font',
+    message: /^Package fontspec Error: The font "(?<font>[^"]+)" cannot be found/,
+    place: 'font',
+    title: 'The font `<<font>>` was not found',
+    explanation:
+      'It is not installed on this computer. Install it, choose another font, or use the default font of LaTeX. If it is a font file of the project, check its name and folder.',
+  },
+  {
+    id: 'class-refuses-xetex',
+    message: /^Class (?<class>\S+) Error: .*\b(?:pdfLaTeX|pdfTeX|LuaLaTeX|LuaTeX|XeLaTeX|XeTeX)\b/i,
+    place: 'document-class',
+    title: 'This template does not work in Reda',
+    explanation:
+      'The class `<<class>>` refuses XeLaTeX, which Reda uses, and no setting changes that. Compile this document with another LaTeX program, or use another class such as `article`.',
+  },
+  {
+    id: 'link-in-references',
+    message: /^Missing \$ inserted/,
+    file: /\.bbl$/,
+    // The line stops after the link. LaTeX cuts the start of a long line off.
+    before: /(?:\\(?:doi|url)\s*\{[^{}]*|^\.\.\.[^{}\s]*)_[^{}]*\}$/,
+    place: 'link-in-references',
+    title: 'A link in the list of references contains `_`',
+    explanation:
+      'The list needs the package `url` to print such a DOI or web address. Add `\\usepackage{url}` on its own line, after `\\documentclass`.',
   },
 
   // --- Unknown commands ---
