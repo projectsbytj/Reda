@@ -64,3 +64,40 @@ it('says when BibTeX does not help for a style', async () => {
   await driver.click('Use BibTeX instead');
   await driver.see('Changing to BibTeX does not help for this style');
 });
+
+const GLOSSARY = String.raw`\documentclass{article}
+\usepackage[acronym]{glossaries}
+\makeglossaries
+\newglossaryentry{beam}{name=beam,description={a long part}}
+\newacronym{fem}{FEM}{finite element method}
+\begin{document}
+A \gls{beam} and the \gls{fem}.
+
+\input{end}
+
+\printglossary[title=Words]
+\printglossary[type=\acronymtype]
+\end{document}
+`;
+
+it('lets LaTeX sort a glossary, in one step for undo', async () => {
+  driver = await AppDriver.start({ 'main.tex': GLOSSARY, 'end.tex': 'The end.\n' });
+  await driver.see('The glossary is not in the PDF');
+  const ink = await driver.pdfInk();
+  await driver.view('Visual');
+  await driver.open('end.tex');
+  await driver.click('Let LaTeX sort the glossary');
+  await driver.see('No problems found.');
+  const fixed = driver.read('main.tex');
+  expect(fixed).toBe(
+    GLOSSARY.replace('\\makeglossaries', '\\makenoidxglossaries').replaceAll(
+      '\\printglossary',
+      '\\printnoidxglossary',
+    ),
+  );
+  // The PDF now has the two lists.
+  await expect.poll(() => driver.pdfInk()).toBeGreaterThan(ink * 1.5);
+
+  await driver.page.keyboard.press('Control+z');
+  expect(await driver.saved()).toBe(GLOSSARY);
+});

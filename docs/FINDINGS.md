@@ -265,3 +265,11 @@ Measured on the development laptop, outside the window:
 - **Old files of Biber do no harm.** Tectonic does not read its output folder. A `.bcf`, `.run.xml` or `.bbl` from
   another program next to the document is replaced in memory.
 - **Not tested:** the message on Windows. Reda also accepts "program not found", which Rust programs print there.
+
+## Lists that need another program (2026-12-25, Linux)
+
+- **`nomencl`, `glossaries`, `makeidx` and `imakeidx` compile without an error**, and the list is missing.
+  `glossaries-extra` prints a page of instructions in its place.
+- **LaTeX reads a sorted file only next to the document**, not in `.build`.
+- **The changed glossary appears in the PDF**, tested with the options `acronym`, `symbols`, `index` and `automake`, with
+  `\newglossary`, with formulas as names, and with `glossaries-extra`.

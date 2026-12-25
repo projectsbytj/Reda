@@ -8,6 +8,7 @@ import path from 'node:path';
 import type { CompilerAdapter, CompileRequest, CompileResult } from './compiler/compilerAdapter.ts';
 import type { Diagnostic } from './diagnostics/diagnostic.ts';
 import { parseLatexLog, type LogEntry } from './diagnostics/latexLog.ts';
+import { findEmptyLists } from './explain/emptyLists.ts';
 import { explainLog } from './explain/explain.ts';
 import type { SourceFile } from './explain/fixes.ts';
 import { documentFiles } from './project/rootDocument.ts';
@@ -37,13 +38,24 @@ export function diagnose(
   const missingBiber = result.success ? null : findMissingBiber(result.output);
   if (missingBiber) entries.unshift(missingBiber);
   const sources = readSources(rootFile);
-  const diagnostics = explainLog(entries, {
+  const explained = explainLog(entries, {
     rootFile,
     resolveFile,
     readSource,
     sources,
     notDownloaded: result.notDownloaded,
   });
+
+  // An error stops LaTeX before the end, so then nothing is known about the lists.
+  const emptyLists = result.success ? findEmptyLists(result.log, sources) : [];
+
+  const diagnostics = [
+    // The package glossaries-extra says the same in its own words.
+    ...explained.filter(
+      ({ title }) => emptyLists.length === 0 || !/^Glossary `.*' is missing/.test(title),
+    ),
+    ...emptyLists,
+  ];
 
   // A failed compile must always show a reason, even when the log does not contain one.
   if (!result.success && !diagnostics.some(({ severity }) => severity === 'error')) {

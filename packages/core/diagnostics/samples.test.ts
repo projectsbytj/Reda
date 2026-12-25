@@ -15,7 +15,18 @@ const samples = path.join(import.meta.dirname, '../../../samples/errors');
 const fixtures = path.join(import.meta.dirname, 'fixtures');
 
 /** The samples with only warnings: LaTeX still makes a PDF. */
-const COMPILES = new Set(['biber-replaced', 'float-too-tall', 'warnings']);
+const COMPILES = new Set([
+  'biber-replaced',
+  'float-too-tall',
+  'glossary',
+  'glossary-extra',
+  'glossary-sorted',
+  'index',
+  'index-ready',
+  'lists-in-comments',
+  'symbol-list',
+  'warnings',
+]);
 
 /** Explains the recorded log of one sample. */
 function diagnoseSample(name: string, notDownloaded: string[] = []): Diagnostic[] {
@@ -82,6 +93,26 @@ describe('sample documents with one error', () => {
   });
 });
 
+describe('lists that LaTeX leaves out without a warning', () => {
+  it.each([
+    ['glossary', 8, 'The glossary is not in the PDF', 'Let LaTeX sort the glossary'],
+    ['glossary-extra', 7, 'The glossary is not in the PDF', 'Let LaTeX sort the glossary'],
+    ['symbol-list', 6, 'The list of symbols is not in the PDF', undefined],
+    ['index', 6, 'The index is not in the PDF', undefined],
+  ])('%s: line %i', (name, line, title, button) => {
+    // The package glossaries-extra prints instructions that are too wide for the page.
+    const diagnostics = diagnoseSample(name).filter(({ severity }) => severity !== 'badbox');
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({ severity: 'warning', line, title });
+    expect(diagnostics[0]?.explanation).toBeTruthy();
+    expect(diagnostics[0]?.fix?.label).toBe(button);
+  });
+
+  it.each(['glossary-sorted', 'index-ready', 'lists-in-comments'])('%s: no warning', (name) => {
+    expect(diagnoseSample(name)).toEqual([]);
+  });
+});
+
 describe('other samples', () => {
   it('keeps the original message when no rule fits', () => {
     const [diagnostic] = diagnoseSample('unknown-error');
@@ -118,13 +149,7 @@ describe('other samples', () => {
 
   it('has an expectation for every sample', () => {
     const all = fs.readdirSync(samples).filter((name) => name.endsWith('.tex'));
-    const tested = [
-      ...EXPECTED.map(([name]) => name),
-      'biber-replaced',
-      'float-too-tall',
-      'unknown-error',
-      'warnings',
-    ];
+    const tested = [...EXPECTED.map(([name]) => name), ...COMPILES, 'unknown-error'];
     expect(all.map((name) => path.basename(name, '.tex')).sort()).toEqual(tested.sort());
   });
 });

@@ -77,14 +77,23 @@ export function optionRemoval(text: string, command: Command, name: string): Tex
   if (!optional || index === -1) return null;
   // Without options, the brackets go too.
   if (options.length === 1) return { from: optional.from - 1, to: optional.to + 1, insert: '' };
+  /** Where an option starts and ends, without the spaces and comments around it. */
+  const placeOf = (option: Range): Range => {
+    const item = codeAt(code, option);
+    const start = option.from + item.length - item.trimStart().length;
+    return { from: start, to: option.from + item.trimEnd().length };
+  };
   const option = options[index]!;
-  const item = codeAt(code, option);
-  const from = option.from + item.length - item.trimStart().length;
-  if (index < options.length - 1) return { from, to: options[index + 1]!.from, insert: '' };
-  // The last one takes the comma before it along, unless it has a line of its own.
-  const gap = text.slice(option.from, from);
-  const to = option.from + item.trimEnd().length;
-  return { from: gap.trim() || gap.includes('\n') ? from : option.from - 1, to, insert: '' };
+  const { from, to } = placeOf(option);
+  const next = options[index + 1];
+  // Comments stay. An empty line must not, because LaTeX does not allow one here.
+  if (next) {
+    const nextFrom = placeOf(next).from;
+    const hasComment = text.slice(option.to + 1, nextFrom).trim() !== '';
+    return { from, to: hasComment ? option.to + 1 : nextFrom, insert: '' };
+  }
+  const hasComment = text.slice(option.from, from).trim() !== '';
+  return { from: hasComment ? text.lastIndexOf('\n', from) : option.from - 1, to, insert: '' };
 }
 
 /**

@@ -537,3 +537,17 @@ The user asked to merge branches "just like git".
   place and changes only the characters that differ.
 - **Rules can search the whole document** (`place` in `rules.ts`), for problems that LaTeX reports in a file of a
   package.
+
+## Lists that stay empty (2026-12-25)
+
+- **Reda warns when a glossary, a list of symbols or an index is not in the PDF.** LaTeX itself says nothing: it only
+  writes "No file main.gls" in its log.
+- **The log decides, not only the text.** It names the packages that are really loaded and the sorted files that LaTeX
+  did not find. So comments do not count, and a sorted file from another program needs no warning.
+- **One sorted file is enough for all glossaries**, because `makeglossaries` makes none for a glossary without entries.
+- **The button lets LaTeX sort the glossary** (`\makenoidxglossaries`). It keeps all options except `automake`, which
+  is an error with that command. LaTeX sorts slowly, but that only matters for hundreds of entries.
+- **There is no button if a simple replacement is not enough:** the commands are in several files or inside the
+  definition of another command, or the package uses the option `record`. The text then says what to change.
+- **For symbols and indexes Reda only explains the limit.** The text for symbols will name Reda's own symbol list when it
+  exists; a comment in `emptyLists.ts` marks the place.

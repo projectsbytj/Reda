@@ -357,6 +357,13 @@ export const RULES: readonly ExplanationRule[] = [
       'With its caption it needs more height than a page has, so it sticks out at the bottom. Make the image smaller: click the picture in the visual view and choose a width, and Reda keeps it within the page. For a table, use fewer rows or split it in two. 1 pt is about 0.35 mm.',
   },
   {
+    id: 'empty-glossary',
+    message: /^Empty glossary for \\print\w+\[type=\{(?<name>[^}]*)\}\]/,
+    title: 'The glossary `<<name>>` has no entries',
+    explanation:
+      'It only lists words that the text uses with `\\gls`. If this glossary stays empty, remove the command that prints it.',
+  },
+  {
     id: 'missing-character',
     message: /^Missing character: There is no (?<character>\S+)/,
     title: 'The character `<<character>>` is missing in the PDF',

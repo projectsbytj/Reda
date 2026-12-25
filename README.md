@@ -180,6 +180,12 @@ changes the document for you. One Ctrl+Z takes such a change back.
 
 - **`biblatex` with Biber**: Reda does not include Biber. **Use BibTeX instead** changes one option of the package.
   A few styles, such as `apa`, only work with Biber; the problem list says so.
+- **Lists that would be missing without a word**: some packages need another program that sorts the entries, and
+  Reda does not run it. The document compiles, and the list is not in the PDF. The problem list warns you:
+  - `glossaries`: **Let LaTeX sort the glossary** changes the commands, and the glossary appears. If they are in
+    several files, the text says what to change.
+  - `nomencl`: write the list of symbols in the document itself, for example as a table.
+  - `makeidx` and `imakeidx`: compile the finished document with another LaTeX program to get the index.
 
 ## The command box
 
