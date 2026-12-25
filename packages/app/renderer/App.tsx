@@ -3,7 +3,7 @@
  */
 
 import { FilePlus, History, Play, Search, Settings, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { showQuantity } from '@reda/core/browser';
 import { CommandBox } from './components/CommandBox.tsx';
 import { DocumentSettingsPanel } from './components/DocumentSettingsPanel.tsx';
@@ -17,7 +17,7 @@ import { TableUpdateBar } from './components/TableUpdateBar.tsx';
 import { InsertPicker } from './components/InsertPicker.tsx';
 import { NewDocumentDialog } from './components/NewDocumentDialog.tsx';
 import { Outline } from './components/Outline.tsx';
-import { PdfPane } from './components/PdfPane.tsx';
+import { PdfPane, type PdfPaneHandle } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
 import { ReviewBar } from './components/ReviewBar.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
@@ -89,6 +89,7 @@ export function App() {
     onError: workspace.showError,
   };
   const { canBeVisual } = workspace;
+  const pdfPane = useRef<PdfPaneHandle>(null);
   const hasPdf = workspace.pdf !== null;
   const isCompiling = activity.phase !== 'idle';
   /** Why the command box cannot do something now, or null. */
@@ -102,8 +103,10 @@ export function App() {
       }
       if (isApp && action.app === 'history') return null;
       if (showsHistory) return 'Close the version history first.';
-      const needsPdf = isApp && ['save-pdf', 'print', 'show-in-pdf'].includes(action.app);
+      const needsPdf =
+        isApp && ['save-pdf', 'print', 'show-in-pdf', 'find-in-pdf'].includes(action.app);
       if (needsPdf && !hasPdf) return 'There is no PDF yet.';
+      if (isApp && action.app === 'find-in-pdf') return null;
       if (!openFile) return 'Open a file first.';
       const needsDocument =
         !isApp || ['document-settings', 'switch-view', 'show-in-pdf'].includes(action.app);
@@ -125,6 +128,7 @@ export function App() {
     'switch-view': () => workspace.changeMode(workspace.mode === 'code' ? 'visual' : 'code'),
     'show-in-pdf': () => void workspace.showInPdf(),
     find: workspace.find,
+    'find-in-pdf': () => pdfPane.current?.openSearch(),
   };
   const runCommand = (action: QuickAction) => {
     if (action.kind === 'insert') workspace.insert(action.insert);
@@ -412,6 +416,7 @@ export function App() {
           <ResizablePanel defaultSize="42" minSize={240}>
             <div className={TILE}>
               <PdfPane
+                ref={pdfPane}
                 pdf={workspace.pdf}
                 target={workspace.pdfTarget}
                 onDoubleClick={workspace.showSource}
@@ -421,6 +426,7 @@ export function App() {
                 onSaveVersions={() => void workspace.saveVersions()}
                 onPrint={() => void workspace.print()}
                 onShowSaved={workspace.showSavedPdf}
+                onError={workspace.showError}
                 outdated={report !== null && !report.success}
                 stopped={report?.isStopped ?? false}
                 placeholder={

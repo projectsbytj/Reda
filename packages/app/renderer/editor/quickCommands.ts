@@ -20,7 +20,8 @@ export type AppAction =
   | 'document-settings'
   | 'switch-view'
   | 'show-in-pdf'
-  | 'find';
+  | 'find'
+  | 'find-in-pdf';
 
 export type QuickAction =
   | { kind: 'insert'; insert: InsertKind }
@@ -219,6 +220,12 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     "``quoted''",
   ),
   byHand(
+    'Links in the PDF',
+    'clickable hyperlink url web address jump hyperref',
+    'In the code view, add this line above \\begin{document}',
+    '\\usepackage{hyperref}',
+  ),
+  byHand(
     'Comment',
     'note hide hidden text ignore',
     'In the code view, start with %. The PDF does not show the rest of the line',
@@ -248,6 +255,13 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
   app('Save PDF', 'export download', 'Use Save PDF above the preview', 'save-pdf', 'Ctrl+Shift+S'),
   app('Print', 'paper printer', 'Use the menu next to Save PDF', 'print', 'Ctrl+P'),
   app('Find and replace', 'search word text', 'Press the shortcut in the text', 'find', 'Ctrl+F'),
+  app(
+    'Find in the PDF',
+    'search word text preview',
+    'Click the PDF and press the shortcut',
+    'find-in-pdf',
+    'Ctrl+F',
+  ),
   byHand('Undo', 'back revert mistake redo', 'Press Ctrl+Z. Ctrl+Y does it again'),
   app(
     'Switch between Visual and Code',

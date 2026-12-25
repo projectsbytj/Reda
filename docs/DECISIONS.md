@@ -626,3 +626,35 @@ The user asked to merge branches "just like git".
 - **Own templates keep their paper.** The choice is switched off for them and says "As in the template".
 - All four templates were compiled with both papers, also with other margins: the pages are 612 by 792 pt and 595 by
   842 pt.
+
+## Search, selection and links in the PDF (2026-12-25)
+
+- **pdf.js puts the text on the page, invisible above the picture** (`TextLayer`). Its viewer is not used: it is much
+  larger and brings its own look, and Reda's preview already swaps in a new version without flashing.
+- **Reda finds the letter under the mouse itself.** With the browser's own selection, nothing was selected when the
+  drag started beside a line, and a drag to the empty space after a line ended in the wrong place.
+- **Search results are marked with the browser's `CSS.highlights`**, so the elements of the text stay as they are and
+  a selection survives a search.
+- **The search reads the pages without drawing them**, one after another from the page in view. It gives the window a
+  turn every 12 ms. The text of all pages stays in memory only while the search is open.
+- **A hyphen at the end of a line can be left out in a search or typed**, because nobody can tell whether LaTeX added it.
+- **An accent that is typed must be there**, and a letter without one finds both. Quotes and dashes from the keyboard
+  find the typographic ones.
+- **Words that continue on the next page are not found**, because a page number or a footnote stands between the parts.
+- **Copied text keeps the lines of the PDF, and the hyphens at their ends.** Joining lines would destroy tables, lists
+  and code, and Reda cannot tell them from paragraphs.
+- **Pages far from the view lose their text too**, except pages with a selection, which would shrink. Their picture,
+  which needs most of the memory, is always removed.
+- **A new version continues an open search without scrolling.** The nearest result becomes the current one.
+- **Only links that hyperref made work.** The PDF of other documents contains no link at all. Guessing them, for example
+  that "[3]" is a citation, would sometimes go to the wrong place, and adding the package would change the document.
+  The command box (Ctrl+K) shows the line to add.
+- **A link never changes the size of the pages**, even if it asks for that.
+- **If the place is in view already, Reda only marks it**, for example a footnote on the same page.
+- **The first click follows a link.** Waiting for a possible double-click would make every link slow, so a double-click
+  on a link does not go to the source.
+- **Web links need a yes, and the address is checked twice**, in the interface and again in the main process. Only
+  http, https and mailto are allowed. The address is shown as it will be opened, so a letter that only looks like
+  another one is visible (`xn--`). A mail address that names an attachment is refused, because some mail programs would
+  attach that file.
+- **Scripts, forms and other actions in a PDF do nothing.** Reda only reads links to a place and to an address.

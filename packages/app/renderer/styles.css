@@ -225,6 +225,85 @@
   height: 100%;
 }
 
+/*
+ * The text of a page, invisible above its picture; pdf/pageLayers.ts creates it with pdf.js. The
+ * sizes and the transform follow pdf_viewer.css of pdf.js (Apache-2.0), which sets the variables.
+ */
+.pdf-text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  transform-origin: 0 0;
+  cursor: text;
+  /* As pdf.js measures the letters. */
+  font-variant-ligatures: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  /* No rounding to whole pixels, because the page is not rounded either. */
+  --scale-round-x: 0.01px;
+  --scale-round-y: 0.01px;
+  --min-font-size: 1;
+}
+
+.pdf-text > :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+}
+
+.pdf-text > span {
+  z-index: 1;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+  transform-origin: 0 0;
+}
+
+/* Pages in landscape: the text is set upright and then turned with the page. */
+.pdf-text[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.pdf-text[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.pdf-text[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+/* The page is always white, so these colours are the same in dark mode. */
+.pdf-text ::selection {
+  background: rgb(121 102 142 / 0.35);
+  color: transparent;
+}
+
+.pdf-text br::selection {
+  background: transparent;
+}
+
+::highlight(pdf-match) {
+  background-color: rgb(246 193 119 / 0.5);
+}
+
+::highlight(pdf-match-current) {
+  background-color: rgb(230 95 60 / 0.6);
+}
+
+.pdf-links button {
+  position: absolute;
+  z-index: 2;
+  cursor: pointer;
+  outline-offset: 1px;
+}
+
+.pdf-links button:is(:hover, :focus-visible) {
+  background: rgb(40 105 131 / 0.12);
+  outline: 1px solid rgb(40 105 131 / 0.7);
+}
+
 /* The pages for the printer; pdf/printPdf.ts creates them. Nothing else is printed. */
 .print-pages {
   display: none;

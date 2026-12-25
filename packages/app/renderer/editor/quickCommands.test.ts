@@ -31,6 +31,8 @@ describe('searchQuickCommands', () => {
     ['double spacing', 'Line spacing'],
     ['export pdf', 'Save PDF'],
     ['search', 'Find and replace'],
+    ['search in pdf', 'Find in the PDF'],
+    ['clickable link', 'Links in the PDF'],
     ['dark mode', 'Settings of Reda'],
     ['%', 'Special characters'],
     ['picture beside something else', 'Figure'],

@@ -67,4 +67,7 @@ export * from './latex/references.ts';
 export * from './latex/targets.ts';
 export * from './latex/values.ts';
 export * from './latex/visibleText.ts';
+export * from './pdf/nearestLine.ts';
+export * from './pdf/pdfLinks.ts';
+export * from './pdf/pdfText.ts';
 export * from './synctex/pdfPlace.ts';

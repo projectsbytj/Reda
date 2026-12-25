@@ -32,7 +32,8 @@ const SHORTCUTS = [
   ['Ctrl+Shift+M', 'Centered equation'],
   ['Ctrl+Shift+E', 'Equation in the text'],
   ['Ctrl+Shift+V', 'Paste as plain text'],
-  ['Ctrl+F', 'Find and replace'],
+  ['Ctrl+F', 'Find and replace; in the PDF, search the PDF'],
+  ['Alt+Left', 'Back to where you were in the PDF, after a link'],
   ['Ctrl+Z', 'Undo'],
   ['Ctrl+comma', 'Settings'],
 ] as const;
