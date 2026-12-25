@@ -334,6 +334,19 @@ for example `npm.cmd run dev`. Or allow scripts for your own account, once:
 | `npm run package`                       | Makes the installer for this computer's system in `packages/app/dist/`    |
 | `npm run package:dir`                   | Makes an unpacked test copy of the finished app in `packages/app/dist/`   |
 
+### Testing a branch on GitHub
+
+`npm run test:app` opens windows on your screen. GitHub can run every check on its own Windows and
+Ubuntu computers instead:
+
+1. Push the branch to GitHub. The repository is public, so everyone can see it.
+2. Open [the Check page](https://github.com/projectsbytj/Reda/actions/workflows/check.yml) and choose
+   **Run workflow**.
+3. Choose the branch and start it. The result appears on the same page after about ten minutes.
+
+The branch must contain the `workflow_dispatch` line in `.github/workflows/check.yml`. If it was
+started before that line was added, merge `main` into it first.
+
 ## Where things are
 
 | Folder                   | Contents                                                                                             |
