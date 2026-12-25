@@ -27,6 +27,8 @@ interface PdfPaneProps {
   pdf: ShownPdf | null;
   /** True when the last compile failed, so the PDF is older than the text. */
   outdated: boolean;
+  /** True when it failed because it was stopped. */
+  stopped: boolean;
   /** Shown while there is no PDF. */
   placeholder: string;
   /** A place to scroll to; every new object scrolls again. */
@@ -47,6 +49,7 @@ interface PdfPaneProps {
 export function PdfPane({
   pdf,
   outdated,
+  stopped,
   placeholder,
   target,
   onDoubleClick,
@@ -194,7 +197,7 @@ export function PdfPane({
           className="flex shrink-0 items-center gap-2 bg-banner px-3 py-1.5 text-banner-foreground"
         >
           <TriangleAlert className="size-4 shrink-0" />
-          Errors - showing last good version
+          {stopped ? 'Stopped' : 'Errors'} - showing last good version
         </p>
       )}
       {error && <p className="p-3 text-destructive">{error}</p>}

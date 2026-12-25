@@ -5,7 +5,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
-import { DEFAULT_COMPILE_DELAY_MS } from '@reda/core';
+import { DEFAULT_COMPILE_DELAY_MS, readCompileLimit } from '@reda/core';
 import { THEMES, type DocumentChoices, type Settings, type Theme } from '../shared/api.ts';
 
 /** The settings plus what only the main process needs. */
@@ -53,6 +53,7 @@ export async function readSettings(): Promise<StoredSettings> {
       typeof delay === 'number' && delay >= MIN_DELAY_MS && delay <= MAX_DELAY_MS
         ? delay
         : DEFAULT_COMPILE_DELAY_MS,
+    compileLimitMs: readCompileLimit(stored['compileLimitMs']),
     automaticUpdates: stored['automaticUpdates'] !== false,
     reviewAiEdits: stored['reviewAiEdits'] !== false,
     theme: THEMES.find((theme) => theme === stored['theme']) ?? 'system',

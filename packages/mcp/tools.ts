@@ -14,6 +14,7 @@ import {
   History,
   listDocuments,
   ProjectFileError,
+  readCompileLimit,
   readConnection,
   readTextFile,
   replaceText,
@@ -146,6 +147,7 @@ export class RedaTools {
       const startedAt = Date.now();
       const result = await compileProjectFile(compiler, root, await this.#document(root, file), {
         outputFolder: AI_BUILD_FOLDER,
+        timeLimitMs: readCompileLimit((await this.#connection()).compileLimitMs),
         ...(signal && { signal }),
       });
       this.#lastCompiles.set(path.join(root, result.rootFile), {

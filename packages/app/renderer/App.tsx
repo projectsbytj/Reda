@@ -90,12 +90,16 @@ export function App() {
   };
   const { canBeVisual } = workspace;
   const hasPdf = workspace.pdf !== null;
+  const isCompiling = activity.phase !== 'idle';
   /** Why the command box cannot do something now, or null. */
   const problemWith = useCallback(
     (action: QuickAction): string | null => {
       const isApp = action.kind === 'app';
       if (isApp && ['new', 'open-folder', 'settings'].includes(action.app)) return null;
       if (!hasProject) return 'Open a folder or make a new document first.';
+      if (isApp && action.app === 'stop-compile') {
+        return isCompiling ? null : 'Nothing is being compiled now.';
+      }
       if (isApp && action.app === 'history') return null;
       if (showsHistory) return 'Close the version history first.';
       const needsPdf = isApp && ['save-pdf', 'print', 'show-in-pdf'].includes(action.app);
@@ -105,10 +109,11 @@ export function App() {
         !isApp || ['document-settings', 'switch-view', 'show-in-pdf'].includes(action.app);
       return needsDocument && !canBeVisual ? 'Open a .tex file first.' : null;
     },
-    [canBeVisual, hasPdf, hasProject, openFile, showsHistory],
+    [canBeVisual, hasPdf, hasProject, isCompiling, openFile, showsHistory],
   );
   const appActions: Record<AppAction, () => void> = {
     compile: workspace.compileNow,
+    'stop-compile': workspace.stopCompile,
     'save-pdf': () => void workspace.savePdf(false),
     print: () => void workspace.print(),
     new: () => setShowNew(true),
@@ -212,6 +217,8 @@ export function App() {
           onChangeTheme={workspace.changeTheme}
           compileDelayMs={workspace.compileDelayMs}
           onChangeDelay={workspace.changeCompileDelay}
+          compileLimitMs={workspace.compileLimitMs}
+          onChangeLimit={workspace.changeCompileLimit}
           update={update}
           automaticUpdates={workspace.automaticUpdates}
           onChangeUpdates={workspace.changeAutomaticUpdates}
@@ -415,12 +422,15 @@ export function App() {
                 onPrint={() => void workspace.print()}
                 onShowSaved={workspace.showSavedPdf}
                 outdated={report !== null && !report.success}
+                stopped={report?.isStopped ?? false}
                 placeholder={
                   activity.phase !== 'idle'
                     ? 'Making the PDF...'
-                    : report && !report.success
-                      ? 'No PDF yet. Fix the errors in the list first.'
-                      : 'The PDF appears here.'
+                    : report?.isStopped
+                      ? 'No PDF yet. The compile was stopped before it was ready.'
+                      : report && !report.success
+                        ? 'No PDF yet. Fix the errors in the list first.'
+                        : 'The PDF appears here.'
                 }
               />
             </div>
@@ -442,6 +452,7 @@ export function App() {
         onUpdate={() => window.reda.restartToUpdate().catch(workspace.showError)}
         compileDelayMs={workspace.compileDelayMs}
         onChangeDelay={workspace.changeCompileDelay}
+        onStop={workspace.stopCompile}
       />
     </div>
   );

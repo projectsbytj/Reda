@@ -6,8 +6,12 @@
  */
 
 import path from 'node:path';
-import { compileDocument, type CompiledDocument } from '../compileDocument.ts';
-import type { CompilerAdapter, CompileRequest } from '../compiler/compilerAdapter.ts';
+import {
+  compileDocument,
+  type CompiledDocument,
+  type DocumentRequest,
+} from '../compileDocument.ts';
+import type { CompilerAdapter } from '../compiler/compilerAdapter.ts';
 import { listProjectFiles, ProjectFileError, resolveInside } from './projectFiles.ts';
 import { chooseStartFile, findRootDocument, isMainDocument, readOrNull } from './rootDocument.ts';
 
@@ -48,7 +52,7 @@ export async function compileProjectFile(
   compiler: CompilerAdapter,
   root: string,
   file: string,
-  options: Omit<CompileRequest, 'texFile'> = {},
+  options: Omit<DocumentRequest, 'texFile'> = {},
 ): Promise<ProjectCompile> {
   const fullPath = await resolveInside(root, file);
   const files = await listProjectFiles(root);

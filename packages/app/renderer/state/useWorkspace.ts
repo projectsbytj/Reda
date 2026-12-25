@@ -18,6 +18,7 @@ import {
   AutoCompiler,
   VALUES_FILE,
   DEFAULT_COMPILE_DELAY_MS,
+  DEFAULT_COMPILE_LIMIT_MS,
   bibliographyCode,
   checkDocument,
   changeSetting,
@@ -41,6 +42,7 @@ import {
   type Quantity,
   type Range,
   type DataFile,
+  type DocumentInfo,
   type VersionChange,
   type Versions,
   type ReportValue,
@@ -136,6 +138,19 @@ interface Picker {
 /** Saving stopped because of a conflict. The banner explains it, so no extra message. */
 class ConflictError extends Error {}
 
+/** A compile that was stopped, and what it was made from. */
+interface StoppedCompile {
+  report: CompileReport;
+  /** The texts of the document; see sourcesOf. */
+  sources: string;
+  /** The number of changes to other files, such as images. */
+  otherChanges: number;
+}
+
+/** The texts of all files of a document in one text, to notice every change. */
+const sourcesOf = (info: DocumentInfo) =>
+  JSON.stringify(info.sources.map(({ file, text }) => [file, text]));
+
 /** Only .tex files contain text; the others are lists of references or definitions. */
 const canBeVisual = (file: string | null) => file?.toLowerCase().endsWith('.tex') ?? false;
 
@@ -194,6 +209,7 @@ export function useWorkspace() {
   const [sameNumber, setSameNumber] = useState<SameNumber | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
+  const [compileLimitMs, setCompileLimitMs] = useState(DEFAULT_COMPILE_LIMIT_MS);
 
   const editor = useRef<LatexEditor | null>(null);
   const openFileRef = useRef<string | null>(null);
@@ -214,6 +230,12 @@ export function useWorkspace() {
   const textTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savingRef = useRef<Promise<void>>(Promise.resolve());
   const diagnosticsRef = useRef<Diagnostic[]>([]);
+  /** How often Reda has saved the open file, to notice a save during a compile. */
+  const saveCountRef = useRef(0);
+  /** How often anything but the open file has changed. */
+  const otherChangesRef = useRef(0);
+  /** Main documents whose last compile was stopped. */
+  const stoppedRef = useRef(new Map<string, StoppedCompile>());
   /** A message that must stay when the next compile ends, which removes older problems. */
   const lastingNoticeRef = useRef<string | null>(null);
 
@@ -310,6 +332,7 @@ export function useWorkspace() {
     async (file: string, text: string, overwrite: boolean) => {
       // Before waiting, so that a keystroke during the saving counts as a new edit.
       markUnsaved(false);
+      saveCountRef.current += 1;
       try {
         const result = await window.reda.saveFile(file, text, overwrite);
         if (!result.saved) {
@@ -404,19 +427,9 @@ export function useWorkspace() {
     [summarize],
   );
 
-  /** Compiles the open document and shows the result. */
-  const compile = useCallback(async () => {
-    const file = openFileRef.current;
-    if (!file) return;
-    setActivity({ phase: 'compiling' });
-    try {
-      const result = await window.reda.compile(file);
-      // Another project or document may have been opened in the meantime. Its own compile
-      // follows, so this result is of no use anymore.
-      if (openFileRef.current !== file) return;
-      setNotice(lastingNoticeRef.current);
-      await describe(file, result.success);
-      if (openFileRef.current !== file) return;
+  /** Shows the result of a compile. */
+  const showReport = useCallback(
+    (result: CompileReport) => {
       setReport(result);
       diagnosticsRef.current = result.diagnostics;
       showMarks();
@@ -425,22 +438,70 @@ export function useWorkspace() {
         if (!result.success && shown?.rootFile === result.rootFile) return shown;
         return result.pdf && { rootFile: result.rootFile, data: result.pdf };
       });
-    } catch (error) {
-      // The result on screen would belong to another document.
-      if (openFileRef.current === file) {
-        setReport(null);
-        setPdf(null);
-        diagnosticsRef.current = [];
-        showMarks();
+    },
+    [showMarks],
+  );
+
+  /** Compiles the open document and shows the result; see AutoCompileOptions.compile. */
+  const compile = useCallback(
+    async (signal: AbortSignal): Promise<boolean> => {
+      const file = openFileRef.current;
+      if (!file) return false;
+      const saveCount = saveCountRef.current;
+      const otherChanges = otherChangesRef.current;
+      const stop = () => void window.reda.stopCompile().catch(showError);
+      signal.addEventListener('abort', stop);
+      setActivity({ phase: 'compiling' });
+      try {
+        const result = await window.reda.compile(file);
+        // Another project or document may have been opened in the meantime, or a newer text
+        // waits. Its own compile follows, so this result is of no use anymore.
+        const isOld = () => signal.aborted || openFileRef.current !== file;
+        if (isOld()) return false;
+        // LaTeX reads the files while it runs. If one was saved meanwhile, it can have read half
+        // of each text, and the error may not exist. The compile of the new text follows.
+        if (!result.success && saveCountRef.current !== saveCount) return false;
+        setNotice(lastingNoticeRef.current);
+        await describe(file, result.success);
+        if (isOld()) return false;
+        showReport(result);
+        stoppedRef.current.delete(result.rootFile);
+        if (result.isStopped && knownRef.current) {
+          const sources = sourcesOf(knownRef.current.info);
+          stoppedRef.current.set(result.rootFile, { report: result, sources, otherChanges });
+        }
+        return result.success;
+      } catch (error) {
+        // The result on screen would belong to another document.
+        if (openFileRef.current === file && !signal.aborted) {
+          setReport(null);
+          setPdf(null);
+          diagnosticsRef.current = [];
+          showMarks();
+        }
+        throw error;
+      } finally {
+        signal.removeEventListener('abort', stop);
+        setActivity({ phase: 'idle' });
       }
-      throw error;
-    } finally {
-      setActivity({ phase: 'idle' });
-    }
-  }, [describe, showMarks]);
+    },
+    [describe, showError, showMarks, showReport],
+  );
 
   const scheduler = useRef<AutoCompiler | null>(null);
-  scheduler.current ??= new AutoCompiler({ save, compile, onError: showError });
+  scheduler.current ??= new AutoCompiler({
+    save,
+    hasUnsaved: () => unsavedRef.current,
+    compile,
+    onError: showError,
+  });
+
+  /** Stops the running compile because the user wants it. The text stays as it is. */
+  const stopCompile = useCallback(() => {
+    window.reda.stopCompile().catch(showError);
+    // The button disappears, and typing should go on in the text.
+    editor.current?.focus();
+  }, [showError]);
 
   /** Opens a file in the editor and compiles its document. */
   const open = useCallback(
@@ -449,6 +510,8 @@ export function useWorkspace() {
       try {
         await save();
         const text = await window.reda.readFile(file);
+        // The compile of the old file can take minutes, and nobody needs it anymore.
+        scheduler.current?.cancel();
         openFileRef.current = file;
         setOpenFile(file);
         // A list of references opens as code, and the next document is visual again.
@@ -462,14 +525,34 @@ export function useWorkspace() {
         checkTables().catch(showError);
         // The numbers of the last compile, until this one is done.
         await describe(file, true).catch(showError);
-        scheduler.current?.compileNow();
+        const info = knownRef.current?.info;
+        const stopped = info && stoppedRef.current.get(info.rootFile);
+        // For example after a click on the problem, which can lead to an included file. The
+        // same text would only run forever again.
+        if (
+          stopped &&
+          stopped.sources === sourcesOf(info) &&
+          stopped.otherChanges === otherChangesRef.current
+        ) {
+          showReport(stopped.report);
+        } else scheduler.current?.compileNow();
         return true;
       } catch (error) {
         showError(error);
         return false;
       }
     },
-    [checkTables, describe, loadReview, markUnsaved, save, showError, showLasting, showMarks],
+    [
+      checkTables,
+      describe,
+      loadReview,
+      markUnsaved,
+      save,
+      showError,
+      showLasting,
+      showMarks,
+      showReport,
+    ],
   );
 
   /** Shows a newly opened project. */
@@ -479,6 +562,7 @@ export function useWorkspace() {
       scheduler.current?.cancel();
       openFileRef.current = null;
       knownRef.current = null;
+      stoppedRef.current.clear();
       setRootFile(null);
       setShowsCheck(false);
       setFindings(null);
@@ -548,7 +632,10 @@ export function useWorkspace() {
       await loadReview();
       await checkTables();
       // Reda's own save of the open file needs no extra compile; anything else does.
-      if (text !== null || changed.some((name) => name !== file)) scheduler.current?.compileNow();
+      if (text !== null || changed.some((name) => name !== file)) {
+        otherChangesRef.current += 1;
+        scheduler.current?.compileNow();
+      }
     },
     [checkTables, loadReview],
   );
@@ -747,7 +834,10 @@ export function useWorkspace() {
       const rootFile = await newestPdf();
       if (!rootFile) return;
       setNotice('Making the PDF of every version...');
-      const names = await window.reda.saveAllVersions(rootFile);
+      // Alone, so that Stop has one meaning and an edit waits for its turn.
+      const names = await scheduler.current?.runAlone(() =>
+        window.reda.saveAllVersions(rootFile).finally(() => setActivity({ phase: 'idle' })),
+      );
       if (names) showLasting(`Saved ${names.join(' and ')}.`);
       else setNotice(null);
     } catch (error) {
@@ -1063,6 +1153,7 @@ export function useWorkspace() {
       if (!openFileRef.current || !files.includes(openFileRef.current)) return;
       const other = filesRef.current.find((file) => canBeVisual(file) && !files.includes(file));
       if (other && (await open(other))) return;
+      scheduler.current?.cancel();
       openFileRef.current = null;
       setOpenFile(null);
       setReport(null);
@@ -1166,7 +1257,7 @@ export function useWorkspace() {
         onValues: showValues,
         onDecide: decide,
         onReview: () => void saveReview().catch(showError),
-        onSave: () => scheduler.current?.compileNow(),
+        onSave: () => scheduler.current?.compileOnRequest(),
         onShowInPdf: () => void showInPdf(),
         onSwitchMode: () => changeMode(modeRef.current === 'code' ? 'visual' : 'code'),
         isDocument: () => canBeVisual(openFileRef.current),
@@ -1241,6 +1332,15 @@ export function useWorkspace() {
     scheduler.current?.setDelay(delayMs);
     window.reda
       .saveSettings({ compileDelayMs: delayMs })
+      .catch((error: unknown) => setNotice(messageOf(error)));
+  }, []);
+
+  /** Changes and remembers how long a compile may take. It applies from the next one. */
+  const changeCompileLimit = useCallback((limitMs: number) => {
+    setCompileLimitMs(limitMs);
+    scheduler.current?.setLimit(limitMs);
+    window.reda
+      .saveSettings({ compileLimitMs: limitMs })
       .catch((error: unknown) => setNotice(messageOf(error)));
   }, []);
 
@@ -1325,7 +1425,10 @@ export function useWorkspace() {
 
   // Connect to the main process while the window is open.
   useEffect(() => {
-    const stopProgress = window.reda.onCompileProgress((progress) => setActivity(progress));
+    const stopProgress = window.reda.onCompileProgress((progress) => {
+      setActivity(progress);
+      if (progress.phase === 'downloading') scheduler.current?.onDownload();
+    });
     const stopChange = window.reda.onProjectChange((change) => {
       handleChange(change).catch(showError);
     });
@@ -1340,7 +1443,7 @@ export function useWorkspace() {
       const key = (event.shiftKey ? 'shift+' : '') + event.key.toLowerCase();
       if (!['s', 'o', 'p', 'shift+s'].includes(key)) return;
       event.preventDefault();
-      if (key === 's') scheduler.current?.compileNow();
+      if (key === 's') scheduler.current?.compileOnRequest();
       else if (key === 'shift+s') void savePdf(false);
       else if (key === 'p') void print();
       else if (!event.repeat) void chooseFolder();
@@ -1365,7 +1468,9 @@ export function useWorkspace() {
       setTheme(settings.theme);
       setAutomaticUpdates(settings.automaticUpdates);
       setReviewAiEdits(settings.reviewAiEdits);
+      setCompileLimitMs(settings.compileLimitMs);
       scheduler.current?.setDelay(settings.compileDelayMs);
+      scheduler.current?.setLimit(settings.compileLimitMs);
       const last = await window.reda.reopenLastFolder();
       if (active) await enterProject(last);
     })()
@@ -1456,6 +1561,7 @@ export function useWorkspace() {
     showInPdf,
     showSource,
     compileDelayMs,
+    compileLimitMs,
     theme,
     automaticUpdates,
     isStarting,
@@ -1477,11 +1583,13 @@ export function useWorkspace() {
     applyFix,
     copyForAi,
     changeCompileDelay,
+    changeCompileLimit,
     changeTheme,
     changeAutomaticUpdates,
     resolveConflict,
     showError,
-    compileNow: useCallback(() => scheduler.current?.compileNow(), []),
+    compileNow: useCallback(() => scheduler.current?.compileOnRequest(), []),
+    stopCompile,
     dismissNotice: useCallback(() => showLasting(null), [showLasting]),
   };
 }

@@ -55,6 +55,7 @@ import type {
   ProjectChange,
   ShownVersions,
 } from '../shared/api.ts';
+import { readSettings } from './settings.ts';
 
 /** The PDF that Reda made of a main document. */
 export interface BuiltPdf {
@@ -85,7 +86,10 @@ export class ProjectSession {
   /** Why the last automatic version could not be saved. The history page shows it. */
   #historyProblem: string | null = null;
   #stopWatching: (() => void) | undefined;
+  /** Aborted when the project closes. */
   readonly #stop = new AbortController();
+  /** Stops the compile that is running now. */
+  #stopCompile: AbortController | undefined;
 
   private constructor(root: string, compiler: CompilerAdapter) {
     this.#root = root;
@@ -261,10 +265,9 @@ export class ProjectSession {
     file: string,
     onProgress: (progress: CompileProgress) => void,
   ): Promise<CompileReport> {
-    const result = await compileProjectFile(this.#compiler, this.#root, file, {
-      onProgress,
-      signal: this.#stop.signal,
-    });
+    const result = await this.#withLimit((options) =>
+      compileProjectFile(this.#compiler, this.#root, file, { ...options, onProgress }),
+    );
     // Read now, because the files change with the next compile. After a failed one, the
     // data of the last good PDF stays.
     if (result.success || !this.#syncTex.has(result.rootFile)) {
@@ -281,7 +284,31 @@ export class ProjectSession {
       pdf: await fs.promises.readFile(result.pdfPath).catch(() => null),
       durationMs: result.durationMs,
       offline: result.offline,
+      isStopped: result.stopped !== undefined,
     };
+  }
+
+  /** Stops the compile that is running, if there is one. */
+  stopCompile(): void {
+    this.#stopCompile?.abort();
+  }
+
+  /** Runs a compile with the time limit of the settings, so that stopCompile can stop it. */
+  async #withLimit<T>(
+    compile: (options: { signal: AbortSignal; timeLimitMs: number }) => Promise<T>,
+  ): Promise<T> {
+    // Before the first wait: the interface can ask to stop at once.
+    const stop = new AbortController();
+    this.#stopCompile = stop;
+    try {
+      const { compileLimitMs } = await readSettings();
+      return await compile({
+        signal: AbortSignal.any([this.#stop.signal, stop.signal]),
+        timeLimitMs: compileLimitMs,
+      });
+    } finally {
+      if (this.#stopCompile === stop) this.#stopCompile = undefined;
+    }
   }
 
   /** Returns the newest PDF of a main document, with what is needed to save it. */
@@ -300,9 +327,22 @@ export class ProjectSession {
     };
   }
 
-  /** Makes a PDF of every version of a document; see compileVersions in core. */
-  async pdfsOf(rootFile: string): Promise<{ name: string; data: Uint8Array }[]> {
-    return compileVersions(this.#compiler, this.#root, rootFile, this.#stop.signal);
+  /**
+   * Makes a PDF of every version of a document; see compileVersions in core. Returns null when
+   * the project is closed meanwhile: then nobody waits for them.
+   */
+  async pdfsOf(
+    rootFile: string,
+    onProgress: (progress: CompileProgress) => void,
+  ): Promise<{ name: string; data: Uint8Array }[] | null> {
+    try {
+      return await this.#withLimit((options) =>
+        compileVersions(this.#compiler, this.#root, rootFile, { ...options, onProgress }),
+      );
+    } catch (error) {
+      if (this.#stop.signal.aborted) return null;
+      throw error;
+    }
   }
 
   /** Changes the versions of a document that is not in the editor. */

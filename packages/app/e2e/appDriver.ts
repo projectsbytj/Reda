@@ -136,7 +136,7 @@ export class AppDriver {
 
   /** Waits until no compile is running. */
   async compiled(): Promise<void> {
-    await this.status(/Compiled|Failed/);
+    await this.status(/Compiled|Failed|Stopped/);
   }
 
   /** Waits until a message or button text is visible. */

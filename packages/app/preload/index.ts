@@ -66,6 +66,7 @@ const api: RedaApi = {
     request(IpcChannel.mergeBranch, { from, into }, choices),
   describeDocument: (file) => request(IpcChannel.describeDocument, file),
   compile: (file) => request(IpcChannel.compile, file),
+  stopCompile: () => request(IpcChannel.stopCompile),
   savePdf: (rootFile, chooseAgain) => request(IpcChannel.savePdf, rootFile, chooseAgain),
   saveAllVersions: (rootFile) => request(IpcChannel.saveAllVersions, rootFile),
   changeVersion: (rootFile, change) => request(IpcChannel.changeVersion, rootFile, change),

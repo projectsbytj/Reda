@@ -39,10 +39,11 @@ describe('AutoCompiler', () => {
 
     scheduler.onEdit(); // t = 4: the user types during compile 1
     await vi.advanceTimersByTimeAsync(3500);
-    expect(events).toHaveLength(2); // t = 7.5: the countdown ended, nothing else started
+    // t = 7.5: the countdown ended. The text is saved, but nothing else started.
+    expect(events.slice(2)).toEqual(['7 save']);
 
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(events.slice(2)).toEqual(['8 end', '8 save', '8 start', '13 end']);
+    expect(events.slice(3)).toEqual(['8 end', '8 save', '8 start', '13 end']);
   });
 
   it('restarts the countdown on every keystroke', async () => {
@@ -99,6 +100,138 @@ describe('AutoCompiler', () => {
     expect(finished).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(5000);
     expect(finished).toHaveBeenCalledOnce();
-    expect(events).toEqual(['0 save', '0 start', '5 end', '5 save', '5 start', '10 end']);
+    expect(events).toEqual(['0 save', '0 start', '1 save', '5 end', '5 save', '5 start', '10 end']);
+  });
+});
+
+/** A scheduler whose compiles take the given times, in seconds, unless they are stopped. */
+function createCompiles(...seconds: number[]) {
+  const events: string[] = [];
+  const start = Date.now();
+  const note = (event: string) => events.push(`${(Date.now() - start) / 1000} ${event}`);
+  const save = vi.fn(async () => {});
+  const onError = vi.fn();
+  let hasUnsaved = true;
+  const scheduler = new AutoCompiler({
+    save,
+    hasUnsaved: () => hasUnsaved,
+    onError,
+    compile: async (signal) => {
+      note('start');
+      const time = seconds.shift() ?? 1;
+      const isDone = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(true), time * 1000);
+        signal.addEventListener('abort', () => {
+          clearTimeout(timer);
+          resolve(false);
+        });
+      });
+      note(isDone ? 'end' : 'stopped');
+      return isDone;
+    },
+  });
+  return {
+    scheduler,
+    events,
+    save,
+    onError,
+    setUnsaved: (value: boolean) => (hasUnsaved = value),
+  };
+}
+
+describe('AutoCompiler with a compile that takes long', () => {
+  it('stops an endless one for a newer text, but not at once', async () => {
+    const { scheduler, events } = createCompiles(1000, 1);
+    scheduler.compileNow();
+    await vi.advanceTimersByTimeAsync(5000);
+    scheduler.onEdit(); // the correction
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(events).toEqual(['0 start', '20 stopped', '20 start', '21 end']);
+  });
+
+  it('never stops one without a newer text', async () => {
+    const { scheduler, events, setUnsaved } = createCompiles(100);
+    scheduler.compileNow();
+    setUnsaved(false);
+    await vi.advanceTimersByTimeAsync(50_000);
+    scheduler.compileOnRequest(); // Ctrl+S, but there is nothing new
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(events).toEqual(['0 start', '100 end']);
+  });
+
+  it('counts from the last download', async () => {
+    const { scheduler, events } = createCompiles(1000);
+    scheduler.compileNow();
+    scheduler.compileNow();
+    await vi.advanceTimersByTimeAsync(15_000);
+    scheduler.onDownload();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(events.slice(0, 2)).toEqual(['0 start', '35 stopped']);
+  });
+
+  it('gives a long document twice the time of its last compile', async () => {
+    const { scheduler, events } = createCompiles(30, 50);
+    scheduler.compileNow();
+    await vi.advanceTimersByTimeAsync(30_000);
+    scheduler.compileNow();
+    scheduler.compileNow();
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(events).toEqual(['0 start', '30 end', '30 start', '80 end', '80 start']);
+  });
+
+  it('lets an unknown long document finish while the user goes on typing', async () => {
+    const { scheduler, events } = createCompiles(...Array<number>(9).fill(50));
+    for (let i = 0; i < 40; i++) {
+      scheduler.onEdit();
+      await vi.advanceTimersByTimeAsync(5000);
+    }
+    expect(events.slice(0, 6)).toEqual([
+      '3 start',
+      '23 stopped',
+      '23 start',
+      '63 stopped',
+      '63 start',
+      '113 end',
+    ]);
+  });
+
+  it('does not try to save again and again in a conflict', async () => {
+    const { scheduler, events, save, onError } = createCompiles(10);
+    scheduler.compileNow();
+    await vi.advanceTimersByTimeAsync(1000);
+    save.mockRejectedValue(new Error('conflict'));
+    scheduler.compileNow();
+    const finished = vi.fn();
+    void scheduler.finish().then(finished);
+    await vi.advanceTimersByTimeAsync(100_000);
+    // At the start, during the compile and after it.
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(events).toEqual(['0 start', '10 end']);
+    expect(finished).toHaveBeenCalledOnce();
+  });
+
+  it('does not wait for the old document when another one opens', async () => {
+    const { scheduler, events } = createCompiles(1000, 1);
+    scheduler.compileNow();
+    await vi.advanceTimersByTimeAsync(2000);
+    scheduler.cancel();
+    scheduler.compileNow();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(events).toEqual(['0 start', '2 stopped', '2 start', '3 end']);
+  });
+
+  it('runs another task alone and does not stop it for an edit', async () => {
+    const { scheduler, events } = createCompiles(1, 1);
+    scheduler.onEdit();
+    const task = vi.fn(() => new Promise<string>((done) => setTimeout(done, 40_000, 'made')));
+    const result = scheduler.runAlone(task);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(events).toEqual(['0 start', '1 end']);
+    expect(task).toHaveBeenCalledOnce();
+    scheduler.onEdit();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await result).toBe('made');
+    expect(events.slice(2)).toEqual(['41 start', '42 end']);
   });
 });

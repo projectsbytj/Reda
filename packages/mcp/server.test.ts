@@ -25,12 +25,17 @@ let project: string;
 let client: Client;
 let requests: CompileRequest[];
 let nextResult: Partial<CompileResult>;
+/** Compiles until someone stops it. */
+let waitForStop: boolean;
 
 /** Stands in for Tectonic: returns what the test prepared. */
 const compiler: CompilerAdapter = {
   name: 'Stand-in',
   compile: async (request) => {
     requests.push(request);
+    if (waitForStop) {
+      await new Promise((resolve) => request.signal?.addEventListener('abort', resolve));
+    }
     return {
       success: false,
       pdfPath: path.join(project, 'missing.pdf'),
@@ -70,6 +75,7 @@ beforeEach(async () => {
   fs.writeFileSync(tectonic, '');
   requests = [];
   nextResult = {};
+  waitForStop = false;
   await connect({ REDA_FOLDER: project, REDA_TECTONIC: tectonic });
 });
 
@@ -152,6 +158,31 @@ describe('MCP server', () => {
     expect(report).toMatchObject({ document: 'main.tex', success: false });
     expect(report.diagnostics[0]).toMatchObject({ file: 'part.tex', line: 2 });
     expect(report.diagnostics[0]?.excerpt).toContain('> 2: two');
+  });
+
+  it('stops an endless compile after the limit that the user has set, and says so', async () => {
+    const file = path.join(folder, 'connection.json');
+    const tectonicPath = path.join(folder, 'tectonic');
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ projectFolder: project, tectonicPath, compileLimitMs: 1000 }),
+    );
+    const readingFile = path.join(project, 'part.tex');
+    nextResult = { readingFile };
+    waitForStop = true;
+    await connect({ REDA_CONNECTION_FILE: file });
+    const { text, isError } = await call('compile');
+    expect(isError).toBe(false);
+    expect(JSON.parse(text)).toMatchObject({
+      success: false,
+      diagnostics: [
+        {
+          file: 'part.tex',
+          title: 'Reda stopped the compile after 1 second',
+          explanation: expect.stringContaining('was reading `part.tex`') as string,
+        },
+      ],
+    });
   });
 
   it('explains what to do when there is no PDF', async () => {

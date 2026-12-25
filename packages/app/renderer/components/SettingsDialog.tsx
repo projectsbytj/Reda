@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import type { Theme, UpdateState } from '../../shared/api.ts';
 import { AiSettings } from './AiSettings.tsx';
 import { DelaySelect } from './DelaySelect.tsx';
+import { LimitSelect } from './LimitSelect.tsx';
 import { UpdateSettings } from './UpdateSettings.tsx';
 import { Button } from './ui/button.tsx';
 
@@ -41,6 +42,8 @@ interface SettingsDialogProps {
   onChangeTheme: (theme: Theme) => void;
   compileDelayMs: number;
   onChangeDelay: (delayMs: number) => void;
+  compileLimitMs: number;
+  onChangeLimit: (limitMs: number) => void;
   update: UpdateState;
   automaticUpdates: boolean;
   onChangeUpdates: (automatic: boolean) => void;
@@ -56,6 +59,8 @@ export function SettingsDialog({
   onChangeTheme,
   compileDelayMs,
   onChangeDelay,
+  compileLimitMs,
+  onChangeLimit,
   update,
   automaticUpdates,
   onChangeUpdates,
@@ -104,6 +109,11 @@ export function SettingsDialog({
         <label htmlFor="delay">Compile after a pause of</label>
         <div>
           <DelaySelect id="delay" value={compileDelayMs} onChange={onChangeDelay} />
+        </div>
+        <label htmlFor="limit">Stop a compile after</label>
+        <div className="flex items-center gap-2">
+          <LimitSelect id="limit" value={compileLimitMs} onChange={onChangeLimit} />
+          <span className="text-xs text-muted-foreground">Downloads do not count.</span>
         </div>
       </div>
 

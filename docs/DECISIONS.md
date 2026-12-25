@@ -518,3 +518,30 @@ The user asked to merge branches "just like git".
 - **The search needs no AI.** Every entry has a list of everyday words. Words such as "how do I add" do not have to
   fit. Typos and words that do not fit are only allowed when nothing else is found.
 - **Commands from the Insert menu are defined once**, in `insertCommands.ts`, for the menu, the "/" list and this box.
+
+## A compile that never ends (2026-12-25)
+
+- **Saving no longer waits for a compile.** The scheduler saves after every pause and on Ctrl+S, and only
+  remembers the compile. There is still never more than one.
+- **An error is not shown if the open file was saved while LaTeX ran.** LaTeX reads the files bit by bit, so it can
+  have read half of the old and half of the new text. The compile of the new text follows anyway and shows the
+  errors that are real.
+- **The limit is two minutes after the last download**, not in total. The first use of a package can take minutes on
+  a slow connection. An endless compile downloads nothing new, so it cannot restart the clock forever. The price: one
+  single file that takes longer than the limit to download is stopped too.
+- **The limit is in `compileDocument`**, which every compile goes through: the app, "Save every version" (the limit is
+  for each version) and the MCP server. The app writes the limit of the settings to `ai-connection.json` for the server.
+- **"Still compiling" appears after 20 seconds**, or after a sixth of the limit if that is shorter. Such a short limit
+  can only be written in the settings file, as the tests do.
+- **A newer text may stop a running compile, but only after some patience**: when it counts as slow (20 seconds) or
+  after twice the time of the last good compile, whichever is longer. Otherwise a correction would wait for the time
+  limit. The patience doubles after each compile that was stopped this way. So a long document gets its PDF, also
+  when Reda does not know yet how long it takes and the user goes on typing.
+- **Without a newer text, only the limit or the user stops a compile.** Ctrl+S does not remember another compile when
+  the running one already has the newest text.
+- **The same text is not started again by itself after a stop**, for example when a click on the problem opens an
+  included file. Ctrl+S and Compile do start it, and so does opening the project again.
+- **Reda names the file that LaTeX was reading only when it is certain.** LaTeX prints parentheses around files, but a
+  document can print its own. When they do not fit, the message has no file.
+- **The compiler is ended with SIGKILL.** It has nothing to tidy up, and a busy program cannot ignore it. On Windows,
+  Node.js ends a program at once with every signal.

@@ -32,4 +32,12 @@ if (name === 'good') {
   process.exitCode = 101;
 } else if (name === 'slow') {
   setTimeout(() => {}, 60_000);
+} else if (name === 'endless') {
+  fs.writeSync(1, 'note: Running TeX ...\n(endless.tex (part [1]');
+  fs.writeFileSync(path.join(outDir, `${name}.pid`), String(process.pid));
+  // Busy, so it cannot react to a polite request to end, like the real program.
+  process.on('SIGTERM', () => {});
+  for (;;);
+} else if (name === 'flood') {
+  for (;;) fs.writeSync(1, 'hello\n'.repeat(1000));
 }

@@ -7,7 +7,13 @@
  */
 
 export * from './browser.ts';
-export { compileDocument, diagnose, type CompiledDocument } from './compileDocument.ts';
+export {
+  compileDocument,
+  diagnose,
+  type CompiledDocument,
+  type DocumentRequest,
+  type StopReason,
+} from './compileDocument.ts';
 export { AI_BUILD_FOLDER, BUILD_FOLDER, TectonicAdapter } from './compiler/tectonicAdapter.ts';
 export {
   TECTONIC_VERSION,

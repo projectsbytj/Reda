@@ -16,6 +16,8 @@ export interface AiConnection {
   projectFolder: string;
   /** Full path of the Tectonic program that belongs to the installed app. */
   tectonicPath: string;
+  /** The time limit for a compile that the user has chosen. */
+  compileLimitMs?: number;
 }
 
 /** Name of the file, in the app's data folder. */
@@ -51,10 +53,11 @@ export async function writeConnection(file: string, connection: AiConnection): P
 export async function readConnection(file: string): Promise<Partial<AiConnection>> {
   try {
     const stored = JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, unknown> | null;
-    const { projectFolder, tectonicPath } = stored ?? {};
+    const { projectFolder, tectonicPath, compileLimitMs } = stored ?? {};
     return {
       ...(typeof projectFolder === 'string' && { projectFolder }),
       ...(typeof tectonicPath === 'string' && { tectonicPath }),
+      ...(typeof compileLimitMs === 'number' && { compileLimitMs }),
     };
   } catch {
     return {};
