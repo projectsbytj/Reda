@@ -173,6 +173,16 @@ the text, leftover notes such as TODO, repeated words, text that runs into the m
 **Ignore** hides something that is there on purpose, also the next time. The list follows your changes,
 and when it is empty you can save the PDF from there.
 
+## The command box
+
+Press Ctrl+K, or click **Commands** at the top, and type what you want to do in your own words, such as "new
+paragraph", "add a table" or "margins". Small typing mistakes are fine.
+
+- Every line says how to do it by hand. Below the list is the LaTeX code, if there is any.
+- **Enter does it for you**, at the cursor. Gray lines are only explained, or are not possible right now. The
+  text below the list says why.
+- Without a search, the box lists everything it knows.
+
 ## The visual view
 
 Click **Visual** above the editor, or press Ctrl+Alt+V.

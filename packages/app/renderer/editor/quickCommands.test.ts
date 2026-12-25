@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { QUICK_COMMANDS, searchQuickCommands } from './quickCommands.ts';
+
+const first = (query: string) => searchQuickCommands(query)[0]?.label;
+
+describe('searchQuickCommands', () => {
+  it.each([
+    ['new paragraph', 'New paragraph'],
+    ['how do I add a paragraph?', 'New paragraph'],
+    ['paragrahp', 'New paragraph'],
+    ['paragaph', 'New paragraph'],
+    ['add table', 'Table'],
+    ['tables', 'Table'],
+    ['add a row', 'Table row or column'],
+    ['insert picture', 'Figure'],
+    ['image', 'Figure'],
+    ['heading', 'Section'],
+    ['bullet points', 'Bullet list'],
+    ['numbered list', 'Numbered list'],
+    ['make text bold', 'Bold'],
+    ['new page', 'Page break'],
+    ['new line', 'Line break'],
+    ['new document', 'New document'],
+    ['cite a source', 'Citation'],
+    ['math', 'Equation'],
+    ['inline equation', 'Equation in the text'],
+    ['fraction', 'Fraction'],
+    ['greek', 'Greek letter'],
+    ['font size', 'Font size'],
+    ['margin', 'Margins'],
+    ['double spacing', 'Line spacing'],
+    ['export pdf', 'Save PDF'],
+    ['search', 'Find and replace'],
+    ['dark mode', 'Settings of Reda'],
+    ['%', 'Special characters'],
+    ['picture beside something else', 'Figure'],
+    ['table of contents', 'Table of contents'],
+  ])('finds "%s"', (query, label) => {
+    expect(first(query)).toBe(label);
+  });
+
+  it('shows everything before a search, and nothing for unknown words', () => {
+    expect(searchQuickCommands('  ')).toEqual(QUICK_COMMANDS);
+    expect(searchQuickCommands('zebra')).toEqual([]);
+  });
+});
+
+it('gives every command its own name', () => {
+  const labels = QUICK_COMMANDS.map(({ label }) => label);
+  expect(new Set(labels).size).toBe(labels.length);
+});

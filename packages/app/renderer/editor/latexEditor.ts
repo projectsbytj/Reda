@@ -8,7 +8,7 @@ import { isolateHistory } from '@codemirror/commands';
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
 import { lintGutter, setDiagnostics, type Diagnostic as EditorMark } from '@codemirror/lint';
-import { searchKeymap } from '@codemirror/search';
+import { openSearchPanel, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
@@ -20,6 +20,8 @@ import {
   escapeText,
   findDoi,
   endOf,
+  enter,
+  isCode,
   findChanges,
   findWord,
   insertCitation,
@@ -86,7 +88,9 @@ export type FormatCommand =
   | { kind: 'heading'; level: number | null }
   | { kind: 'style'; style: TextStyle }
   | { kind: 'list'; name: ListName }
-  | { kind: 'formula'; display: boolean };
+  | { kind: 'formula'; display: boolean }
+  | { kind: 'paragraph' }
+  | { kind: 'line-break' };
 
 /**
  * Replaces a pasted DOI with a citation. Returns false if the user has changed or removed it
@@ -431,6 +435,10 @@ export class LatexEditor {
     const { text } = this;
     const nodes = this.#mode === 'visual' ? visualNodes(view.state) : scanLatex(text);
     const { from, to } = view.state.selection.main;
+    if (command.kind === 'paragraph' || command.kind === 'line-break') {
+      this.#breakText(command.kind);
+      return;
+    }
     const edit =
       command.kind === 'heading'
         ? setHeading(text, nodes, from, command.level)
@@ -448,6 +456,29 @@ export class LatexEditor {
     view.dispatch(toTransaction(edit, 'input'));
     if (command.kind === 'formula' && this.#mode === 'visual')
       openFormulaAt(view, view.state.selection.main.head);
+  }
+
+  /** Starts a new paragraph or line after the selection, like Enter and Shift+Enter. */
+  #breakText(kind: 'paragraph' | 'line-break'): void {
+    const view = this.#view;
+    const { text } = this;
+    const { to } = view.state.selection.main;
+    const code = kind === 'paragraph' ? '\n\n' : '\\\\\n';
+    const nodes = this.#mode === 'visual' ? visualNodes(view.state) : [];
+    const at = textPosition(nodes, to);
+    const edit =
+      this.#mode === 'code' || isCode(nodes, to)
+        ? { changes: [{ from: to, to, insert: code }], cursor: to + code.length }
+        : kind === 'paragraph'
+          ? enter(text, nodes, at)
+          : replaceVisible(text, nodes, { from: at, to: at }, code);
+    view.dispatch(toTransaction(edit, 'input'));
+    view.focus();
+  }
+
+  /** Opens the panel to find and replace text. */
+  find(): void {
+    openSearchPanel(this.#view);
   }
 
   /** Numbers, labels and sources of the document, for the text of now. */
