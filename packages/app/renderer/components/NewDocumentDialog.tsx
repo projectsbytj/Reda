@@ -1,10 +1,11 @@
 /**
- * The window for a new document: a template, a title, an author and a place.
+ * The window for a new document: a template, a title, an author, the paper and a place.
  */
 
 import { cn } from 'cn';
 import { FileText, FolderPlus, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { Paper } from '@reda/core/browser';
 import type { NewDocument, NewDocumentOptions } from '../../shared/api.ts';
 import article from '../../templates/article/preview.png';
 import blank from '../../templates/blank/preview.png';
@@ -37,8 +38,12 @@ export function NewDocumentDialog({ onCreate, onCreated, onClose }: NewDocumentD
   const [template, setTemplate] = useState('report');
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
+  const [paper, setPaper] = useState<Paper>('a4paper');
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** A template of the user keeps the paper that it has. */
+  const isOwn = options?.templates.some(({ id, isOwn }) => isOwn && id === template) ?? false;
 
   const show = (reason: unknown) =>
     setError(reason instanceof Error ? reason.message : String(reason));
@@ -48,6 +53,7 @@ export function NewDocumentDialog({ onCreate, onCreated, onClose }: NewDocumentD
     window.reda.newDocumentOptions().then((loaded) => {
       setOptions(loaded);
       setAuthor(loaded.author);
+      setPaper(loaded.paper);
     }, show);
   }, []);
 
@@ -55,7 +61,7 @@ export function NewDocumentDialog({ onCreate, onCreated, onClose }: NewDocumentD
     setIsBusy(true);
     setError(null);
     try {
-      await onCreate({ template, title, author });
+      await onCreate({ template, title, author, paper: isOwn ? null : paper });
       // Closing gives the focus back to the button that opened this window.
       dialog.current?.close();
       onCreated();
@@ -180,6 +186,18 @@ export function NewDocumentDialog({ onCreate, onCreated, onClose }: NewDocumentD
             onChange={({ target }) => setAuthor(target.value)}
             className={FIELD}
           />
+          <label htmlFor="new-paper">Paper</label>
+          <select
+            id="new-paper"
+            value={isOwn ? '' : paper}
+            disabled={isOwn}
+            onChange={({ target }) => setPaper(target.value as Paper)}
+            className={cn(FIELD, 'disabled:opacity-60')}
+          >
+            {isOwn && <option value="">As in the template</option>}
+            <option value="letterpaper">US Letter (8.5 × 11 inches)</option>
+            <option value="a4paper">A4 (210 × 297 mm)</option>
+          </select>
           <span>Place</span>
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-muted-foreground" title={options?.location}>

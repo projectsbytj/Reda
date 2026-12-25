@@ -170,6 +170,14 @@ describe('scanLatex', () => {
     }
   });
 
+  it('shows accents whose command is a letter', () => {
+    expect(scan('\\v{c} \\H{o} \\c{s}')).toEqual([
+      'symbol \\v{c} = č',
+      'symbol \\H{o} = ő',
+      'symbol \\c{s} = ş',
+    ]);
+  });
+
   it('shows accents and special characters', () => {
     expect(scan('\\"{o} \\aa{} 50\\% a--b')).toEqual([
       'symbol \\"{o} = ö',

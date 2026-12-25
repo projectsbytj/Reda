@@ -9,6 +9,7 @@ import { groupEnd } from './commands.ts';
 import { loadPackage } from './insertFloat.ts';
 import { scanLatex, type LatexNode, type Range } from './scanLatex.ts';
 import type { TextChange, TextEdit } from './visualEdits.ts';
+import { DEFAULT_FONTS, keepInCode, readCharacters, type DocumentFonts } from './characters.ts';
 import { cellToLatex } from './table.ts';
 
 export type ColumnAlignment = 'l' | 'c' | 'r';
@@ -370,16 +371,26 @@ function readPlain(code: string): string | null {
  * Returns the text of a cell as people write it, or null if only its code is complete, for
  * example because of a formula.
  */
-export function plainCell(code: string): string | null {
-  const value = readPlain(code);
+export function plainCell(code: string, fonts: DocumentFonts = DEFAULT_FONTS): string | null {
+  const value = readPlain(readCharacters(code, fonts));
   // Typing the same text must give the same cell.
-  return value !== null && readPlain(writeCell(value, false)) === value ? value : null;
+  return value !== null &&
+    readPlain(readCharacters(writeCell(value, false, fonts), fonts)) === value
+    ? value
+    : null;
 }
 
 /** Writes what the user typed into a cell. */
-export function writeCell(typed: string, isCode: boolean): string {
+export function writeCell(
+  typed: string,
+  isCode: boolean,
+  fonts: DocumentFonts = DEFAULT_FONTS,
+): string {
   const value = typed.replace(/\s*\n\s*/g, ' ').trim();
-  return isCode ? value.replace(/(?<!\\)&/g, '\\&') : cellToLatex(value).replaceAll('\u00a0', '~');
+  const code = isCode
+    ? value.replace(/(?<!\\)&/g, '\\&')
+    : cellToLatex(value).replaceAll('\u00a0', '~');
+  return keepInCode(code, fonts);
 }
 
 /** LaTeX would read [ or * at the start of a row as an option of the row before it. */

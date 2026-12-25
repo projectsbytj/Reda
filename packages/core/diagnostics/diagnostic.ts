@@ -37,6 +37,8 @@ export interface Diagnostic {
   /** Line counted from 1, or null when LaTeX does not give a line. */
   line: number | null;
   severity: Severity;
+  /** Set for problems that another part of Reda treats in its own way. */
+  kind?: 'missing-character';
   /** The original log text, kept for "Show raw log". */
   raw: string;
   /** Plain-English one-line summary. */

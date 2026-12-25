@@ -11,8 +11,10 @@ import {
   addTemplate,
   createDocument,
   listTemplates,
+  paperForRegion,
   ProjectFileError,
   type TemplateSource,
+  withPaper,
 } from '@reda/core';
 import type { NewDocument, NewDocumentOptions, Template } from '../shared/api.ts';
 import article from '../templates/article/main.tex?raw';
@@ -60,9 +62,17 @@ export async function newDocumentOptions(): Promise<NewDocumentOptions> {
     isOwn: false,
   }));
   const own = (await listTemplates(templatesFolder())).map(describeOwn);
-  const { author } = await readSettings();
-  return { templates: [...builtIn, ...own], location: await location(), author };
+  const { author, paper } = await readSettings();
+  return {
+    templates: [...builtIn, ...own],
+    location: await location(),
+    author,
+    paper: paper ?? usualPaper(),
+  };
 }
+
+/** The paper that people use in the country of this computer. */
+const usualPaper = () => paperForRegion(app.getLocaleCountryCode(), app.getSystemLocale());
 
 /** Lets the user choose where new documents go, and remembers it. */
 export async function chooseLocation(window: BrowserWindow): Promise<string | null> {
@@ -87,13 +97,22 @@ async function ownFolder(id: string): Promise<string> {
 }
 
 /** Creates a document and returns the full path of its folder. */
-export async function makeDocument({ template, title, author }: NewDocument): Promise<string> {
+export async function makeDocument({
+  template,
+  title,
+  author,
+  paper,
+}: NewDocument): Promise<string> {
   const builtIn = BUILT_IN.find(({ id }) => id === template);
+  // The user has set the paper of their own templates, so that one stays.
   const source: TemplateSource = builtIn
-    ? { text: builtIn.text }
+    ? { text: withPaper(builtIn.text, paper ?? usualPaper()) }
     : { folder: await ownFolder(template) };
   const folder = await createDocument(await location(), source, { title, author });
-  await updateSettings(() => ({ author: author.trim() }));
+  await updateSettings(() => ({
+    author: author.trim(),
+    ...(builtIn && paper && { paper }),
+  }));
   return folder;
 }
 

@@ -27,6 +27,8 @@ export interface FormulaEditorOptions {
   /** The part of the document that is replaced. */
   source: string;
   macros: Record<string, Macro>;
+  /** Writes commands for characters that LaTeX would leave out of the formula. */
+  keep: (latex: string) => string;
   /** Keys pressed before the box was ready; they belong to the equation. */
   typedEarly: string[];
   /** Writes a new version into the document. */
@@ -40,7 +42,17 @@ export interface FormulaEditorOptions {
 /** Creates the box. CodeMirror calls this when it shows it. */
 export function createFormulaEditor(
   view: EditorView,
-  { latex, source, macros, typedEarly, onChange, onClose, onEditCode, move }: FormulaEditorOptions,
+  {
+    latex,
+    source,
+    macros,
+    keep,
+    typedEarly,
+    onChange,
+    onClose,
+    onEditCode,
+    move,
+  }: FormulaEditorOptions,
 ): TooltipView {
   const dom = document.createElement('div');
   dom.className = 'formula-editor';
@@ -89,7 +101,11 @@ export function createFormulaEditor(
     }
     const merged = mergeFormula(source === EMPTY_FORMULA ? '' : source, before, after);
     // LaTeX does not allow an empty line inside an equation.
-    onChange(merged.replace(/\n[ \t]*(?=\n)/g, '').trim() || EMPTY_FORMULA);
+    onChange(
+      keep(merged)
+        .replace(/\n[ \t]*(?=\n)/g, '')
+        .trim() || EMPTY_FORMULA,
+    );
   };
   field.addEventListener('input', write);
   // MathLive reports a change a moment later, so the last one may still be missing.

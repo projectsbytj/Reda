@@ -21,6 +21,7 @@ import {
   type MergeChoice,
   type MergeEnds,
   isChange,
+  isPaper,
   ProjectFileError,
   readCompileLimit,
   relativeToProject,
@@ -243,11 +244,12 @@ export function registerIpcHandlers(options: IpcOptions): void {
   handle(IpcChannel.chooseLocation, async (event) => chooseLocation(windowOf(event)));
 
   handle(IpcChannel.createDocument, async (event, document) => {
-    const { template, title, author } = Object(document) as Record<string, unknown>;
+    const { template, title, author, paper } = Object(document) as Record<string, unknown>;
     const folder = await makeDocument({
       template: text(template),
       title: text(title),
       author: text(author),
+      paper: isPaper(paper) ? paper : null,
     });
     return openFolder(folder, options, event.sender);
   });

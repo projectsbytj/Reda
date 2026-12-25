@@ -591,3 +591,38 @@ The user asked to merge branches "just like git".
   `\newfontfamily` there is no button, because the command it creates would be missing.
 - **`minted` is only explained.** Its code would have to be rewritten for `listings`, and the result looks different.
 - **The package `url` goes into the main document**, directly after `\documentclass`, where it is always allowed.
+
+## Characters that LaTeX leaves out (2026-12-25)
+
+- **Reda replaces only what gets lost.** The characters that LaTeX's own font prints were measured (see FINDINGS), so
+  ±, ×, °, → and accented letters stay as they are in a sentence. In a formula, almost none of them print.
+- **One function finds out how LaTeX reads every place** (`findSpecialCharacters`): text, formula, name, listing or
+  comment. Typing, pasting, table cells, the equation editor and the problem list all use it, so they cannot disagree.
+- **Only new text is changed**, never what was in the file already. That is what the button in the problem list is for.
+- **Signs that follow each other become one formula**, so that LaTeX sets the right space between them, and the digits
+  of ¹² become one exponent. A letter after a command gets a space before it, as in `\sigma x`.
+- **The settings of the document decide.** `unicode-math` only gives formulas a full font, so ≤ in a sentence is still
+  replaced. With `\setmainfont` Reda trusts the choice of the user and leaves the text alone.
+- **Old fonts, as in `\usepackage[T1]{fontenc}`, print × as Œ, without any warning.** Reda replaces these characters
+  too, and lists the ones that are there already.
+- **ℝ and a few others need `amssymb`.** Reda adds it in the visual view, if the settings are in the open file.
+  Otherwise the character stays and the problem list explains what to add.
+- **A command in opened code gets a space after it**, because nobody can see that the next letter would become part of
+  its name. A space that the user types then does not add a second one.
+- **The problem list has one line for each line of the document with a missing character**, at most ten for each
+  character. The log has no line numbers and often names the wrong file, so Reda looks in all files of the document.
+- **Characters that nobody can see**, such as a zero-width space, are not reported.
+- **Names of units in `siunitx` commands and definitions of commands are never changed**, because a formula is not
+  always allowed there.
+
+## Paper of a new document (2026-12-25)
+
+- **The country of the computer decides about the first choice**, not the language: many people outside the US use
+  English. Only if the system names no country does Reda look at the region in its language setting.
+- **The list of countries with US Letter is the one of Unicode (CLDR)**, with the smaller US territories added.
+- **Reda sets the paper with the same function as the settings panel**, so the panel shows it and it is in the code
+  only once. geometry takes it from the class.
+- **The templates stay A4 in the repository**, and so do their pictures, because the difference is hardly visible there.
+- **Own templates keep their paper.** The choice is switched off for them and says "As in the template".
+- All four templates were compiled with both papers, also with other margins: the pages are 612 by 792 pt and 595 by
+  842 pt.

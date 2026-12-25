@@ -12,7 +12,9 @@ import type { Diagnostic } from './diagnostics/diagnostic.ts';
 import { parseLatexLog, type LogEntry } from './diagnostics/latexLog.ts';
 import { findEmptyLists } from './explain/emptyLists.ts';
 import { explainLog } from './explain/explain.ts';
+import type { SourceFile } from './explain/fixes.ts';
 import { findSourceFile } from './project/findSourceFile.ts';
+import { documentFiles } from './project/rootDocument.ts';
 
 /** How much of the output is shown for a compile that was stopped. */
 const SHOWN_OUTPUT = 2000;
@@ -25,8 +27,6 @@ export interface DocumentRequest extends CompileRequest {
 
 /** Why a compile was stopped: someone aborted its signal, or it took too long. */
 export type StopReason = 'request' | { limitMs: number };
-import type { SourceFile } from './explain/fixes.ts';
-import { documentFiles } from './project/rootDocument.ts';
 
 /** A compile result together with its explained problems. */
 export interface CompiledDocument extends CompileResult {

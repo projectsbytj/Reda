@@ -129,6 +129,9 @@ describe('cells', () => {
     ['$x^2$', null],
     ['\\textbf{Total}', null],
     ['a {b}', null],
+    // Reda writes these as commands, so they are also shown as what they stand for.
+    ['$\\sigma$ $\\leq$ 5', 'σ ≤ 5'],
+    ['$\\pm$ 5', null],
     ['', ''],
   ])('shows %s as text, if it is only text', (code, plain) => {
     expect(plainCell(code)).toBe(plain);

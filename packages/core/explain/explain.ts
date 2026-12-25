@@ -6,9 +6,11 @@
 
 import type { Diagnostic, QuickFix } from '../diagnostics/diagnostic.ts';
 import type { LogEntry } from '../diagnostics/latexLog.ts';
+import { activeSources } from '../latex/versions.ts';
 import { closestWord } from './closestWord.ts';
 import type { SourceFile } from './fixes.ts';
 import { LOCATORS } from './locators.ts';
+import { explainMissingCharacters } from './missingCharacters.ts';
 import { PLACES } from './places.ts';
 import { RULES, type ExplanationRule } from './rules.ts';
 import { COMMANDS, ENVIRONMENTS, PACKAGE_COMMANDS, PACKAGE_ENVIRONMENTS } from './vocabulary.ts';
@@ -36,9 +38,13 @@ const REQUESTS =
 
 /** Explains every problem from the log and leaves out the misleading ones. */
 export function explainLog(entries: readonly LogEntry[], context: ExplainContext): Diagnostic[] {
-  return withoutConsequences(entries)
-    .filter(({ severity, message }) => severity !== 'warning' || !REQUESTS.test(message))
-    .map((entry) => explainEntry(entry, context));
+  const wanted = withoutConsequences(entries).filter(
+    ({ severity, message }) => severity !== 'warning' || !REQUESTS.test(message),
+  );
+  // Without the text of other versions of the document, which is not in this PDF.
+  const printed = activeSources(context.sources, context.rootFile);
+  const missing = explainMissingCharacters(wanted, printed);
+  return [...missing.diagnostics, ...missing.others.map((entry) => explainEntry(entry, context))];
 }
 
 /**

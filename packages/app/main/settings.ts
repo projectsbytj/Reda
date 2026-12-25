@@ -5,7 +5,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
-import { DEFAULT_COMPILE_DELAY_MS, readCompileLimit } from '@reda/core';
+import { DEFAULT_COMPILE_DELAY_MS, isPaper, readCompileLimit, type Paper } from '@reda/core';
 import { THEMES, type DocumentChoices, type Settings, type Theme } from '../shared/api.ts';
 
 /** The settings plus what only the main process needs. */
@@ -18,6 +18,8 @@ export interface StoredSettings extends Settings {
   newDocumentsFolder: string | null;
   /** The author of the last new document. */
   author: string;
+  /** The paper of the last new document; null before the first one. */
+  paper: Paper | null;
   /** Where the PDF of a main document was saved, both as full paths, the newest last. */
   savedPdfs: Record<string, string>;
   /** Choices for main documents, by their full path, the newest last. */
@@ -62,6 +64,7 @@ export async function readSettings(): Promise<StoredSettings> {
       : [],
     newDocumentsFolder: typeof newDocumentsFolder === 'string' ? newDocumentsFolder : null,
     author: typeof author === 'string' ? author : '',
+    paper: isPaper(stored['paper']) ? stored['paper'] : null,
     savedPdfs: Object.fromEntries(
       Object.entries(Object(stored['savedPdfs']) as Record<string, unknown>)
         .filter((entry): entry is [string, string] => typeof entry[1] === 'string')

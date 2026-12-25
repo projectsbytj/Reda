@@ -259,6 +259,16 @@ const ACCENTS = new Map([
   ['.', '\u0307'],
 ]);
 
+/** The same for the accents whose command is a letter, such as \v{c}. */
+const LETTER_ACCENTS = new Map([
+  ['u', '\u0306'],
+  ['r', '\u030a'],
+  ['H', '\u030b'],
+  ['v', '\u030c'],
+  ['c', '\u0327'],
+  ['k', '\u0328'],
+]);
+
 /**
  * Options of \includegraphics that only change the size. With any other, such as "trim" or
  * "angle", the picture in the PDF would look different from the file.
@@ -411,6 +421,15 @@ class Scanner {
     const symbol = COMMAND_SYMBOLS.get(name);
     if (symbol !== undefined) {
       return this.#symbol(from, this.#text.startsWith('{}', end) ? end + 2 : end, symbol);
+    }
+
+    const letterAccent = LETTER_ACCENTS.get(name);
+    if (letterAccent) {
+      const letter = /^\{\\?([a-zA-Z])\}/.exec(this.#text.slice(end, end + 5));
+      if (letter) {
+        const text = (letter[1]! + letterAccent).normalize('NFC');
+        return this.#symbol(from, end + letter[0].length, text);
+      }
     }
 
     const style = STYLES.get(name);

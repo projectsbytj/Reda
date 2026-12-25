@@ -91,12 +91,25 @@ function withUniqueIds(findings: Finding[]): Finding[] {
 }
 
 function compileFindings(diagnostics: readonly Diagnostic[]): Finding[] {
-  return diagnostics.map((diagnostic) => ({
-    ...diagnostic,
-    // The log text has line numbers, which change.
-    id: `compile:${diagnostic.file}:${diagnostic.title}`,
-    canIgnore: diagnostic.severity !== 'error',
-  }));
+  const findings = diagnostics.map((diagnostic): Finding => {
+    const { file, title, kind } = diagnostic;
+    // The PDF does not say what the author wrote, so this is as bad as an error here.
+    if (kind === 'missing-character') {
+      return {
+        ...diagnostic,
+        severity: 'error',
+        id: `character:${file}:${title}`,
+        canIgnore: false,
+      };
+    }
+    return {
+      ...diagnostic,
+      // The log text has line numbers, which change.
+      id: `compile:${file}:${title}`,
+      canIgnore: diagnostic.severity !== 'error',
+    };
+  });
+  return findings.sort((a, b) => Number(a.canIgnore) - Number(b.canIgnore));
 }
 
 /** Describes a finding at a position. */

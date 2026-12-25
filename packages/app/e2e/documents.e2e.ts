@@ -95,6 +95,47 @@ describe('a new document', () => {
     await driver.see('No problems found.');
   });
 
+  it('gets the paper of the country, and then the one that was chosen last', async () => {
+    driver = await AppDriver.launch({}, () => ({}));
+    const { page } = driver;
+    await driver.app.evaluate(({ app }) => {
+      app.getLocaleCountryCode = () => 'US';
+    });
+    const dialog = page.getByRole('dialog', { name: 'New document' });
+    const paper = dialog.getByLabel('Paper');
+    /** Width of the page in the PDF, for a height of 1. */
+    const shape = async () => {
+      const box = (await page.locator('.pdf-page canvas').first().boundingBox())!;
+      return box.width / box.height;
+    };
+    const create = async (title: string, template: string) => {
+      await dialog.getByText(template).click();
+      await dialog.getByLabel('Title').fill(title);
+      await dialog.getByRole('button', { name: 'Create' }).click();
+      await dialog.waitFor({ state: 'hidden' });
+      await driver.compiled();
+    };
+
+    await driver.click('New document');
+    await expect.poll(() => paper.inputValue()).toBe('letterpaper');
+    await create('First', 'Blank');
+    await expect.poll(shape).toBeCloseTo(612 / 792, 2);
+    // The settings of the document show the same paper.
+    await page.locator('.v-chip', { hasText: 'Document settings' }).click();
+    const panel = page.getByRole('region', { name: 'Document settings' });
+    expect(await panel.getByLabel('Paper').inputValue()).toBe('letterpaper');
+    await page.keyboard.press('Escape');
+
+    await page.keyboard.press('Control+n');
+    await paper.selectOption('A4 (210 × 297 mm)');
+    await create('Second', 'Article');
+    await expect.poll(shape).toBeCloseTo(595 / 842, 2);
+    expect(driver.settings()).toMatchObject({ paper: 'a4paper' });
+
+    await page.keyboard.press('Control+n');
+    await expect.poll(() => paper.inputValue()).toBe('a4paper');
+  });
+
   it("keeps a folder as the user's own template", async () => {
     driver = await AppDriver.start({ 'thesis.tex': doc('Course text', '\\title{Course}\n') });
     await answerDialogs({ open: path.join(driver.folder, 'project') });
@@ -102,11 +143,16 @@ describe('a new document', () => {
     const dialog = driver.page.getByRole('dialog', { name: 'New document' });
     await dialog.getByRole('button', { name: 'Add your own template' }).click();
     await dialog.getByRole('radio', { name: 'project' }).waitFor({ state: 'attached' });
+    // Its paper is the choice of the user already.
+    const paper = dialog.getByLabel('Paper');
+    expect(await paper.isDisabled()).toBe(true);
+    expect(await paper.locator('option:checked').textContent()).toBe('As in the template');
     await dialog.getByLabel('Title').fill('Mine');
     await dialog.getByRole('button', { name: 'Create' }).click();
     await driver.page.locator('.cm-visual').getByText('Course text').waitFor();
     const made = fs.readFileSync(path.join(driver.folder, 'Mine', 'thesis.tex'), 'utf8');
     expect(made).toContain('\\title{Mine}');
+    expect(made).toContain('\\documentclass{article}');
   });
 });
 

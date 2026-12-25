@@ -32,6 +32,7 @@ import {
   insertReference,
   insertPlot,
   insertTable,
+  keepCharacters,
   setVersionOf,
   parseCells,
   readReference,
@@ -799,7 +800,11 @@ export class LatexEditor {
         from < main.head &&
         main.head < to,
     );
-    return !isInCode && this.#insertBlock(insertTable(text, nodes, main, cells));
+    if (isInCode) return false;
+    const edit = insertTable(text, nodes, main, cells);
+    // The code view shows what was copied, so nothing is replaced there.
+    const isVisual = edit && this.#mode === 'visual';
+    return this.#insertBlock(isVisual ? keepCharacters(text, edit, this.facts.fonts) : edit);
   }
 
   /** Inserts a plot of a data file near the cursor. Returns false if there is no place. */
