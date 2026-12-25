@@ -51,6 +51,7 @@ export * from './latex/documentSettings.ts';
 export * from './latex/documentTitle.ts';
 export * from './latex/figure.ts';
 export * from './latex/formula.ts';
+export * from './latex/paper.ts';
 export * from './latex/table.ts';
 export * from './latex/tableGrid.ts';
 export * from './latex/plot.ts';

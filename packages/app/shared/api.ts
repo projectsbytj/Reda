@@ -18,6 +18,7 @@ import type {
   MergeEnds,
   MergePlan,
   ImageResult,
+  Paper,
   Passage,
   PdfArea,
   SaveResult,
@@ -94,6 +95,8 @@ export interface NewDocumentOptions {
   location: string;
   /** The name that was typed the last time. */
   author: string;
+  /** The paper of the last new document, or the one that is usual in this country. */
+  paper: Paper;
 }
 
 /** What the user chose there. */
@@ -101,6 +104,8 @@ export interface NewDocument {
   template: string;
   title: string;
   author: string;
+  /** Null for a template of the user, which keeps its own paper. */
+  paper: Paper | null;
 }
 
 /** Light or dark colours, or whatever the computer uses. */

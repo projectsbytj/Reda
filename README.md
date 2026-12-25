@@ -42,7 +42,9 @@ Click **New** at the top, or press Ctrl+N.
 1. Choose a template: blank, report, tech memo or article. Each shows a picture of its
    first page.
 2. Type a title and your name. Reda remembers the name for the next document.
-3. Click **Create**. Reda makes a folder named after the title and opens the document in it.
+3. Choose the paper: US Letter or A4. The first time, Reda chooses the one that is usual in your country.
+   After that it remembers your last choice. Your own templates keep the paper that they have.
+4. Click **Create**. Reda makes a folder named after the title and opens the document in it.
 
 **Blank** is an empty page. The cursor is already on it, so you can start to type at once.
 

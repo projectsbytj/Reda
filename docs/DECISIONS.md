@@ -541,3 +541,15 @@ The user asked to merge branches "just like git".
 - **Characters that nobody can see**, such as a zero-width space, are not reported.
 - **Names of units in `siunitx` commands and definitions of commands are never changed**, because a formula is not
   always allowed there.
+
+## Paper of a new document (2026-12-25)
+
+- **The country of the computer decides about the first choice**, not the language: many people outside the US use
+  English. Only if the system names no country does Reda look at the region in its language setting.
+- **The list of countries with US Letter is the one of Unicode (CLDR)**, with the smaller US territories added.
+- **Reda sets the paper with the same function as the settings panel**, so the panel shows it and it is in the code
+  only once. geometry takes it from the class.
+- **The templates stay A4 in the repository**, and so do their pictures, because the difference is hardly visible there.
+- **Own templates keep their paper.** The choice is switched off for them and says "As in the template".
+- All four templates were compiled with both papers, also with other margins: the pages are 612 by 792 pt and 595 by
+  842 pt.
