@@ -28,11 +28,14 @@ export class AppDriver {
   /** Errors the page reported; a test should end with none. */
   readonly pageErrors: string[] = [];
   readonly #folder: string;
+  /** What the main process printed. */
+  #printed = '';
 
   private constructor(app: ElectronApplication, page: Page, folder: string) {
     this.app = app;
     this.page = page;
     this.#folder = folder;
+    app.process().stderr?.on('data', (text) => (this.#printed += String(text)));
     page.on('pageerror', (error) => this.pageErrors.push(error.message));
     page.on('console', (message) => {
       if (message.type() === 'error') this.pageErrors.push(message.text());
@@ -88,7 +91,11 @@ export class AppDriver {
     });
     // The sample document goes in the documents folder, which must not be the user's own.
     await app.evaluate(({ app: main }, documents) => main.setPath('documents', documents), folder);
-    return new AppDriver(app, await app.firstWindow(), folder);
+    const driver = new AppDriver(app, await app.firstWindow(), folder);
+    // On a small screen, such as that of GitHub's Windows computers, the window starts smaller.
+    // Then buttons are in the menu "More" where a test does not look for them.
+    await driver.resize(1400, 900);
+    return driver;
   }
 
   /** The temporary folder that contains the project folder and stands in for the documents. */
@@ -143,9 +150,12 @@ export class AppDriver {
             `${location.href} ${document.readyState}: ${document.body.innerText.slice(0, 1000)}`,
         )
         .catch(String);
-      throw new Error(`Waited for ${pattern}. ${this.pageErrors.join(' ')}\n${shown}`, {
-        cause: error,
-      });
+      throw new Error(
+        `Waited for ${pattern}. ${this.pageErrors.join(' ')}\n${shown}\n${this.#printed.slice(-2000)}`,
+        {
+          cause: error,
+        },
+      );
     }
   }
 

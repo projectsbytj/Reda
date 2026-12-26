@@ -2,8 +2,8 @@
  * The bar above the editor: the choice between the views, and the formatting buttons of
  * the visual view.
  *
- * It always has one row. In a narrow window the buttons first lose their texts, and then the last
- * ones move into the menu "More".
+ * It always has one row. In a narrow window the buttons first lose their texts, then the last ones
+ * move into the menu "More", and at the end the list of paragraph styles gets narrower.
  */
 
 import {
@@ -106,6 +106,8 @@ const MOVED = [
 ];
 /** Before that, the buttons lose their texts: first those at the end, then all of them. */
 const TEXT_LEVELS = 2;
+/** The shortest version of the bar. On Windows, the borders of the smallest window make it necessary. */
+const LAST_LEVEL = TEXT_LEVELS + MOVED.length + 1;
 /** The size of a button without its text. */
 const ONLY_ICON = 'size-6 px-0';
 
@@ -128,10 +130,11 @@ export function EditorToolbar({
   onShowInPdf,
 }: EditorToolbarProps) {
   const contents = JSON.stringify([context === null, versions, noteCount, canBeVisual]);
-  const [bar, level] = useFittingLevel(TEXT_LEVELS + MOVED.length, contents);
+  const [bar, level] = useFittingLevel(LAST_LEVEL, contents);
   const isMoved = (name: string) => MOVED.indexOf(name) < level - TEXT_LEVELS;
   const hasTexts = level < TEXT_LEVELS;
   const hasAllTexts = level === 0;
+  const styleWidth = hasAllTexts ? '' : hasTexts ? 'w-24' : level === LAST_LEVEL ? 'w-14' : 'w-20';
 
   const formatButton = (
     label: string,
@@ -237,7 +240,7 @@ export function EditorToolbar({
       ref={bar}
       role="toolbar"
       aria-label="Editor"
-      className={`flex min-h-9 shrink-0 items-center gap-0.5 border-b px-2 py-1 ${level === TEXT_LEVELS + MOVED.length ? 'flex-wrap' : ''}`}
+      className={`flex min-h-9 shrink-0 items-center gap-0.5 border-b px-2 py-1 ${level === LAST_LEVEL ? 'flex-wrap' : ''}`}
     >
       <div
         role="group"
@@ -273,7 +276,7 @@ export function EditorToolbar({
                 level: target.value === 'text' ? null : Number(target.value),
               })
             }
-            className={`h-6 shrink-0 rounded-md border border-input bg-background px-1 text-xs ${hasAllTexts ? '' : hasTexts ? 'w-24' : 'w-20'}`}
+            className={`h-6 shrink-0 rounded-md border border-input bg-background px-1 text-xs ${styleWidth}`}
           >
             <option value="text">Text</option>
             {PARAGRAPH_STYLES.map((name, index) => (

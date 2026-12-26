@@ -148,11 +148,29 @@ describe('selecting text in the PDF', () => {
 
     const { page } = driver;
     for (let i = 0; i < 4; i++) await page.getByTitle('Smaller').click();
-    await expect.poll(() => page.locator('.pdf-text').count()).toBe(2);
+    // Every click draws new pages, so this waits until they stay where they are.
+    const layout = () =>
+      page
+        .locator('.pdf-page')
+        .evaluateAll((found) =>
+          found
+            .map((element) => element.getBoundingClientRect())
+            .map(({ y, height }) => [y, height]),
+        );
+    let places: number[][] = [];
+    await vi.waitFor(
+      async () => {
+        const before = places;
+        places = await layout();
+        expect(places).toEqual(before);
+        expect(places).toHaveLength(2);
+        expect(await page.locator('.pdf-text').count()).toBe(2);
+      },
+      { timeout: 10_000, interval: 300 },
+    );
     // Where the second page starts, in the points of the first one.
-    const first = (await page.locator('.pdf-page').first().boundingBox())!;
-    const next = (await page.locator('.pdf-page').nth(1).boundingBox())!;
-    const second = ((next.y - first.y) / first.height) * 792;
+    const [[firstY, height], [nextY]] = places as [[number, number], [number, number]];
+    const second = ((nextY - firstY) / height) * 792;
     await drag([146, 143], [500, second + 131]);
     // The number at the bottom of the page is between the two.
     expect(await copied()).toBe('Second line.\n1\nThird line.');

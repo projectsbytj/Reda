@@ -21,7 +21,7 @@ const SAVE_TIMEOUT_MS = 5000;
 /** How long saving the last version may hold up the end of the program. */
 const VERSION_TIMEOUT_MS = 10_000;
 /** How often Reda tries to load its own page, and the pause before each new attempt. */
-const LOAD_ATTEMPTS = 5;
+const LOAD_ATTEMPTS = 10;
 const LOAD_PAUSE_MS = 200;
 /** After this time without an interface, Reda loads the page again. */
 const LOAD_TIMEOUT_MS = 10_000;
@@ -84,9 +84,17 @@ async function loadInterface(window: BrowserWindow): Promise<void> {
   for (let attempt = 1; attempt <= LOAD_ATTEMPTS && !window.isDestroyed(); attempt++) {
     const loading = window
       .loadURL(devUrl ?? `${APP_ORIGIN}/index.html`)
-      .catch((error: unknown) => console.error(`Loading the interface, attempt ${attempt}`, error));
-    await Promise.race([loading, pause(LOAD_TIMEOUT_MS)]);
-    await pause(LOAD_PAUSE_MS);
+      .then(() => true)
+      .catch((error: unknown) => {
+        console.error(`Loading the interface, attempt ${attempt}`, error);
+        return false;
+      });
+    const isLoaded = await Promise.race([loading, pause(LOAD_TIMEOUT_MS)]);
+    // A little longer every time, in case the computer is busy.
+    await pause(LOAD_PAUSE_MS * attempt);
+    // The window shows Chromium's error page now. Asking that page would only take time, because
+    // it does not always answer.
+    if (isLoaded === false) continue;
     if (window.isDestroyed() || (await hasInterface(window))) return;
     console.error(`The interface is empty after attempt ${attempt}`);
   }

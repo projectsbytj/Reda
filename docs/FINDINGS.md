@@ -434,3 +434,9 @@ settings, 2344 comparisons, no difference. `\pebi`, `\exbi`, `\zebi` and `\yobi`
   `uv__process_pipe_read_req` of libuv 1.52.1; on Linux it stops after some pieces). A document that prints forever
   blocked everything, also the time limit that should stop it. `tectonicAdapter.ts` now pauses after each piece.
 - **A Windows drive cannot hold `Notes.txt` and `notes.txt` together**, so the test about such files only runs on Linux.
+- **The screen of GitHub's Windows computers has only 1024 x 768 px.** Reda's window starts smaller there, so buttons move into the menu
+  "More". The tests now give the window its normal size first.
+- **In the smallest window, Windows leaves 784 px for the page**, because the borders count. The bar above the editor needed 11 px
+  more and broke into two rows. The list of paragraph styles gets narrower there now.
+- **Rarely, the first page does not load and Chromium shows its own error page.** Asking that page whether Reda is there can take
+  10 s, so a load that failed is now repeated at once. Why it fails is not known.
