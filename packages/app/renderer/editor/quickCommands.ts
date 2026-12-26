@@ -207,6 +207,9 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
   }),
   insert('value', 'Select a number, then use the button next to it, or the Insert menu'),
   insert('contents', 'Use the Insert menu', { code: '\\tableofcontents' }),
+  insert('symbols', 'Use the Insert menu, then write the meanings in the panel', {
+    code: '\\begin{longtable}{lll}\n  $E$ & Energy & J \\\\\n\\end{longtable}',
+  }),
   insert('page-break', 'Use the Insert menu', { code: '\\newpage' }),
   format(
     'Line break',

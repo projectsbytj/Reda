@@ -163,6 +163,8 @@ export interface EditorEvents {
   onDecide: (isKept: boolean) => void;
   /** The user has typed in changes by an assistant, or has taken back a decision. */
   onReview: () => void;
+  /** The user wants to see the list of symbols. */
+  onSymbols: () => void;
   /** The user wants to write a note. */
   onNote: () => void;
   /** Notes were deleted together with their text. */
@@ -623,6 +625,9 @@ export class LatexEditor {
         break;
       case 'contents':
         block('\\tableofcontents');
+        break;
+      case 'symbols':
+        this.#events.onSymbols();
         break;
       case 'page-break':
         block('\\newpage');

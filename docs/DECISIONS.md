@@ -576,8 +576,8 @@ The user asked to merge branches "just like git".
   is an error with that command. LaTeX sorts slowly, but that only matters for hundreds of entries.
 - **There is no button if a simple replacement is not enough:** the commands are in several files or inside the
   definition of another command, or the package uses the option `record`. The text then says what to change.
-- **For symbols and indexes Reda only explains the limit.** The text for symbols will name Reda's own symbol list when it
-  exists; a comment in `emptyLists.ts` marks the place.
+- **For symbols and indexes Reda only explains the limit.** The text for symbols names Reda's own symbol list, which takes
+  over the entries. Reda does not delete the old commands; see "Symbol list".
 
 ## Documents for pdfLaTeX or a newer LaTeX (2026-12-25)
 
@@ -843,3 +843,42 @@ can still follow. The code is in `packages/core/backup`, and `copyFolder.ts` sta
 - **If the document does not compile with the marks, all notes go on a last page**, and Reda says so. Files read with `\subfile`
   always have theirs there.
 - **Characters that the fonts of the document do not have are printed as `[?]`**, so that nobody thinks that nothing was there.
+
+## Symbol list (2026-12-26)
+
+`symbols.ts` finds the symbols, and `symbolList.ts` reads, writes and compares the list.
+
+- **The list is a normal table with a comment above it** (`% Symbol list of Reda. Left out: n, \dot{m}`). There is no
+  other file and no other place for the meanings, so changes by hand count, and the document compiles everywhere.
+- **The panel writes every field at once, like the panel for values.** There is no draft that could be lost, and each
+  change is one step for Ctrl+Z. If the list is in another file, that file is opened, because Ctrl+Z only works there.
+- **A small reader of its own finds the symbols.** It reads all formulas, also in footnotes, captions and tables, which
+  the visual view does not read. It decides by simple rules and is sometimes wrong, so leaving out and adding by hand are
+  one click. When in doubt, a letter is a symbol.
+- **What is one symbol:** a letter with its accents, style and subscript. Powers and primes do not count, and neither does
+  how a subscript is set: `\sigma_{max}` and `\sigma_{\mathrm{max}}` are the same. `x_{i+1}` belongs to `x_i`, and
+  `\Delta T` is one symbol, because Δ alone means nothing.
+- **π, e with a power, and indices are found but not proposed.** Added by hand, they still count as used.
+- **The d of dx** is recognized in a fraction such as dy/dx, after an integral, and directly in front of a letter if no letter
+  is before it. So `bdh` is a product.
+- **An own command counts as one symbol if its definition is one**, or an upright word that is no unit, such as
+  `\Re`. A command with a whole formula in it counts as that formula.
+- **The order is Latin letters, then Greek ones**, as in most standards. A new symbol goes before the first one that
+  comes later, so an order that somebody has made by hand stays.
+- **The place is below the table of contents** and other lists there, otherwise before the first heading. The cursor does not
+  matter, because it is usually in the middle of a chapter. The heading has no number and is not in the table
+  of contents, like that of the table of contents itself.
+- **`longtable`, so that a long list continues on the next page** with its heading. LaTeX counts each one as a table, and
+  the next table would be Table 2. `\addtocounter{table}{-1}` in front of it prevents that. Behind it, two tables would have the
+  same name for links in the PDF. The visual view treats that code as a part of the table.
+- **In two columns, where LaTeX has no long tables, the list is several short tables** of 16 rows with fixed column
+  widths. A column can end between them, and they look like one table. Packages such as `supertabular` would need code that the
+  visual view cannot show. The same form is used without any package if the list is in a file without settings, because
+  one step for Ctrl+Z cannot change two files.
+- **Units use `\unit` if the document loads siunitx**, and are normal text otherwise. Reda does not add the package only for
+  the list.
+- **The check only looks at the symbols if there is a list.** Up to five symbols have a finding each, so that a click leads
+  to each of them. More are one finding, which comes back when another symbol joins it.
+- **If the table has code that Reda cannot read**, such as joined cells, the panel says so and changes nothing.
+- **Entries of `nomencl` are only copied.** The old commands stay in the text, because they do no harm.
+- **The words "Symbols", "Symbol", "Meaning" and "Unit" are English** in every document. They can be changed in the table.

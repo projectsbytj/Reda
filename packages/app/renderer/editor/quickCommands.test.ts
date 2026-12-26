@@ -44,6 +44,8 @@ describe('searchQuickCommands', () => {
     ['two images next to each other', 'Side by side'],
     ['subfigure', 'Side by side'],
     ['table of contents', 'Table of contents'],
+    ['list of symbols', 'Symbol list'],
+    ['nomenclature', 'Symbol list'],
     ['note', 'Note'],
     ['add a comment', 'Note'],
     ['footnote', 'Footnote'],

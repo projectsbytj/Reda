@@ -8,6 +8,8 @@ import type { Diagnostic } from '../diagnostics/diagnostic.ts';
 import { findCommands } from '../latex/commands.ts';
 import { findNotes, placeOfNote } from '../latex/notes.ts';
 import { scanLatex, type LatexNode } from '../latex/scanLatex.ts';
+import { describeSymbols } from '../latex/symbolList.ts';
+import { symbolName, type DocumentSymbol } from '../latex/symbols.ts';
 import {
   knowDocument,
   numberDocument,
@@ -70,6 +72,7 @@ export function checkDocument(facts: CheckFacts): Finding[] {
   return withUniqueIds([
     ...compileFindings(facts.diagnostics),
     ...findOpenNotes(sources),
+    ...findOpenSymbols(sources, info.rootFile),
     ...sources.flatMap((source) =>
       [
         ...findDraftWords(source),
@@ -98,6 +101,66 @@ function findOpenNotes(sources: readonly Source[]): Finding[] {
       title,
       explanation: 'Notes are never in the PDF, but someone may still wait for an answer.',
     }),
+  ];
+}
+
+/** With more of the same kind, one finding names all of them, so that the list stays short. */
+const MAX_SINGLE_SYMBOLS = 5;
+
+/** Compares the equations with the list of symbols, if the document has one. */
+function findOpenSymbols(sources: readonly Source[], rootFile: string): Finding[] {
+  const { list, listed, missing } = describeSymbols(sources, rootFile);
+  // A table that Reda cannot read says nothing about what is missing in it.
+  if (!list || list.tables.length === 0) return [];
+  const unexplained = listed.flatMap(({ row, use }) => (use && row.meaning === '' ? [use] : []));
+  const placeOf = ({ file, from }: DocumentSymbol): [Source, number] => [
+    sources.find((source) => source.file === file)!,
+    from,
+  ];
+  const describe = (
+    symbols: readonly DocumentSymbol[],
+    id: string,
+    [one, many]: readonly [string, string],
+    [explainOne, explainMany]: readonly [string, string],
+  ) => {
+    if (symbols.length <= MAX_SINGLE_SYMBOLS) {
+      return symbols.map((symbol) =>
+        at(...placeOf(symbol), {
+          id: `${id}:${symbol.key}`,
+          title: `\`${symbolName(symbol.key)}\` ${one}`,
+          explanation: explainOne,
+        }),
+      );
+    }
+    const names = symbols.map(({ key }) => `\`${symbolName(key)}\``).join(', ');
+    return [
+      at(...placeOf(symbols[0]!), {
+        // With another symbol, an ignored finding comes back.
+        id: `${id}:${symbols.map(({ key }) => key).join(' ')}`,
+        title: `${symbols.length} symbols ${many}`,
+        explanation: `${names}. ${explainMany}`,
+      }),
+    ];
+  };
+  return [
+    ...describe(
+      missing,
+      'symbol-missing',
+      ['is not in the symbol list', 'are not in the symbol list'],
+      [
+        'Use Insert, Symbol list to add it, or to leave it out.',
+        'Use Insert, Symbol list to add them, or to leave them out.',
+      ],
+    ),
+    ...describe(
+      unexplained,
+      'symbol-meaning',
+      ['has no meaning in the symbol list', 'have no meaning in the symbol list'],
+      [
+        'Use Insert, Symbol list to write what it stands for.',
+        'Use Insert, Symbol list to write what they stand for.',
+      ],
+    ),
   ];
 }
 

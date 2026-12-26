@@ -45,6 +45,27 @@ describe('checkDocument', () => {
     expect(check(note)[0]!.id).not.toBe(check(`${note}\n${note}`)[0]!.id);
   });
 
+  it('compares the equations with the list of symbols', () => {
+    const list = (rows: string, leftOut = '') =>
+      `% Symbol list of Reda.${leftOut}\n\\begin{tabular}{lll}\n\\hline\nSymbol & Meaning & Unit \\\\\n\\hline\n${rows}\n\\hline\n\\end{tabular}\n`;
+    const rows = '$E$ & Energy & J \\\\\n$\\sigma_x$ & & \\\\\n$q$ & & \\\\';
+    const body = `${list(rows)}\nWith $E$, $n$\nand $\\sigma_{x}$.`;
+    expect(titles(body)).toEqual([
+      '15: `n` is not in the symbol list',
+      '16: `σ_x` has no meaning in the symbol list',
+    ]);
+    expect(titles(body.replace('of Reda.', 'of Reda. Left out: n'))).toHaveLength(1);
+    // Only with a list.
+    expect(titles('With $E$ and $n$.')).toEqual([]);
+    const many = check(`${list(rows)}\n$E \\sigma_x a b c f g h$`);
+    expect(many.map(({ title }) => title)).toEqual([
+      '6 symbols are not in the symbol list',
+      '`σ_x` has no meaning in the symbol list',
+    ]);
+    expect(many[0]!.explanation).toContain('`a`, `b`, `c`');
+    expect(many[0]!.canIgnore).toBe(true);
+  });
+
   it('finds notes and repeated words, with a fix', () => {
     expect(titles('A TODO here.\n\nIs the the end.\n\\todo{x}\nOne\none ???')).toEqual([
       '4: `TODO` is still in the text',

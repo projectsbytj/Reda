@@ -8,6 +8,7 @@ import {
   hasHeading,
   insertColumn,
   insertRow,
+  NOT_COUNTED,
   moveColumn,
   moveRow,
   plainCell,
@@ -70,6 +71,26 @@ const lines = (text: string) => {
     .trim()
     .split(/\s*\n\s*/);
 };
+
+describe('a long table that is not counted', () => {
+  const LONG = `${NOT_COUNTED}\\begin{longtable}{ll}\n  \\hline\n  a & b \\\\\n  \\hline\n\\end{longtable}`;
+
+  it('has the code for that as its own part', () => {
+    const nodes = scanLatex(`x\n${LONG}\n`);
+    expect(nodes).toMatchObject([{ kind: 'table', from: 2, to: LONG.length + 2 }]);
+    // On another line, the code can belong to something else.
+    const apart = LONG.replace('\\begin', '\n\\begin');
+    expect(scanLatex(apart).map(({ kind }) => kind)).toEqual(['chip', 'table']);
+  });
+
+  it('is counted when it gets a caption', () => {
+    const table = read(LONG)!;
+    const edit = addTableCaption(LONG, table);
+    const text = apply(LONG, edit);
+    expect(text).not.toContain('addtocounter');
+    expect(text.slice(0, edit.cursor)).toMatch(/\\caption\{$/);
+  });
+});
 
 describe('reading tables', () => {
   it('finds the cells, the caption and the heading', () => {
