@@ -8,6 +8,7 @@ import {
   Download,
   FolderOpen,
   Layers,
+  MessagesSquare,
   Minus,
   MoveHorizontal,
   Plus,
@@ -59,6 +60,10 @@ interface PdfPaneProps {
   versions: Versions | null;
   onShowVersion: (name: string) => void;
   onSaveVersions: () => void;
+  /** How many notes the document has. */
+  noteCount: number;
+  /** Saves a PDF with the notes in its margin. */
+  onSaveNotes: () => void;
   onPrint: () => void;
   onShowSaved: () => void;
   onError: (error: unknown) => void;
@@ -77,6 +82,8 @@ export function PdfPane({
   versions,
   onShowVersion,
   onSaveVersions,
+  noteCount,
+  onSaveNotes,
   onPrint,
   onShowSaved,
   onError,
@@ -208,6 +215,13 @@ export function PdfPane({
                       },
                     ]
                   : []),
+                {
+                  label: 'Save PDF with notes',
+                  hint: noteCount === 0 ? 'There are no notes' : 'In the margin, for a reader',
+                  icon: <MessagesSquare />,
+                  disabled: noteCount === 0,
+                  onSelect: onSaveNotes,
+                },
                 {
                   label: 'Show in folder',
                   hint: saved ?? 'Not saved yet',

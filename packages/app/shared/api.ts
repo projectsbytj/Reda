@@ -139,6 +139,8 @@ export interface Settings {
   automaticUpdates: boolean;
   /** Let the user decide about each change by an AI assistant. */
   reviewAiEdits: boolean;
+  /** The name on new notes. */
+  noteName: string;
 }
 
 /** What the user has chosen for one document, which is not part of the document itself. */
@@ -303,6 +305,11 @@ export interface RedaApi {
    * chooses. Returns the names of the files, or null if the user cancels.
    */
   saveAllVersions(rootFile: string): Promise<string[] | null>;
+  /**
+   * Saves a PDF with the notes in its margin where the user chooses. Null if the user cancels.
+   * `isBesideText` is false if the notes are only on the last page.
+   */
+  saveNotesPdf(rootFile: string): Promise<{ name: string; isBesideText: boolean } | null>;
   /** Changes the versions in a main document that is not in the editor. */
   changeVersion(rootFile: string, change: VersionChange): Promise<void>;
   /** The name of the file that "Save PDF" updates, or null if there is none yet. */
@@ -414,6 +421,7 @@ export const IpcChannel = {
   compileProgress: 'compile:progress',
   savePdf: 'pdf:save',
   saveAllVersions: 'pdf:save-versions',
+  saveNotesPdf: 'pdf:save-notes',
   changeVersion: 'document:version',
   savedPdf: 'pdf:saved',
   showSavedPdf: 'pdf:show-saved',

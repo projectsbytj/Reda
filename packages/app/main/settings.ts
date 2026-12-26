@@ -5,7 +5,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
-import { DEFAULT_COMPILE_DELAY_MS, isPaper, readCompileLimit, type Paper } from '@reda/core';
+import {
+  cleanAuthor,
+  DEFAULT_COMPILE_DELAY_MS,
+  DEFAULT_NOTE_AUTHOR,
+  isPaper,
+  readCompileLimit,
+  type Paper,
+} from '@reda/core';
 import { THEMES, type DocumentChoices, type Settings, type Theme } from '../shared/api.ts';
 
 /** The settings plus what only the main process needs. */
@@ -50,6 +57,7 @@ export async function readSettings(): Promise<StoredSettings> {
   const recent = stored['recentFolders'];
   const newDocumentsFolder = stored['newDocumentsFolder'];
   const author = stored['author'];
+  const noteName = stored['noteName'];
   return {
     compileDelayMs:
       typeof delay === 'number' && delay >= MIN_DELAY_MS && delay <= MAX_DELAY_MS
@@ -58,6 +66,7 @@ export async function readSettings(): Promise<StoredSettings> {
     compileLimitMs: readCompileLimit(stored['compileLimitMs']),
     automaticUpdates: stored['automaticUpdates'] !== false,
     reviewAiEdits: stored['reviewAiEdits'] !== false,
+    noteName: typeof noteName === 'string' ? cleanAuthor(noteName) : DEFAULT_NOTE_AUTHOR,
     theme: THEMES.find((theme) => theme === stored['theme']) ?? 'system',
     recentFolders: Array.isArray(recent)
       ? recent.filter((entry): entry is string => typeof entry === 'string').slice(0, MAX_RECENT)

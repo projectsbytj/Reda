@@ -55,6 +55,8 @@ export * from './latex/documentTitle.ts';
 export * from './latex/figure.ts';
 export type { FileUse, FileUses } from './latex/fileLinks.ts';
 export * from './latex/formula.ts';
+export * from './latex/noteFormat.ts';
+export * from './latex/notes.ts';
 export * from './latex/paper.ts';
 export * from './latex/table.ts';
 export * from './latex/tableGrid.ts';

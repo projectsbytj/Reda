@@ -82,10 +82,19 @@ import { chooseImage } from './visual/figureControls.ts';
 import { figureHost } from './visual/figureWidget.ts';
 import { PictureStore } from './visual/pictures.ts';
 import {
+  noteCards,
+  noteCode,
+  notesRemoved,
+  removeNoteOf,
+  showNote,
+  writeNoteOn,
+} from './visual/noteCards.ts';
+import {
   openFormulaAt,
   figureOfElement,
   isRuled,
   pickedFigure,
+  pickedPlace,
   pickFigureAt,
   revealCodeAt,
   toTransaction,
@@ -146,6 +155,10 @@ export interface EditorEvents {
   onDecide: (isKept: boolean) => void;
   /** The user has typed in changes by an assistant, or has taken back a decision. */
   onReview: () => void;
+  /** The user wants to write a note. */
+  onNote: () => void;
+  /** Notes were deleted together with their text. */
+  onNotesRemoved: (count: number) => void;
   /** Something could not be inserted, because the document has no text yet. */
   onNoPlace: () => void;
   /** The user pressed Ctrl+S. */
@@ -225,6 +238,7 @@ const colours = HighlightStyle.define([
 
 /** Everything that only the code view has. */
 const codeView: Extension = [
+  noteCode(),
   basicSetup,
   StreamLanguage.define(stex),
   syntaxHighlighting(colours),
@@ -234,7 +248,8 @@ const codeView: Extension = [
 
 const extensionsOf: Record<EditorMode, Extension> = {
   code: codeView,
-  visual: [visualView(), minimalSetup, keymap.of(searchKeymap)],
+  // The notes come first, so that they see an edit after the rules of the visual view.
+  visual: [noteCards(), visualView(), minimalSetup, keymap.of(searchKeymap)],
 };
 
 /** The images in pasted or dropped data. PDF drawings count too. */
@@ -331,6 +346,15 @@ export class LatexEditor {
           key: 'Mod-Alt-v',
           run: () => {
             events.onSwitchMode();
+            return true;
+          },
+        },
+        {
+          key: 'Mod-Shift-n',
+          preventDefault: true,
+          run: () => {
+            if (!events.isDocument()) return false;
+            events.onNote();
             return true;
           },
         },
@@ -434,6 +458,10 @@ export class LatexEditor {
             range.to = update.changes.mapPos(range.to, -1);
           }
         }
+        const removed = update.transactions
+          .flatMap(({ effects }) => effects)
+          .reduce((sum, effect) => sum + (effect.is(notesRemoved) ? effect.value : 0), 0);
+        if (removed > 0) events.onNotesRemoved(removed);
         this.#reportContext(update.state);
       }),
     ];
@@ -573,6 +601,9 @@ export class LatexEditor {
         view.focus();
         break;
       }
+      case 'note':
+        this.#events.onNote();
+        break;
       case 'contents':
         block('\\tableofcontents');
         break;
@@ -765,6 +796,26 @@ export class LatexEditor {
     view.focus();
   }
 
+  /**
+   * Adds a note on the selected words, or on the paragraph of the cursor.
+   *
+   * @returns False if there is no text for it.
+   */
+  addNote(author: string): boolean {
+    const place = this.#mode === 'visual' ? pickedPlace(this.#view.state) : null;
+    return writeNoteOn(this.#view, author, place ?? undefined);
+  }
+
+  /** Shows a note, which has this id. */
+  showNote(id: string): boolean {
+    return showNote(this.#view, (note) => note.id === id);
+  }
+
+  /** Removes a note. Ctrl+Z brings it back. */
+  removeNote(id: string): boolean {
+    return removeNoteOf(this.#view, id);
+  }
+
   /** Selects a part of the text and scrolls to it. */
   select({ from, to }: Range): void {
     this.#view.dispatch({
@@ -775,6 +826,9 @@ export class LatexEditor {
 
   /** Selects a place and goes on there. Code that the visual view hides there is opened. */
   showPlace(range: Range): void {
+    // Words in a note are on its card.
+    const isInside = ({ from, to }: Range) => from <= range.from && range.from <= to;
+    if (this.#mode === 'visual' && showNote(this.#view, isInside)) return;
     this.select(range);
     this.#view.focus();
     if (this.#mode === 'visual') revealCodeAt(this.#view, range.from);
@@ -968,6 +1022,7 @@ export class LatexEditor {
     });
     this.#view.focus();
     if (this.#mode !== 'visual') return;
+    if (showNote(this.#view, ({ from, to }) => from <= position && position <= to)) return;
     // A click on a picture in the PDF, not on the words of its caption.
     if (word === null && pickFigureAt(this.#view, position)) return;
     if (word === undefined || !openFormulaAt(this.#view, position)) {

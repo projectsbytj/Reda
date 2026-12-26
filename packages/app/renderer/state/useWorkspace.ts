@@ -19,7 +19,9 @@ import {
   VALUES_FILE,
   DEFAULT_COMPILE_DELAY_MS,
   DEFAULT_COMPILE_LIMIT_MS,
+  DEFAULT_NOTE_AUTHOR,
   bibliographyCode,
+  cleanAuthor,
   checkDocument,
   changeSetting,
   countUses,
@@ -195,6 +197,8 @@ export function useWorkspace() {
   /** The change on screen; null while the user has not started to review. */
   const [reviewPlace, setReviewPlace] = useState<ReviewPlace | null>(null);
   const [automaticUpdates, setAutomaticUpdates] = useState(true);
+  const [noteName, setNoteName] = useState(DEFAULT_NOTE_AUTHOR);
+  const noteNameRef = useRef(DEFAULT_NOTE_AUTHOR);
   const [isStarting, setIsStarting] = useState(true);
   const [showsHistory, setShowsHistory] = useState(false);
   const [showsDocumentSettings, setShowsDocumentSettings] = useState(false);
@@ -848,6 +852,43 @@ export function useWorkspace() {
     }
   }, [newestPdf, showError, showLasting]);
 
+  /** Saves a PDF with the notes in its margin, for a reader. */
+  const saveNotesPdf = useCallback(async () => {
+    try {
+      const rootFile = await newestPdf();
+      if (!rootFile) return;
+      const saved = await scheduler.current?.runAlone(() =>
+        window.reda.saveNotesPdf(rootFile).finally(() => setActivity({ phase: 'idle' })),
+      );
+      if (!saved) return;
+      showLasting(
+        saved.isBesideText
+          ? `Saved as ${saved.name}.`
+          : `Saved as ${saved.name}. The notes are on its last page, because this document uses code that does not allow marks in the text.`,
+      );
+    } catch (error) {
+      showError(error);
+    }
+  }, [newestPdf, showError, showLasting]);
+
+  /** Adds a note on the selected words. */
+  const addNote = useCallback(() => {
+    if (!editor.current || editor.current.addNote(noteNameRef.current)) return;
+    setNotice('Select the words that the note is about.');
+  }, []);
+
+  /** Changes the name on new notes. */
+  const changeNoteName = useCallback(
+    (typed: string) => {
+      const name = cleanAuthor(typed);
+      if (name === noteNameRef.current) return;
+      noteNameRef.current = name;
+      setNoteName(name);
+      window.reda.saveSettings({ noteName: name }).catch(showError);
+    },
+    [showError],
+  );
+
   /** Changes a setting of the open document and shows the effect in the PDF. */
   const changeDocumentSetting = useCallback((name: SettingName, value: string) => {
     const edit = editor.current && changeSetting(editor.current.text, name, value);
@@ -1221,6 +1262,14 @@ export function useWorkspace() {
     [open],
   );
 
+  /** Opens a file and does something in it. */
+  const withEditor = useCallback(
+    async (file: string, action: (editor: LatexEditor) => void) => {
+      if ((await open(file)) && editor.current) action(editor.current);
+    },
+    [open],
+  );
+
   /** The file in the editor with its text of now, which may not be saved yet. */
   const readEditor = useCallback(() => {
     const file = openFileRef.current;
@@ -1317,6 +1366,13 @@ export function useWorkspace() {
         onSelection: summarizeSoon,
         onPick: openPicker,
         onGoToTarget: (target) => void goToTarget(target),
+        onNote: addNote,
+        onNotesRemoved: (count) =>
+          showLasting(
+            count === 1
+              ? 'A note was deleted with its text. Ctrl+Z brings both back.'
+              : `${count} notes were deleted with their text. Ctrl+Z brings them back.`,
+          ),
         onNoPlace: () => setNotice('This file has no text to insert something in yet.'),
         onSettings: () => toggleDocumentSettings(true),
         onValues: showValues,
@@ -1345,6 +1401,7 @@ export function useWorkspace() {
       };
     },
     [
+      addNote,
       changeMode,
       cite,
       decide,
@@ -1536,6 +1593,8 @@ export function useWorkspace() {
       setTheme(settings.theme);
       setAutomaticUpdates(settings.automaticUpdates);
       setReviewAiEdits(settings.reviewAiEdits);
+      noteNameRef.current = settings.noteName;
+      setNoteName(settings.noteName);
       setCompileLimitMs(settings.compileLimitMs);
       scheduler.current?.setDelay(settings.compileDelayMs);
       scheduler.current?.setLimit(settings.compileLimitMs);
@@ -1550,6 +1609,15 @@ export function useWorkspace() {
       active = false;
     };
   }, [enterProject]);
+
+  /** All files of the document with their text of now, in the order in which it names them. */
+  const allSources = useCallback((): DocumentInfo['sources'] => {
+    const open = { file: openFileRef.current ?? '', text: editor.current?.text ?? '' };
+    const sources = knownRef.current?.info.sources ?? [];
+    return sources.some(({ file }) => file === open.file)
+      ? sources.map((source) => (source.file === open.file ? open : source))
+      : [open, ...sources];
+  }, []);
 
   return {
     project,
@@ -1606,13 +1674,13 @@ export function useWorkspace() {
       (value: ReportValue) => editor.current?.insertCode(valueCode(value)),
       [],
     ),
-    allTexts: useCallback(() => {
-      const others = knownRef.current?.info.sources ?? [];
-      return [
-        editor.current?.text ?? '',
-        ...others.filter(({ file }) => file !== openFileRef.current).map(({ text }) => text),
-      ];
-    }, []),
+    allTexts: useCallback(() => allSources().map(({ text }) => text), [allSources]),
+    allSources,
+    withEditor,
+    addNote,
+    noteName,
+    changeNoteName,
+    saveNotesPdf,
     // It belongs to the file where it was found.
     sameNumber: sameNumber?.files[0] === openFile ? sameNumber : null,
     decideSame,

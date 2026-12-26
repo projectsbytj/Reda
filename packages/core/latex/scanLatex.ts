@@ -7,6 +7,7 @@
  * document is ever too unusual to open.
  */
 
+import { readNotes, type WrittenNote } from './noteFormat.ts';
 import { readTable, type TableNode } from './tableGrid.ts';
 
 /** A part of the text, from a position up to but not including another. */
@@ -83,6 +84,8 @@ export interface ChipNode extends Range {
 
 export interface CommentNode extends Range {
   kind: 'comment';
+  /** True for a note (see noteFormat.ts), which the visual view shows as a card. */
+  isNote?: boolean;
 }
 
 /** One option of \includegraphics, such as width=0.8\linewidth. Its range has no commas. */
@@ -284,9 +287,134 @@ const NOT_IN_CAPTION = /\n[ \t]*\n|\\(?:begin|end|item|par|includegraphics|capti
 const REFERENCE = /^(?:eq|auto|page|name|c|C|v)?ref\*?$/;
 const CITATION = /^[a-zA-Z]*cite[a-zA-Z]*\*?$/;
 
-/** Finds all parts of a document, in the order in which they start. */
+/** The last results. One key asks for the same text several times, before and after the edit. */
+const recent: { text: string; nodes: LatexNode[] }[] = [];
+const KEPT_RESULTS = 4;
+
+/** Finds all parts of a document, in the order in which they start. Do not change the result. */
 export function scanLatex(text: string): LatexNode[] {
-  return new Scanner(text).scanDocument();
+  const known = recent.find((entry) => entry.text === text);
+  if (known) return known.nodes;
+  const nodes = scanText(text);
+  recent.unshift({ text, nodes });
+  recent.length = Math.min(recent.length, KEPT_RESULTS);
+  return nodes;
+}
+
+function scanText(text: string): LatexNode[] {
+  const notes = readNotes(text);
+  if (notes.length === 0) return new Scanner(text).scanDocument();
+
+  // LaTeX does not see the notes, so the text is read without them. A comment before the first
+  // item of a list, for example, would otherwise make the list look unusual.
+  const bare = withoutLines(text, notes);
+  const nodes = new Scanner(bare.text).scanDocument();
+  const isWithin = (position: number) =>
+    nodes.some((node) => isWhole(node) && node.from < position && position < node.to);
+  const free = notes.filter((note, index) => {
+    // Without a line break behind it, the next letter would become part of the note.
+    return note.to < text.length && !isWithin(bare.places[index]!);
+  });
+  // One in the middle of a figure, for example, stays a comment of the figure.
+  if (free.length === notes.length) return withNotes(nodes, notes, bare);
+  const partly = withoutLines(text, free);
+  return withNotes(new Scanner(partly.text).scanDocument(), free, partly);
+}
+
+/** Parts whose code belongs together, so that a comment inside is their own business. */
+const isWhole = (node: LatexNode) => node.kind !== 'list' && node.kind !== 'block';
+
+/** A text without the lines of its notes. */
+export interface BareText {
+  text: string;
+  /** Where each note was, in the text without them. */
+  places: number[];
+  /** Turns a position of the complete text into one without the notes. */
+  toBare: (position: number) => number;
+  /**
+   * The other way round.
+   *
+   * @param side Where a position between two lines goes if there is a note: before or after it.
+   */
+  toFull: (position: number, side: 'before' | 'after') => number;
+}
+
+/** Removes complete lines from a text, and remembers where they were. */
+export function withoutLines(text: string, notes: readonly Range[]): BareText {
+  let bare = '';
+  let at = 0;
+  const places: number[] = [];
+  /** How many characters are missing up to and including each note. */
+  const missing: number[] = [];
+  let sum = 0;
+  for (const { from, to } of notes) {
+    const end = Math.min(to + 1, text.length);
+    bare += text.slice(at, from);
+    places.push(bare.length);
+    sum += end - from;
+    missing.push(sum);
+    at = end;
+  }
+  bare += text.slice(at);
+  return {
+    text: bare,
+    places,
+    toBare: (position) => {
+      let removed = 0;
+      for (const [index, { from }] of notes.entries()) {
+        if (from >= position) break;
+        removed = Math.min(missing[index]!, (missing[index - 1] ?? 0) + position - from);
+      }
+      return position - removed;
+    },
+    toFull: (position, side) => {
+      let index = places.length;
+      while (
+        index > 0 &&
+        (side === 'after' ? places[index - 1]! > position : places[index - 1]! >= position)
+      )
+        index--;
+      return position + (missing[index - 1] ?? 0);
+    },
+  };
+}
+
+/** The numbers in a node that are positions; others are for example the level of a heading. */
+const POSITIONS = new Set(['from', 'to', 'optionsAt', 'valueFrom', 'gridFrom']);
+
+/** Moves nodes to their places in the text with the notes, and adds the notes. */
+function withNotes(
+  nodes: readonly LatexNode[],
+  notes: readonly WrittenNote[],
+  { places, toFull }: BareText,
+): LatexNode[] {
+  const first = places[0] ?? Infinity;
+  const move = <T>(value: T): T => {
+    if (Array.isArray(value)) return value.map(move) as T;
+    if (typeof value !== 'object' || value === null) return value;
+    const moved = Object.fromEntries(
+      Object.entries(value).map(([key, entry]: [string, unknown]) => [
+        key,
+        typeof entry === 'number' && POSITIONS.has(key)
+          ? toFull(entry, key === 'to' ? 'before' : 'after')
+          : move(entry),
+      ]),
+    ) as T & Partial<Range>;
+    // An empty part, such as the settings of a figure without any, has only one place.
+    if (moved.to !== undefined && moved.from! > moved.to) moved.to = moved.from!;
+    return moved;
+  };
+  const result = nodes.map((node) => (node.to < first ? node : move(node)));
+  for (const { from, to } of notes) {
+    const index = result.findIndex((node) => node.from >= from);
+    result.splice(index === -1 ? result.length : index, 0, {
+      kind: 'comment',
+      from,
+      to,
+      isNote: true,
+    });
+  }
+  return result;
 }
 
 class Scanner {

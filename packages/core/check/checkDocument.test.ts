@@ -37,6 +37,14 @@ describe('checkDocument', () => {
     ).toEqual([]);
   });
 
+  it('tells about open notes once, at the first one', () => {
+    const note = '% Note by Ann on "beam"\n% | TODO the the\nThe beam.\n';
+    expect(titles(note)).toEqual(['6: There is 1 open note']);
+    expect(titles(`${note}\n${note}`)).toEqual(['6: There are 2 open notes']);
+    // An ignored finding is known by its id, and comes back after a new note.
+    expect(check(note)[0]!.id).not.toBe(check(`${note}\n${note}`)[0]!.id);
+  });
+
   it('finds notes and repeated words, with a fix', () => {
     expect(titles('A TODO here.\n\nIs the the end.\n\\todo{x}\nOne\none ???')).toEqual([
       '4: `TODO` is still in the text',

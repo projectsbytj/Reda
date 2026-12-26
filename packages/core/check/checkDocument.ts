@@ -6,6 +6,7 @@
 
 import type { Diagnostic } from '../diagnostics/diagnostic.ts';
 import { findCommands } from '../latex/commands.ts';
+import { findNotes, placeOfNote } from '../latex/notes.ts';
 import { scanLatex, type LatexNode } from '../latex/scanLatex.ts';
 import {
   knowDocument,
@@ -68,9 +69,10 @@ export function checkDocument(facts: CheckFacts): Finding[] {
   const sources = info.sources.map(({ file, text }) => ({ file, text, nodes: scanLatex(text) }));
   return withUniqueIds([
     ...compileFindings(facts.diagnostics),
+    ...findOpenNotes(sources),
     ...sources.flatMap((source) =>
       [
-        ...findNotes(source),
+        ...findDraftWords(source),
         ...findRepeatedWords(source),
         ...findMissingCaptions(source),
         ...findUnmentioned(source, info),
@@ -78,6 +80,25 @@ export function checkDocument(facts: CheckFacts): Finding[] {
       ].sort((a, b) => a.line! - b.line!),
     ),
   ]);
+}
+
+/** Tells about the notes of the user and readers, all together. */
+function findOpenNotes(sources: readonly Source[]): Finding[] {
+  const notes = sources.flatMap((source) =>
+    findNotes(source.text, source.nodes).map((note) => ({ source, note })),
+  );
+  const [first] = notes;
+  if (!first) return [];
+  const title =
+    notes.length === 1 ? 'There is 1 open note' : `There are ${notes.length} open notes`;
+  return [
+    at(first.source, placeOfNote(first.note).from, {
+      // After a new note, an ignored finding comes back.
+      id: `open-notes:${notes.length}`,
+      title,
+      explanation: 'Notes are never in the PDF, but someone may still wait for an answer.',
+    }),
+  ];
 }
 
 /** Two equal findings, such as the same repeated word, are ignored one by one. */
@@ -133,7 +154,7 @@ function at(
 
 const lineOf = (text: string, position: number) => text.slice(0, position).split('\n').length;
 
-function findNotes(source: Source): Finding[] {
+function findDraftWords(source: Source): Finding[] {
   const { text, nodes } = source;
   const visible = maskCode(text, nodes);
   const words = [...visible.matchAll(NOTE)].map(({ 0: word, index }) =>

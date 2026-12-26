@@ -44,6 +44,7 @@ import {
   moveFormula,
   pasteText,
   readReference,
+  notesOn,
   removeFigure,
   replaceVisible,
   scanLatex,
@@ -503,10 +504,10 @@ function unpick(view: EditorView): void {
 }
 
 /** Applies a change to a figure, as one step for undo. */
-function changeFigure(view: EditorView, edit: TextEdit | null): void {
+function changeFigure(view: EditorView, edit: TextEdit | null, userEvent = 'input.figure'): void {
   if (!edit) return;
   view.dispatch({
-    ...toTransaction(edit, 'input.figure'),
+    ...toTransaction(edit, userEvent),
     annotations: [isRuled.of(true), isolateHistory.of('full')],
     scrollIntoView: edit.cursor !== undefined,
   });
@@ -571,6 +572,15 @@ function floatOfElement(view: EditorView, element: Element | null): Float | null
 /** Start of the figure whose picture is selected, or null. */
 export function pickedFigure(state: EditorState): number | null {
   return pickedNode(state)?.from ?? null;
+}
+
+/** The selected figure or table, or the text of its open cell; null if none is selected. */
+export function pickedPlace(state: EditorState): Range | null {
+  const node = pickedFloat(state);
+  if (!node) return null;
+  const { cell } = state.field(visualState);
+  const open = node.kind === 'table' && cell && node.grid.rows[cell.row]?.cells[cell.column];
+  return open && open.from < open.to ? open : { from: node.from, to: node.from };
 }
 
 /** Puts the cursor in the caption of a figure or table on that side, or in the text there. */
@@ -657,11 +667,16 @@ const tables = tableEditing({
   leave: leaveFloat,
 });
 
-/** Copies the code of a selected picture. Returns false if there is none. */
-function copyPicture(view: EditorView, event: ClipboardEvent): Float | null {
+/**
+ * Copies the code of a selected picture. Returns null if there is none.
+ *
+ * @param withNotes True to take its notes along, when it moves to another place.
+ */
+function copyPicture(view: EditorView, event: ClipboardEvent, withNotes = false): Float | null {
   const figure = pickedFloat(view.state);
   if (!figure || !event.clipboardData) return null;
-  event.clipboardData.setData('text/plain', view.state.sliceDoc(figure.from, figure.to));
+  const notes = withNotes ? notesOn(view.state.doc.toString(), figure) : '';
+  event.clipboardData.setData('text/plain', notes + view.state.sliceDoc(figure.from, figure.to));
   event.preventDefault();
   return figure;
 }
@@ -674,8 +689,8 @@ const canOpen = (node: LatexNode) =>
 const domEvents = EditorView.domEventHandlers({
   copy: (event, view) => copyPicture(view, event) !== null,
   cut(event, view) {
-    const figure = copyPicture(view, event);
-    if (figure) changeFigure(view, removeFigure(view.state.doc.toString(), figure));
+    const figure = copyPicture(view, event, true);
+    if (figure) changeFigure(view, removeFigure(view.state.doc.toString(), figure), 'delete.cut');
     return figure !== null;
   },
   keydown(event, view) {

@@ -172,6 +172,132 @@
   opacity: 0.55;
 }
 
+/* Notes: the words that they are about, and the cards. Their distances are padding; see below. */
+.v-note-words {
+  background: color-mix(in oklab, var(--warning) 14%, transparent);
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--warning) 65%, transparent);
+  cursor: pointer;
+}
+
+.v-note-words-active {
+  background: color-mix(in oklab, var(--warning) 30%, transparent);
+}
+
+.cm-visual .cm-line.v-note-lines {
+  position: relative;
+}
+
+.cm-visual .cm-line.v-note-lines::before {
+  position: absolute;
+  inset: 0 auto 0 -12px;
+  width: 3px;
+  background: color-mix(in oklab, var(--warning) 65%, transparent);
+  content: '';
+}
+
+.cm-note-line {
+  background: color-mix(in oklab, var(--warning) 10%, transparent);
+}
+
+.v-note-place {
+  padding: 0.35rem 0 0.6rem;
+}
+
+/* Beside the text, without a height of its own, so that the text does not move. */
+.v-note-place.v-note-beside {
+  height: 0;
+  padding: 0;
+}
+
+.v-note-beside > .v-note {
+  float: right;
+  clear: right;
+  width: 15rem;
+  margin: 0.3rem -16rem 0.5rem 0;
+}
+
+.v-note {
+  padding: 0.35rem 0.6rem 0.45rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid color-mix(in oklab, var(--warning) 65%, transparent);
+  border-radius: var(--radius);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: default;
+}
+
+.v-note-active > .v-note,
+.v-note:focus-within {
+  border-color: var(--warning);
+}
+
+.v-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.v-note-head button {
+  padding: 0 0.35rem;
+  color: var(--muted-foreground);
+  outline: none;
+}
+
+.v-note-head button:hover,
+.v-note-head button:focus-visible {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.v-note-quote {
+  display: block;
+  width: 100%;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-style: italic;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.v-note-quote[hidden] {
+  display: none;
+}
+
+.v-note textarea {
+  display: block;
+  /* As high as its text. */
+  field-sizing: content;
+  width: 100%;
+  min-height: 1.45em;
+  max-height: 20em;
+  resize: none;
+  background: transparent;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.v-note textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+.v-note-answer {
+  margin-top: 0.3rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.v-note-assistant > .v-note-head {
+  color: var(--code-argument);
+}
+
 /* Changes by an AI assistant in the editor. */
 .review-added {
   background: color-mix(in oklab, var(--code-argument) 22%, transparent);
@@ -372,6 +498,11 @@
   max-width: 44rem;
   margin: 0 auto;
   padding: 1.5rem 2rem 40vh;
+}
+
+/* Room for the notes. They appear from 62rem on; see noteCards.ts. */
+.cm-visual.cm-notes-beside .cm-content {
+  margin-right: max(16rem, calc((100% - 60rem) / 2 + 16rem));
 }
 
 .cm-visual .cm-line {

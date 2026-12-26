@@ -71,7 +71,7 @@ a corrected text is waiting. Opening another file or folder stops the old compil
 
 **Save PDF** above the preview (Ctrl+Shift+S) saves a copy of the PDF where you choose. The next
 time, the same button updates that copy. The arrow beside it saves in another place, shows the copy
-in its folder, or prints (Ctrl+P). If the document has errors and the PDF is older than the text, Reda
+in its folder, prints (Ctrl+P), or saves a [PDF with notes](#notes-in-the-text). If the document has errors and the PDF is older than the text, Reda
 says so before it saves.
 
 ## Document settings
@@ -182,7 +182,8 @@ The DOI, which goes to doi.org, is the only thing from your document that Reda s
 ## Inserting and referring
 
 Click **Insert** (the plus above the editor), or type `/` on an empty line and go on typing to search:
-figure, table, equation, reference, citation, footnote, table of contents, page break or code.
+figure, table, equation, reference, citation, footnote, table of contents, page break or code. The menu
+also has **Note**, which is about words that are already there.
 
 - **Reference** lists the figures, tables, equations and sections with their captions. Reda writes the
   word too, as in "Figure 2", and gives the target a label if it has none.
@@ -226,6 +227,42 @@ The headings are listed below the files, also those of included files. Click one
 The bar at the bottom counts the words of the whole document, or of the selection. Headings and captions
 count; equations, tables and citations do not.
 
+## Notes in the text
+
+A note is a comment for yourself or from a reader. It is never in the PDF.
+
+1. Select some words and click **Note** above the editor, or press Ctrl+Shift+N. Without a selection, the note is
+   about the whole paragraph.
+2. Write the note on its card. The card is beside the text, or below the paragraph if the window is narrow. Escape
+   goes back to the text.
+3. Click **Done** on the card when nothing is left to do. Ctrl+Z brings the note back.
+
+Click the marked words to see their card, and the card to see its words. **Notes**, at the right above the editor,
+lists the notes of all files; click one to go there. There you can also enter your name for new notes.
+
+- If the words are changed later, the note stays at its paragraph and says what the words were.
+- If you delete a whole paragraph, its notes go with it, and Reda says so. Cut and paste moves them along. A copy has
+  no notes.
+- An AI assistant that uses Reda's connection can read the notes, answer them on the card and mark them as done. So
+  "make this shorter" can belong to one exact sentence.
+
+**Save PDF with notes**, in the menu next to Save PDF, saves a PDF for a reader. Its pages are wider, and the notes are
+in the new margin, with numbers at their words. Lines and pages stay the same as in the normal PDF. Notes without
+enough room are on a page at the end.
+
+In the file, a note is a LaTeX comment above its paragraph. Other editors keep it, and you can write one by hand:
+
+```latex
+% Note by You on "bends slightly"
+% | Can this be shorter?
+% Answer by AI assistant
+% | It has five words less now.
+The load is small, and the beam bends slightly.
+```
+
+`(place 2)` after the quoted words means the second time that the paragraph has them. Without `on "..."`, the note is about
+the whole paragraph.
+
 ## Values
 
 A value is a number with a name. Select a number such as "4.27 mm", click **Make this a value** and give
@@ -249,7 +286,7 @@ but a reader would notice: broken references, figures and tables without a capti
 the text, leftover notes such as TODO, repeated words, text that runs into the margin, blurry images and characters that are missing. Click a line to go there.
 
 **Ignore** hides something that is there on purpose, also the next time. The list follows your changes,
-and when it is empty you can save the PDF from there.
+and when it is empty you can save the PDF from there. Open [notes](#notes-in-the-text) are one line of the list.
 
 ## Documents that need something Reda does not have
 
@@ -349,7 +386,7 @@ changes it made. **Review** shows them one by one: new text is green, removed te
 
 The edits are saved right away, and the marks stay until you have decided, also after you close Reda. A
 file that the assistant created counts as one change. If you delete it, it goes to the recycle bin. You can
-turn the review off in the settings.
+turn the review off in the settings. Answers to your notes are not counted, because they are not in the PDF.
 
 ## Version history
 
@@ -412,8 +449,8 @@ Good to know:
 
 Reda includes an [MCP](https://modelcontextprotocol.io) server. MCP is an open standard, so any AI
 app that can start a local MCP server can use it, not only Claude. The assistant can list, read,
-edit, create and compile LaTeX files in the folder that is open in Reda, and look at the pages of the
-PDF. You see its edits in the open window at once.
+edit, create and compile LaTeX files in the folder that is open in Reda, look at the pages of the
+PDF, and answer your [notes](#notes-in-the-text). You see its edits in the open window at once.
 
 Click the gear at the top right of Reda and follow the steps for Claude Desktop, or copy the
 settings into another AI app. What an assistant reads is sent to the company behind it, unless the

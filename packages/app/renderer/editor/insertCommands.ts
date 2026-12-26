@@ -12,6 +12,7 @@ export type InsertKind =
   | 'citation'
   | 'value'
   | 'footnote'
+  | 'note'
   | 'contents'
   | 'page-break'
   | 'code'
@@ -52,6 +53,12 @@ export const INSERT_COMMANDS: readonly InsertCommand[] = [
     'number result unit variable',
   ),
   command('footnote', 'Footnote', 'A note at the bottom of the page', 'note'),
+  command(
+    'note',
+    'Note',
+    'A comment on the selected words, never in the PDF',
+    'comment remark annotate annotation review todo reader margin',
+  ),
   command('contents', 'Table of contents', 'All headings with their pages', 'toc overview'),
   command('page-break', 'Page break', 'The text goes on at the top of a page', 'new page'),
   command('code', 'Code', 'Text that is printed exactly as it is', 'verbatim program listing'),
@@ -61,11 +68,15 @@ export const INSERT_COMMANDS: readonly InsertCommand[] = [
   command('numbers', 'Numbered list', 'A list with numbers', 'items enumerate steps', false),
 ];
 
-/** Finds commands for a search, the ones whose name starts with it first. */
+/**
+ * Finds commands for the list after "/", the ones whose name starts with the search first. A note
+ * is not one of them, because an empty line has no words for it.
+ */
 export function searchCommands(query: string): InsertCommand[] {
   const search = query.trim().toLowerCase();
-  const found = INSERT_COMMANDS.filter(({ label, words }) =>
-    `${label} ${words}`.toLowerCase().includes(search),
+  const found = INSERT_COMMANDS.filter(
+    ({ kind, label, words }) =>
+      kind !== 'note' && `${label} ${words}`.toLowerCase().includes(search),
   );
   const isFirst = ({ label }: InsertCommand) => label.toLowerCase().startsWith(search);
   return [...found.filter(isFirst), ...found.filter((entry) => !isFirst(entry))];

@@ -8,15 +8,19 @@ import path from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import {
   AI_BUILD_FOLDER,
+  answerNoteInFile,
+  ASSISTANT_AUTHOR,
   compileProjectFile,
   createFile,
   defaultConnectionFile,
   History,
   listDocuments,
+  listNotes,
   ProjectFileError,
   readCompileLimit,
   readConnection,
   readTextFile,
+  removeNoteInFile,
   replaceText,
   resolveInside,
   ReviewStore,
@@ -137,6 +141,45 @@ export class RedaTools {
     const name = await createFile(root, file, content);
     await this.#remember(root, (review) => review.addFile(name));
     return text(`Created ${name}.`);
+  }
+
+  /** Lists the notes that the user or a reader has written in the text. */
+  async listNotes(file?: string): Promise<Content> {
+    const root = await this.#projectFolder();
+    const notes = await listNotes(root, file && relativeName(file));
+    if (notes.length === 0) return text('There are no notes.');
+    const shown = notes.map(({ quote, isQuoteThere, ...note }) => ({
+      ...note,
+      ...(quote === null ? { about: 'the whole paragraph' } : { about_words: quote }),
+      ...(!isQuoteThere && { words_have_changed: true }),
+    }));
+    return text(JSON.stringify(shown, null, 2));
+  }
+
+  /** Writes an answer below a note. The PDF does not change, so nothing has to be reviewed. */
+  async answerNote(file: string, id: string, answer: string): Promise<Content> {
+    const root = await this.#projectFolder();
+    await this.#keepVersion(root);
+    const name = relativeName(file);
+    await answerNoteInFile(
+      root,
+      name,
+      id,
+      { author: ASSISTANT_AUTHOR, text: answer },
+      (before, edit) => this.#remember(root, (review) => review.follow(name, before, edit)),
+    );
+    return text('The answer is below the note in Reda.');
+  }
+
+  /** Removes a note that is done. */
+  async resolveNote(file: string, id: string): Promise<Content> {
+    const root = await this.#projectFolder();
+    await this.#keepVersion(root);
+    const name = relativeName(file);
+    await removeNoteInFile(root, name, id, (before, edit) =>
+      this.#remember(root, (review) => review.follow(name, before, edit)),
+    );
+    return text('The note is removed.');
   }
 
   /** Compiles a document and reports its problems. */

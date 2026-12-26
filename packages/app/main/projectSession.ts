@@ -14,6 +14,8 @@ import {
   addDataFile,
   changeDocumentVersion,
   compileVersions,
+  compileWithNotes,
+  type NotesPdf,
   readDataFile,
   changeValue,
   BUILD_FOLDER,
@@ -470,6 +472,21 @@ export class ProjectSession {
     try {
       return await this.#withLimit((options) =>
         compileVersions(this.#compiler, this.#root, rootFile, { ...options, onProgress }),
+      );
+    } catch (error) {
+      if (this.#stop.signal.aborted) return null;
+      throw error;
+    }
+  }
+
+  /** Makes a PDF with the notes in its margin; null if the project closes meanwhile. */
+  async pdfWithNotes(
+    rootFile: string,
+    onProgress: (progress: CompileProgress) => void,
+  ): Promise<NotesPdf | null> {
+    try {
+      return await this.#withLimit((options) =>
+        compileWithNotes(this.#compiler, this.#root, rootFile, { ...options, onProgress }),
       );
     } catch (error) {
       if (this.#stop.signal.aborted) return null;

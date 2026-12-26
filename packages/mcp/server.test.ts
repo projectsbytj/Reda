@@ -132,6 +132,47 @@ describe('MCP server', () => {
     expect(fs.readFileSync(path.join(project, 'part.tex'), 'utf8')).toBe('one\ntwo\nthree\n');
   });
 
+  it('lists, answers and removes notes', async () => {
+    const start = 'Zero.\r\n\r\n';
+    const note = '% Note by You on "one two"\r\n% | make this shorter\r\n';
+    const target = path.join(project, 'part.tex');
+    fs.writeFileSync(target, `${start}${note}one two three\r\nfour\r\n`);
+    const list = async () =>
+      JSON.parse((await call('list_notes')).text) as Record<string, unknown>[];
+    const [found] = await list();
+    expect(found).toEqual({
+      id: expect.any(String) as string,
+      file: 'part.tex',
+      line: 5,
+      author: 'You',
+      note: 'make this shorter',
+      answers: [],
+      paragraph: 'one two three\nfour',
+      about_words: 'one two',
+    });
+
+    // The text is changed, and only that is something to review.
+    await call('edit_document', { file: 'part.tex', old_text: 'one two', new_text: 'one' });
+    expect((await list())[0]).toMatchObject({ id: found!.id, words_have_changed: true });
+    const answer = { file: './part.tex', note: found!.id, answer: 'Done.\n100 % shorter' };
+    expect(await call('answer_note', answer)).toMatchObject({ isError: false });
+    expect(fs.readFileSync(target, 'utf8')).toBe(
+      `${start}${note}% Answer by AI assistant\r\n% | Done.\r\n% | 100 % shorter\r\none three\r\nfour\r\n`,
+    );
+    expect(await new ReviewStore(project).list()).toMatchObject([
+      { file: 'part.tex', changes: [{ oldText: ' two', newText: '' }] },
+    ]);
+
+    expect(await call('resolve_note', { file: 'part.tex', note: 'other' })).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('list the notes again') as string,
+    });
+    await call('resolve_note', { file: 'part.tex', note: found!.id });
+    expect(fs.readFileSync(target, 'utf8')).toBe(`${start}one three\r\nfour\r\n`);
+    expect((await call('list_notes', { file: 'part.tex' })).text).toBe('There are no notes.');
+    expect(await new ReviewStore(project).list()).toHaveLength(1);
+  });
+
   it('creates a file once', async () => {
     const file = { file: 'chapters/new.tex', text: 'New.' };
     expect((await call('create_document', file)).text).toBe('Created chapters/new.tex.');

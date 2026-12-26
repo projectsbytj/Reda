@@ -351,3 +351,15 @@ Nothing here was copied on Windows. The HTML for the tests was written by hand i
 - **A `\label` in the heading of a long table is written once for every page**, so it belongs above `\endfirsthead`.
 - **Pasting at 86 places of a document** with headings, lists, a table, a caption and formulas compiled every time.
 - **Chromium reports an `onerror` in the parsed page** as blocked by the security policy, although it could not run.
+
+## Notes in the text (2026-12-26, Linux, Tectonic 0.17.0)
+
+- **The PDF is the same with and without notes.** 30 notes in paragraphs, headings, a footnote, lists, equations, captions, tables,
+  verbatim text and `align`, one with a line of 17,500 characters: `pdftotext -bbox` gives the same words at the same places, with
+  LF and with CRLF.
+- **In the PDF with notes, no word of the text moved** in an article with margins of 2.5 cm and one with two columns (29
+  notes, two included files). `babel` with French, KOMA-Script, `fancyhdr` with landscape pages, beamer, IEEEtran, memoir
+  and `siunitx` also had their notes beside the text. It took about 0.6 s for small documents.
+- **`\pdfpagewidth` and `\pdfpageheight` are 0 if no package sets them**, and the page is then letter paper.
+- **KOMA-Script and IEEEtran write the paper size on every page themselves**, so the new width has to be written on every page
+  too.

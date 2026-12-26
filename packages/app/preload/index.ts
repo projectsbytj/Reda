@@ -80,6 +80,7 @@ const api: RedaApi = {
   stopCompile: () => request(IpcChannel.stopCompile),
   savePdf: (rootFile, chooseAgain) => request(IpcChannel.savePdf, rootFile, chooseAgain),
   saveAllVersions: (rootFile) => request(IpcChannel.saveAllVersions, rootFile),
+  saveNotesPdf: (rootFile) => request(IpcChannel.saveNotesPdf, rootFile),
   changeVersion: (rootFile, change) => request(IpcChannel.changeVersion, rootFile, change),
   savedPdf: (rootFile) => request(IpcChannel.savedPdf, rootFile),
   showSavedPdf: (rootFile) => request(IpcChannel.showSavedPdf, rootFile),

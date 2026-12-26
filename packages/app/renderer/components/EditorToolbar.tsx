@@ -17,6 +17,8 @@ import {
   List,
   ListOrdered,
   ListTree,
+  MessageSquarePlus,
+  MessagesSquare,
   NotebookPen,
   Plus,
   Ruler,
@@ -49,6 +51,12 @@ interface EditorToolbarProps {
   onVersion: (name: string | null) => void;
   showsSettings: boolean;
   onSettings: () => void;
+  /** Writes a note on the selected words. */
+  onNote: () => void;
+  /** How many notes the document has. */
+  noteCount: number;
+  showsNotes: boolean;
+  onNotes: () => void;
   /** Shows the cursor's place in the PDF; null while there is no PDF. */
   onShowInPdf: (() => void) | null;
 }
@@ -64,6 +72,7 @@ const INSERT_ICONS: Partial<Record<InsertKind, ReactNode>> = {
   citation: <BookOpen />,
   value: <Ruler />,
   footnote: <NotebookPen />,
+  note: <MessageSquarePlus />,
   contents: <ListTree />,
   'page-break': <SeparatorHorizontal />,
   code: <Braces />,
@@ -81,6 +90,10 @@ export function EditorToolbar({
   onVersion,
   showsSettings,
   onSettings,
+  onNote,
+  noteCount,
+  showsNotes,
+  onNotes,
   onShowInPdf,
 }: EditorToolbarProps) {
   const formatButton = (
@@ -206,6 +219,20 @@ export function EditorToolbar({
         <Plus /> <span className="hidden @xl:inline">Insert</span>
         <ChevronDown className="hidden @xl:block" />
       </MenuButton>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-6"
+        title="Write a note on the selected words (Ctrl+Shift+N). It is never in the PDF."
+        aria-label="Note"
+        disabled={!canBeVisual}
+        // Keeps the selection in the editor, and the open cell of a table.
+        data-keeps-picked
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onNote}
+      >
+        <MessageSquarePlus /> <span className="hidden @xl:inline">Note</span>
+      </Button>
       {versions && canBeVisual && (
         <MenuButton
           title="Only in one version"
@@ -231,7 +258,20 @@ export function EditorToolbar({
       <Button
         variant="ghost"
         size="sm"
-        className={`ml-auto h-6 ${showsSettings ? 'bg-accent' : ''}`}
+        className={`ml-auto h-6 ${showsNotes ? 'bg-accent' : ''}`}
+        title="All notes of this document"
+        aria-label={`All notes (${noteCount})`}
+        aria-pressed={showsNotes}
+        disabled={!canBeVisual}
+        onClick={onNotes}
+      >
+        <MessagesSquare /> <span className="hidden @2xl:inline">Notes</span>
+        {noteCount > 0 && <span>{noteCount}</span>}
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={`h-6 ${showsSettings ? 'bg-accent' : ''}`}
         title="Title, page, font size and other settings of this document"
         aria-label="Document settings"
         aria-pressed={showsSettings}

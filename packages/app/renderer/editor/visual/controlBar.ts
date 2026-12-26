@@ -31,7 +31,9 @@ export function controlBar(
   });
   /** A click anywhere outside the editor closes the bar too. */
   const onOutside = (event: PointerEvent) => {
-    if (!view.dom.contains(event.target as Node)) onClose();
+    const target = event.target as Element;
+    // The button for a note is about the open cell.
+    if (!view.dom.contains(target) && !target.closest('[data-keeps-picked]')) onClose();
   };
   document.addEventListener('pointerdown', onOutside);
 

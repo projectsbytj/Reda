@@ -52,6 +52,13 @@ export type { Fetch } from './citation/lookUpDoi.ts';
 export { readImage } from './project/readImage.ts';
 export { addDataFile, readDataFile } from './project/dataFiles.ts';
 export { changeDocumentVersion, compileVersions } from './project/documentVersions.ts';
+export { compileWithNotes, type NotesPdf } from './project/notesPdf.ts';
+export {
+  answerNoteInFile,
+  listNotes,
+  removeNoteInFile,
+  type NoteInFile,
+} from './project/noteFiles.ts';
 export { saveImage } from './project/saveImage.ts';
 export { TrackedFiles } from './project/trackedFiles.ts';
 export { watchProject } from './project/watchProject.ts';

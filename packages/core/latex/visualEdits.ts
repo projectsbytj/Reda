@@ -7,6 +7,8 @@
  */
 
 import {
+  scanLatex,
+  withoutLines,
   type FigureNode,
   type HeadingNode,
   type LatexNode,
@@ -56,6 +58,44 @@ const insertAt = (at: number, insert: string): TextChange => ({ from: at, to: at
 const contains = (outer: Range, inner: Range) => outer.from <= inner.from && inner.to <= outer.to;
 const overlaps = (a: Range, b: Range) => a.from < b.to && b.from < a.to;
 const isBlank = (text: string) => text.trim() === '';
+
+type EditRule<T> = (text: string, nodes: readonly LatexNode[], range: Range) => T;
+
+/**
+ * Runs an editing rule on the text without its notes, because nobody sees their lines: joining
+ * two paragraphs, for example, must not join the second one with the note above it.
+ *
+ * keepNotes in notes.ts gives notes that lose their lines this way a new place.
+ */
+function besideNotes<T extends TextEdit | null>(
+  text: string,
+  nodes: readonly LatexNode[],
+  range: Range,
+  rule: EditRule<T>,
+): T {
+  const notes = nodes.filter((node) => node.kind === 'comment' && node.isNote);
+  if (notes.length === 0) return rule(text, nodes, range);
+  const bare = withoutLines(text, notes);
+  const [from, to] = [bare.toBare(range.from), bare.toBare(range.to)];
+  const edit = rule(bare.text, scanLatex(bare.text), { from, to: Math.max(from, to) });
+  if (!edit) return edit;
+  // An insertion between a note and the paragraph above it belongs below the note.
+  const changes = edit.changes.map((change) => {
+    const isInsertion = change.from === change.to;
+    const start = bare.toFull(change.from, 'after');
+    return { ...change, from: start, to: isInsertion ? start : bare.toFull(change.to, 'before') };
+  });
+  if (edit.cursor === undefined) return { ...edit, changes };
+  let cursor = edit.cursor;
+  for (const [index, place] of bare.places.entries()) {
+    // One inside a deleted part is deleted with it here.
+    if (edit.changes.some((change) => change.from < place && place < change.to)) continue;
+    const before = edit.changes.filter((change) => change.to <= place && change.from < place);
+    if (positionAfter(before, place) <= edit.cursor)
+      cursor += notes[index]!.to + 1 - notes[index]!.from;
+  }
+  return { ...edit, changes, cursor };
+}
 
 /** Calculates where a position of the old text is in the new text, after insertions there. */
 function positionAfter(changes: readonly TextChange[], position: number): number {
@@ -226,7 +266,7 @@ export function isFigureCode(
 export function isCode(nodes: readonly LatexNode[], position: number): boolean {
   return nodes.some(
     (node) =>
-      (node.kind === 'comment' && node.from < position && position <= node.to) ||
+      (node.kind === 'comment' && !node.isNote && node.from < position && position <= node.to) ||
       ((isAtom(node) || node.kind === 'frame') && node.from < position && position < node.to) ||
       (isFloat(node) && isFigureCode(node, position)),
   );
@@ -238,6 +278,12 @@ export function isCode(nodes: readonly LatexNode[], position: number): boolean {
  * where it would become a paragraph above it. In a figure, only the caption is text.
  */
 export function textPosition(nodes: readonly LatexNode[], position: number): number {
+  // The lines of a note are hidden, so a cursor there looks like one in the line below them.
+  const note = nodes.find(
+    (node) =>
+      node.kind === 'comment' && node.isNote && node.from <= position && position <= node.to,
+  );
+  if (note) return textPosition(nodes, note.to + 1);
   const caption = captionAt(nodes, position)?.caption;
   if (caption) return Math.min(Math.max(position, caption.from), caption.to);
   for (const node of nodes) {
@@ -813,6 +859,17 @@ export function insertFormula(
   selection: Range,
   display: boolean,
 ): TextEdit | null {
+  return besideNotes(text, nodes, selection, (bare, bareNodes, range) =>
+    insertFormulaEdit(bare, bareNodes, range, display),
+  );
+}
+
+function insertFormulaEdit(
+  text: string,
+  nodes: readonly LatexNode[],
+  selection: Range,
+  display: boolean,
+): TextEdit | null {
   const isInside =
     contextAt(nodes, selection.from).heading !== null || captionAt(nodes, selection.from) !== null;
   if (isCode(nodes, selection.from)) return null;
@@ -891,6 +948,26 @@ export function replaceVisible(
   selection: Range,
   insertion = '',
 ): TextEdit {
+  const isNear = nodes.some(
+    (node) =>
+      node.kind === 'comment' &&
+      node.isNote &&
+      node.from <= selection.to + 1 &&
+      selection.from <= node.to + 1,
+  );
+  // Most typing is far away from a note, and then nothing has to be read again.
+  if (!isNear) return replaceVisibleEdit(text, nodes, selection, insertion);
+  return besideNotes(text, nodes, selection, (bare, bareNodes, range) =>
+    replaceVisibleEdit(bare, bareNodes, range, insertion),
+  );
+}
+
+function replaceVisibleEdit(
+  text: string,
+  nodes: readonly LatexNode[],
+  selection: Range,
+  insertion: string,
+): TextEdit {
   const range = clipToCaption(text, nodes, selection);
   // A caption is one paragraph on one line.
   const caption = captionAt(nodes, range.from)?.caption;
@@ -914,13 +991,17 @@ export function backspace(
   nodes: readonly LatexNode[],
   position: number,
 ): TextEdit | null {
-  const edit = backspaceEdit(text, nodes, position);
-  return edit && tidy(text, nodes, edit);
+  return besideNotes(text, nodes, { from: position, to: position }, (bare, bareNodes, { from }) => {
+    const edit = backspaceEdit(bare, bareNodes, from);
+    return edit && tidy(bare, bareNodes, edit);
+  });
 }
 
 /** Calculates what Enter does: a new paragraph, or a new item in a list. */
 export function enter(text: string, nodes: readonly LatexNode[], position: number): TextEdit {
-  return tidy(text, nodes, enterEdit(text, nodes, position));
+  return besideNotes(text, nodes, { from: position, to: position }, (bare, bareNodes, { from }) =>
+    tidy(bare, bareNodes, enterEdit(bare, bareNodes, from)),
+  );
 }
 
 /** Switches bold, italic and so on for the selection. */
@@ -930,8 +1011,10 @@ export function toggleStyle(
   selection: Range,
   style: TextStyle,
 ): TextEdit | null {
-  const edit = toggleStyleEdit(text, nodes, selection, style);
-  return edit && tidy(text, nodes, edit);
+  return besideNotes(text, nodes, selection, (bare, bareNodes, range) => {
+    const edit = toggleStyleEdit(bare, bareNodes, range, style);
+    return edit && tidy(bare, bareNodes, edit);
+  });
 }
 
 /** Turns the line at the cursor into a heading, or into normal text (null). */
@@ -941,8 +1024,10 @@ export function setHeading(
   position: number,
   level: number | null,
 ): TextEdit | null {
-  const edit = setHeadingEdit(text, nodes, position, level);
-  return edit && tidy(text, nodes, edit);
+  return besideNotes(text, nodes, { from: position, to: position }, (bare, bareNodes, { from }) => {
+    const edit = setHeadingEdit(bare, bareNodes, from, level);
+    return edit && tidy(bare, bareNodes, edit);
+  });
 }
 
 /** Turns paragraphs into a list, a list into paragraphs, or changes the kind of list. */
@@ -952,17 +1037,26 @@ export function toggleList(
   selection: Range,
   name: ListName,
 ): TextEdit | null {
-  const edit = toggleListEdit(text, nodes, selection, name);
-  return edit && tidy(text, nodes, edit);
+  return besideNotes(text, nodes, selection, (bare, bareNodes, range) => {
+    const edit = toggleListEdit(bare, bareNodes, range, name);
+    return edit && tidy(bare, bareNodes, edit);
+  });
 }
 
 /**
  * Returns a selection as complete LaTeX, for the clipboard.
  *
  * A selection that starts in the middle of bold text, for example, does not contain the
- * "\textbf{". Pasting only its "}" somewhere else would break that document.
+ * "\textbf{". Pasting only its "}" somewhere else would break that document. Notes are left out.
  */
 export function copyVisible(text: string, nodes: readonly LatexNode[], selection: Range): string {
+  const notes = nodes.filter((node) => node.kind === 'comment' && node.isNote);
+  if (notes.length > 0) {
+    // Notes are for this document. They only move along when the text is cut; see notesOn.
+    const bare = withoutLines(text, notes);
+    const range = { from: bare.toBare(selection.from), to: bare.toBare(selection.to) };
+    return copyVisible(bare.text, scanLatex(bare.text), range);
+  }
   const range = clipToCaption(text, nodes, selection);
   let start = '';
   let end = '';

@@ -157,6 +157,13 @@ export function drawDocument(
     } else decorations.push(HIDE.range(from, to));
   };
 
+  /** Hides complete lines, also the last one. */
+  const hideLines = (range: Range) => {
+    finishLines(range);
+    hidden.push(SKIP.range(range.from, range.to));
+    decorations.push(HIDE_LINES.range(doc.lineAt(range.from).from, doc.lineAt(range.to).to));
+  };
+
   const drawList = (list: ListNode) => {
     const first = list.items[0]?.marker.from ?? list.begin.to;
     // Every level moves the text further to the right. Inner lists come later and win.
@@ -279,7 +286,9 @@ export function drawDocument(
     if (open && open.from <= node.from && node.to <= open.to) continue;
     switch (node.kind) {
       case 'comment':
-        mark('v-comment', node);
+        // A note is on a card instead; see noteCards.ts.
+        if (node.isNote) hideLines(node);
+        else mark('v-comment', node);
         break;
       case 'symbol':
         replaceInline(node, new TextWidget(node.text, node.text === '↵' ? 'v-break' : ''));
