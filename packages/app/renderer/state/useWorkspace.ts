@@ -611,6 +611,19 @@ export function useWorkspace() {
   );
   const openSample = useCallback(() => openProject(() => window.reda.openSample()), [openProject]);
 
+  /** Brings a project back from a second copy and shows it. Returns false if the user cancels. */
+  const openCopy = useCallback(
+    async (id: string): Promise<boolean> => {
+      await save();
+      const restored = await window.reda.openCopy(id);
+      if (!restored) return false;
+      await enterProject(restored.project);
+      if (restored.notice) showLasting(restored.notice);
+      return true;
+    },
+    [enterProject, save, showLasting],
+  );
+
   /** Reacts to changes in the project folder, for example edits made by an AI assistant. */
   const handleChange = useCallback(
     async ({ files, changed }: ProjectChange) => {
@@ -1649,6 +1662,7 @@ export function useWorkspace() {
     chooseFolder,
     openRecent,
     openSample,
+    openCopy,
     createDocument,
     startTyping,
     savePdf,

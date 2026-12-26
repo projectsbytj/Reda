@@ -2,7 +2,7 @@
  * What Reda shows while no folder is open, for example the first time.
  */
 
-import { BookOpen, FilePlus, Folder, FolderOpen } from 'lucide-react';
+import { BookOpen, Copy, FilePlus, Folder, FolderOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { RecentFolder } from '../../shared/api.ts';
 import icon from '../../resources/icon.svg';
@@ -13,11 +13,19 @@ interface WelcomePageProps {
   onChoose: () => void;
   onRecent: (id: string) => void;
   onSample: () => void;
+  onOpenCopy: () => void;
   onError: (error: unknown) => void;
 }
 
 /** Draws the page. */
-export function WelcomePage({ onNew, onChoose, onRecent, onSample, onError }: WelcomePageProps) {
+export function WelcomePage({
+  onNew,
+  onChoose,
+  onRecent,
+  onSample,
+  onOpenCopy,
+  onError,
+}: WelcomePageProps) {
   const [recent, setRecent] = useState<RecentFolder[]>([]);
   useEffect(() => {
     window.reda.recentFolders().then(setRecent, onError);
@@ -45,6 +53,9 @@ export function WelcomePage({ onNew, onChoose, onRecent, onSample, onError }: We
           </Button>
           <Button onClick={onSample} variant="outline">
             <BookOpen /> Try the sample document
+          </Button>
+          <Button onClick={onOpenCopy} variant="outline">
+            <Copy /> Open from a second copy
           </Button>
         </div>
         <p className="mt-3 text-muted-foreground">

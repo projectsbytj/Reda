@@ -18,6 +18,7 @@ import type {
   FileChange,
   FileUse,
   FileUses,
+  FoundCopies,
   FoundFile,
   FoundText,
   MergeChoice,
@@ -28,6 +29,7 @@ import type {
   Passage,
   PdfArea,
   SaveResult,
+  SecondCopyState,
   SourceLine,
   TextSearch,
   VersionList,
@@ -145,6 +147,13 @@ export interface Settings {
 export interface DocumentChoices {
   /** Ids of findings of the check that are there on purpose. */
   ignored: string[];
+}
+
+/** A project that was brought back from a second copy. */
+export interface RestoredProject {
+  project: Project;
+  /** What could not be brought back, or null. */
+  notice: string | null;
 }
 
 /** What is known about a newer version of Reda. */
@@ -339,6 +348,27 @@ export interface RedaApi {
   /** What the user has chosen for a main document. */
   documentChoices(rootFile: string): Promise<DocumentChoices>;
   saveDocumentChoices(rootFile: string, choices: DocumentChoices): Promise<void>;
+  /** What the settings and the status bar show about the second copy of the open project. */
+  getSecondCopy(): Promise<SecondCopyState>;
+  /** Lets the user choose the folder for all second copies. Returns false if they cancel. */
+  chooseCopyFolder(): Promise<boolean>;
+  /** Turns the second copies on or off. Copies that exist stay. */
+  setSecondCopy(isOn: boolean): Promise<void>;
+  /** Copies the open project now, as it is on the disk. */
+  copyNow(): Promise<void>;
+  /** Lists the projects in the folder for second copies; null if none was chosen. */
+  findCopies(): Promise<FoundCopies | null>;
+  /** Lets the user choose a folder with second copies. Returns null if they cancel. */
+  findCopiesElsewhere(): Promise<FoundCopies | null>;
+  /**
+   * Lets the user choose a place, brings a project back into a new folder there and opens it.
+   * Returns null if they cancel.
+   *
+   * @param id The id of a copy in the last list.
+   */
+  openCopy(id: string): Promise<RestoredProject | null>;
+  /** Calls the listener when there is news about the second copy. Returns a stop function. */
+  onSecondCopy(listener: (state: SecondCopyState) => void): () => void;
   getSettings(): Promise<Settings>;
   /** Changes some settings and keeps the others. */
   saveSettings(settings: Partial<Settings>): Promise<void>;
@@ -427,6 +457,14 @@ export const IpcChannel = {
   undoReview: 'review:undo',
   documentChoices: 'choices:get',
   saveDocumentChoices: 'choices:save',
+  getSecondCopy: 'copy:get-state',
+  secondCopyState: 'copy:state',
+  chooseCopyFolder: 'copy:choose-folder',
+  setSecondCopy: 'copy:set',
+  copyNow: 'copy:now',
+  findCopies: 'copy:find',
+  findCopiesElsewhere: 'copy:find-elsewhere',
+  openCopy: 'copy:open',
   getSettings: 'settings:get',
   saveSettings: 'settings:save',
   getAiAppConfig: 'ai:get-app-config',

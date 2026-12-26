@@ -6,6 +6,7 @@ import { FilePlus, History, Play, Search, Settings, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { showQuantity } from '@reda/core/browser';
 import { CommandBox } from './components/CommandBox.tsx';
+import { CopySettings } from './components/CopySettings.tsx';
 import { DocumentSettingsPanel } from './components/DocumentSettingsPanel.tsx';
 import { EditorPane } from './components/EditorPane.tsx';
 import { EditorToolbar } from './components/EditorToolbar.tsx';
@@ -17,6 +18,7 @@ import { DataDialog } from './components/DataDialog.tsx';
 import { TableUpdateBar } from './components/TableUpdateBar.tsx';
 import { InsertPicker } from './components/InsertPicker.tsx';
 import { NewDocumentDialog } from './components/NewDocumentDialog.tsx';
+import { OpenCopyDialog } from './components/OpenCopyDialog.tsx';
 import { Outline } from './components/Outline.tsx';
 import { PdfPane, type PdfPaneHandle } from './components/PdfPane.tsx';
 import { ProblemPanel } from './components/ProblemPanel.tsx';
@@ -35,6 +37,7 @@ import {
 } from './components/ui/resizable.tsx';
 import type { AppAction, QuickAction } from './editor/quickCommands.ts';
 import { useFiles } from './state/useFiles.ts';
+import { useSecondCopy } from './state/useSecondCopy.ts';
 import { useUpdates } from './state/useUpdates.ts';
 import { useWorkspace } from './state/useWorkspace.ts';
 
@@ -46,10 +49,13 @@ export function App() {
   const workspace = useWorkspace();
   const files = useFiles(workspace);
   const update = useUpdates();
+  const secondCopy = useSecondCopy();
   const { project, openFile, report, activity, notice, showsHistory } = workspace;
   const diagnostics = report?.diagnostics ?? [];
   const [showSettings, setShowSettings] = useState(false);
   const [showNew, setShowNew] = useState(false);
+  const [showCopies, setShowCopies] = useState(false);
+  const closeCopies = useCallback(() => setShowCopies(false), []);
   const [showCommands, setShowCommands] = useState(false);
   const closeCommands = useCallback(() => setShowCommands(false), []);
   const closeNew = useCallback(() => setShowNew(false), []);
@@ -95,6 +101,7 @@ export function App() {
     onChoose: () => void workspace.chooseFolder(),
     onRecent: (id: string) => void workspace.openRecent(id),
     onSample: () => void workspace.openSample(),
+    onOpenCopy: () => setShowCopies(true),
     onError: workspace.showError,
   };
   const { canBeVisual } = workspace;
@@ -105,7 +112,11 @@ export function App() {
   const problemWith = useCallback(
     (action: QuickAction): string | null => {
       const isApp = action.kind === 'app';
-      if (isApp && ['new', 'open-folder', 'settings'].includes(action.app)) return null;
+      if (
+        isApp &&
+        ['new', 'open-folder', 'settings', 'second-copy', 'open-copy'].includes(action.app)
+      )
+        return null;
       if (!hasProject) return 'Open a folder or make a new document first.';
       if (isApp && action.app === 'stop-compile') {
         return isCompiling ? null : 'Nothing is being compiled now.';
@@ -134,6 +145,8 @@ export function App() {
     history: toggleHistory,
     check: () => void workspace.startCheck(),
     settings: () => setShowSettings(true),
+    'second-copy': () => setShowSettings(true),
+    'open-copy': () => setShowCopies(true),
     'document-settings': () => workspace.toggleDocumentSettings(true),
     'switch-view': () => workspace.changeMode(workspace.mode === 'code' ? 'visual' : 'code'),
     'show-in-pdf': () => void workspace.showInPdf(),
@@ -269,10 +282,24 @@ export function App() {
           onChangeUpdates={workspace.changeAutomaticUpdates}
           reviewAiEdits={workspace.reviewAiEdits}
           onChangeReview={workspace.changeReviewAiEdits}
+          copies={
+            <CopySettings
+              state={secondCopy.state}
+              hasProject={hasProject}
+              onSave={workspace.save}
+              onOpenCopy={() => {
+                // One window at a time: a second one would hide the first.
+                closeSettings();
+                setShowCopies(true);
+              }}
+            />
+          }
           onClose={closeSettings}
           onError={workspace.showError}
         />
       )}
+
+      {showCopies && <OpenCopyDialog onOpen={workspace.openCopy} onClose={closeCopies} />}
 
       {notice && (
         <div role="alert" className="flex items-center gap-2 border-b bg-banner px-3 py-1.5">
@@ -512,6 +539,8 @@ export function App() {
             <WordCount words={workspace.summary.words} selected={workspace.summary.selected} />
           )
         }
+        copyWarning={secondCopy.warning}
+        onCopyWarning={() => setShowSettings(true)}
         update={update}
         onUpdate={() => window.reda.restartToUpdate().catch(workspace.showError)}
         compileDelayMs={workspace.compileDelayMs}

@@ -1,6 +1,6 @@
 /**
  * The bar at the bottom: what the compiler is doing, a button to stop it when it takes long, how
- * long it took, a downloaded update, and the setting for the auto-compile delay.
+ * long it took, a second copy that is old, a downloaded update, and the setting for the auto-compile delay.
  */
 
 import { LoaderCircle, Square } from 'lucide-react';
@@ -16,6 +16,10 @@ interface StatusBarProps {
   unsaved: boolean;
   /** The number of words; null while no document is open. */
   count: ReactNode;
+  /** Says that the second copy is old; null while it is not. */
+  copyWarning: string | null;
+  /** Shows the settings of the second copy. */
+  onCopyWarning: () => void;
   update: UpdateState;
   onUpdate: () => void;
   compileDelayMs: number;
@@ -38,6 +42,8 @@ export function StatusBar({
   report,
   unsaved,
   count,
+  copyWarning,
+  onCopyWarning,
   update,
   onUpdate,
   compileDelayMs,
@@ -66,12 +72,22 @@ export function StatusBar({
       )}
       {unsaved && <span>Unsaved changes</span>}
       {count}
+      {copyWarning && (
+        <button
+          type="button"
+          title="Show the settings of the second copy"
+          className="truncate underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={onCopyWarning}
+        >
+          {copyWarning}
+        </button>
+      )}
       {update.phase === 'ready' && (
-        <Button size="sm" className="ml-auto h-5 text-xs" onClick={onUpdate}>
+        <Button data-update size="sm" className="ml-auto h-5 text-xs" onClick={onUpdate}>
           Restart to update to {update.version}
         </Button>
       )}
-      <label className="not-[button+&]:ml-auto flex items-center gap-1.5">
+      <label className="not-[[data-update]+&]:ml-auto flex items-center gap-1.5">
         Compile after
         <DelaySelect value={compileDelayMs} onChange={onChangeDelay} />
       </label>

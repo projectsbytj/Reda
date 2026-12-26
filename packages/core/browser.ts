@@ -17,6 +17,7 @@ export { formatForAi } from './explain/copyForAi.ts';
 export { locateFix } from './explain/fixes.ts';
 export type { BibliographyEntry, DocumentInfo } from './project/documentInfo.ts';
 export type { ImageResult } from './project/imageResult.ts';
+export * from './backup/secondCopy.ts';
 export type { SaveResult } from './project/saveResult.ts';
 export * from './review/aiChange.ts';
 export { layoutTree, type TreeLayout, type TreeLink } from './history/layoutTree.ts';

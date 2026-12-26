@@ -23,7 +23,7 @@ export type TemplateSource =
   | { folder: string };
 
 /** Creates a folder that did not exist before, with a number if the name is taken. */
-async function createFolder(parent: string, name: string): Promise<string> {
+export async function createFolder(parent: string, name: string): Promise<string> {
   for (let number = 1; ; number++) {
     const folder = path.join(parent, number === 1 ? name : `${name} ${number}`);
     try {

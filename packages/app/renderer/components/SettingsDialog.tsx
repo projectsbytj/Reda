@@ -1,9 +1,9 @@
 /**
- * The settings window: colours, compiling, the list of shortcuts, updates and AI assistants.
+ * The settings window: colours, compiling, second copies, the list of shortcuts, updates and AI assistants.
  */
 
 import { X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { Theme, UpdateState } from '../../shared/api.ts';
 import { AiSettings } from './AiSettings.tsx';
 import { DelaySelect } from './DelaySelect.tsx';
@@ -51,6 +51,8 @@ interface SettingsDialogProps {
   onChangeUpdates: (automatic: boolean) => void;
   reviewAiEdits: boolean;
   onChangeReview: (isOn: boolean) => void;
+  /** The part about second copies. */
+  copies: ReactNode;
   onClose: () => void;
   onError: (error: unknown) => void;
 }
@@ -68,6 +70,7 @@ export function SettingsDialog({
   onChangeUpdates,
   reviewAiEdits,
   onChangeReview,
+  copies,
   onClose,
   onError,
 }: SettingsDialogProps) {
@@ -118,6 +121,8 @@ export function SettingsDialog({
           <span className="text-xs text-muted-foreground">Downloads do not count.</span>
         </div>
       </div>
+
+      {copies}
 
       <h3 className="mt-6 font-semibold">Keyboard shortcuts</h3>
       <dl className="mt-2 grid grid-cols-[auto_1fr_auto_1fr] gap-x-4 gap-y-1.5">

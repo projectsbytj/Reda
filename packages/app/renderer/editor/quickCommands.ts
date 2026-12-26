@@ -21,6 +21,8 @@ export type AppAction =
   | 'history'
   | 'check'
   | 'settings'
+  | 'second-copy'
+  | 'open-copy'
   | 'document-settings'
   | 'switch-view'
   | 'show-in-pdf'
@@ -307,6 +309,18 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     'Use History at the top',
     'history',
     'Ctrl+Shift+H',
+  ),
+  app(
+    'Keep a second copy',
+    'backup usb drive cloud onedrive dropbox network safe disk',
+    'Use the gear at the top right, then Second copy',
+    'second-copy',
+  ),
+  app(
+    'Open from a second copy',
+    'backup restore recover lost usb drive cloud new computer',
+    'Use the arrow beside Open folder at the top',
+    'open-copy',
   ),
   app('New document', 'create file template start', 'Use New at the top', 'new', 'Ctrl+N'),
   app(

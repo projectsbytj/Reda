@@ -21,6 +21,7 @@ run so far.
 - Downloads LaTeX packages the first time a document uses them. After that it works offline.
 
 - Keeps older versions of a project, shows which words have changed and brings any version back.
+- Keeps a second copy of every project on a USB drive, a network drive or in a cloud folder, if you want.
 
 Your documents stay ordinary `.tex` files. Build files go in a hidden `.build` folder next to them, and
 older versions in a hidden `.reda` folder in the project.
@@ -403,10 +404,48 @@ Good to know:
 - Files larger than 50 MB are left out. A folder with more than 2000 files or 500 MB gets no history; open
   the folder of one document instead.
 - **It is not a backup.** The history is on the same disk as the document. Deleting the folder `.reda`
-  deletes the history, and nothing else.
+  deletes the history, and nothing else. See [Second copy](#second-copy-in-another-place).
 - Behind the scenes this is [Git](https://git-scm.com), which does not have to be installed. If your
   project already uses Git, Reda leaves that alone. With Git installed, you can read the history with
   `git --git-dir=.reda/history log --graph --all`.
+
+## Second copy in another place
+
+Reda can keep a copy of every project, with its version history, on a USB drive, a network drive or in a
+cloud folder. No account is needed.
+
+1. Click the gear at the top right and tick **Keep a second copy of every project in another place**.
+2. Choose a folder. One folder is enough for all projects; each gets its own folder in it.
+
+From then on, Reda updates the copy after each saved version, in the background. You can also click
+**Copy now**. If the drive is not connected, Reda waits and copies when it is back. After a day without a copy,
+the bar at the bottom says so, for example "Last second copy: 3 days ago". Click it to see why.
+
+To get a project back, also on a new computer:
+
+1. Click **Open from a second copy** on the welcome page, in the menu beside "Open folder" or in the settings.
+2. If the list is empty, choose the folder with your copies.
+3. Click the project, and choose where its new folder should go.
+
+Nothing is replaced, and the second copy stays as it is. The project then gets a second copy of its own.
+
+What is good to know:
+
+- **All files are copied**, not only those that LaTeX uses. Left out are `.build`, `.git`, `node_modules`, the
+  history of a project inside another project, lock files of Word (`~$...`) and files that the system makes, such
+  as `thumbs.db`. The settings list every other file that could not be copied, for example because another program
+  uses it.
+- **Reda deletes nothing in the copy.** What you delete or rename in the project goes to the folder `older files` in
+  the copy. So do older contents of files that the version history does not have, such as a spreadsheet. You can
+  delete that folder yourself when you need the room.
+- The copy also works without Reda: your files are in the folder `project` in it.
+- Work on the original, not in the copy. If you change something in the copy, the next one moves it to
+  `older files` or keeps it as a branch with a name such as `kept-1a2b3c4`.
+- A project that you move or rename starts a new second copy. The old one stays.
+- A folder with more than 10,000 files or 10 GB is not copied.
+- The copy has the name of your computer in it, so that you can tell copies of two computers apart.
+- When you close Reda, the last copy may take 7 seconds. What is missing then is copied the next time you open the
+  project.
 
 ## AI assistants
 

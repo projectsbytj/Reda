@@ -109,17 +109,30 @@ export class ProjectSession {
   /** Stops the compile that is running now. */
   #stopCompile: AbortController | undefined;
 
-  private constructor(root: string, compiler: CompilerAdapter) {
+  /** Asks for a new second copy, in the background. */
+  readonly #requestCopy: () => void;
+
+  private constructor(root: string, compiler: CompilerAdapter, onVersion: (root: string) => void) {
     this.#root = root;
     this.#compiler = compiler;
-    this.#history = new History(root);
+    this.#requestCopy = () => onVersion(root);
+    this.#history = new History(root, this.#requestCopy);
     this.review = new ReviewStore(root);
   }
 
-  /** Opens a folder. Throws if it does not exist. */
-  static open(folder: string, compiler: CompilerAdapter): ProjectSession {
+  /**
+   * Opens a folder. Throws if it does not exist.
+   *
+   * @param onVersion Called with the full path of the project after a version was saved, and
+   *   whenever Reda has looked for changes. It must return at once.
+   */
+  static open(
+    folder: string,
+    compiler: CompilerAdapter,
+    onVersion: (root: string) => void,
+  ): ProjectSession {
     // realpath, so that comparing paths works even if the folder was opened by a link.
-    return new ProjectSession(fs.realpathSync.native(folder), compiler);
+    return new ProjectSession(fs.realpathSync.native(folder), compiler, onVersion);
   }
 
   /** Full path of the project folder. */
@@ -503,6 +516,8 @@ export class ProjectSession {
     this.#stopWatching?.();
     this.#stop.abort();
     await this.#versionTimer.finish();
+    // Files that the history does not track can have changed without a new version.
+    this.#requestCopy();
   }
 
   /** Saves an automatic version. Writing must go on when this fails, so it never throws. */
@@ -514,6 +529,8 @@ export class ProjectSession {
       console.error('Saving a version', error);
       this.#historyProblem = error instanceof Error ? error.message : String(error);
     }
+    // Also without a new version: a folder too large for the history can have a second copy.
+    this.#requestCopy();
   }
 
   /** Adds the list of files that exist now to a list of changed files. */
