@@ -1,8 +1,8 @@
 /** Tests notes: their cards beside the text, the list of all notes, and the PDF with notes. */
 
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PDFiumLibrary } from '@hyzyla/pdfium/inline';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   answerNoteInFile,
@@ -32,6 +32,16 @@ The second paragraph is here.
 const FILES = { 'main.tex': TEXT, 'part.tex': 'A part\r\nwith words.\r\n' };
 
 let driver: AppDriver;
+
+/** The text of a PDF, with every space and line break as one space. */
+async function readPdf(file: string): Promise<string> {
+  const library = await PDFiumLibrary.init({ disableBase64Warning: true });
+  const pdf = await library.loadDocument(fs.readFileSync(file));
+  const text = [...pdf.pages()].map((page) => page.getText()).join('\n');
+  pdf.destroy();
+  library.destroy();
+  return text.replace(/\s+/g, ' ');
+}
 
 afterEach(async () => {
   const errors = driver.pageErrors;
@@ -320,12 +330,10 @@ it('lists all notes, shows answers of an assistant, and saves a PDF for a reader
   await driver.see('Saved as for reader.pdf.');
   expect(fs.statSync(target).size).toBeGreaterThan(1000);
   expect(driver.read('main.tex')).toBe(before);
-  const readPdf = (file: string) => execFileSync('pdftotext', [file, '-'], { encoding: 'utf8' });
-  if (process.platform === 'linux') {
-    expect(readPdf(target)).toMatch(/Which one\?[^]*The one in Figure 1\./);
-    expect(readPdf(target)).toContain('make this shorter');
-    expect(readPdf(path.join(project, '.build', 'main.pdf'))).not.toContain('shorter');
-  }
+  const withNotes = await readPdf(target);
+  expect(withNotes).toMatch(/Which one\?.*The one in Figure 1\./);
+  expect(withNotes).toContain('make this shorter');
+  expect(await readPdf(path.join(project, '.build', 'main.pdf'))).not.toContain('shorter');
 
   // Done in the list opens the file of the note, where Ctrl+Z brings it back.
   await panel().getByRole('listitem').filter({ hasText: 'shorter' }).getByText('Done').click();

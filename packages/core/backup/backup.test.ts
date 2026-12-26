@@ -178,19 +178,22 @@ describe('making a copy', () => {
     expect(fs.existsSync(path.join(folder, 'main.tex'))).toBe(false);
   });
 
-  it('names a file that the other drive cannot tell from another one', async () => {
-    write('Notes.txt', 'big');
-    write('notes.txt', 'small');
-    const { folder: copied, leftOut } = await copy();
-    // On a Windows drive there is only one of them. The test needs a drive that knows both.
-    expect(leftOut).toEqual([]);
-    // Now it looks like a drive that finds a file also with other capitals.
-    write('REDA-COPY.JSON', '{}', copied);
-    write('notes.txt', 'changed');
-    expect((await copy()).leftOut).toEqual([
-      { file: 'notes.txt', reason: expect.stringContaining('the same name as Notes.txt') },
-    ]);
-  });
+  // A Windows drive cannot hold both files, so the test cannot make them there.
+  it.skipIf(process.platform === 'win32')(
+    'names a file that the other drive cannot tell from another one',
+    async () => {
+      write('Notes.txt', 'big');
+      write('notes.txt', 'small');
+      const { folder: copied, leftOut } = await copy();
+      expect(leftOut).toEqual([]);
+      // Now it looks like a drive that finds a file also with other capitals.
+      write('REDA-COPY.JSON', '{}', copied);
+      write('notes.txt', 'changed');
+      expect((await copy()).leftOut).toEqual([
+        { file: 'notes.txt', reason: expect.stringContaining('the same name as Notes.txt') },
+      ]);
+    },
+  );
 
   it('follows branches that come and go, and refs that Git has packed', async () => {
     await history.record('automatic', 'Automatic');

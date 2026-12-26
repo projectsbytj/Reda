@@ -44,6 +44,12 @@ async function turnOn(place: string): Promise<void> {
   await driver.see(/^Last copy of this project/);
 }
 
+/** Closes the settings. While they disappear, their keyboard shortcut does nothing. */
+async function closeSettings(): Promise<void> {
+  await driver.page.keyboard.press('Escape');
+  await driver.page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'hidden' });
+}
+
 /** The files of the only copy in a folder. */
 async function copied(place: string, file: string): Promise<string> {
   const [found] = await listCopies(place);
@@ -61,13 +67,13 @@ describe('second copies', () => {
     await driver.page.keyboard.press('Control+,');
     await settings.getByLabel('Keep a second copy of every project').click();
     await settings.getByText(/is inside this project/).waitFor();
-    await driver.page.keyboard.press('Escape');
+    await closeSettings();
 
     await turnOn(place);
     expect(await copied(place, 'main.tex')).toBe(doc('Hello.'));
     expect(await copied(place, 'data.xlsx')).toBe('numbers');
     await settings.getByText(/on the same disk/).waitFor();
-    await driver.page.keyboard.press('Escape');
+    await closeSettings();
 
     await driver.typeAfter('Hello', ' More.');
     await driver.page.keyboard.press('Control+,');
@@ -86,10 +92,10 @@ describe('second copies', () => {
     });
     await settings.getByRole('button', { name: 'Copy now' }).click();
     await settings.getByText(/not there now/).waitFor();
-    await driver.page.keyboard.press('Escape');
+    await closeSettings();
     await driver.page.locator('footer').getByText('Last second copy: 3 days ago').click();
     await settings.waitFor();
-    await driver.page.keyboard.press('Escape');
+    await closeSettings();
 
     fs.renameSync(`${place} away`, place);
     await driver.typeAfter('More', ' Last words.');
@@ -108,7 +114,7 @@ describe('second copies', () => {
     });
     const place = makeFolder('usb');
     await turnOn(place);
-    await driver.page.keyboard.press('Escape');
+    await closeSettings();
     await driver.typeAfter('One', ' Two.');
     await driver.close();
     const usb = path.join(driver.folder, '..', `reda usb ${process.pid}`);

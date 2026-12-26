@@ -8,6 +8,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
 import type {
   CompileProgress,
   CompilerAdapter,
@@ -195,11 +196,11 @@ export class TectonicAdapter implements CompilerAdapter {
       // The program can stop before it has read everything, which its exit code tells.
       child.stdin?.on('error', () => {});
       child.stdin?.end(request.text);
-      child.stdout!.setEncoding('utf8').on('data', (text: string) => {
+      readInTurns(child.stdout!, (text) => {
         addOutput(text);
         printed.add(text);
       });
-      child.stderr!.setEncoding('utf8').on('data', (text: string) => {
+      readInTurns(child.stderr!, (text) => {
         // LaTeX's line is often unfinished when an error appears, which needs a line of its own.
         addOutput(output === '' || output.endsWith('\n') ? text : `\n${text}`);
         warned.add(text);
@@ -223,6 +224,21 @@ export class TectonicAdapter implements CompilerAdapter {
       });
     });
   }
+}
+
+/**
+ * Reads what a program prints, and lets everything else in Reda happen in between.
+ *
+ * On Windows, Node.js goes on reading for as long as there is more to read. An endless document
+ * can print faster than that. Then no timer and no click would ever get its turn, and the compile
+ * could never be stopped. So each piece is followed by a pause until the others had theirs.
+ */
+function readInTurns(stream: Readable, onText: (text: string) => void): void {
+  stream.setEncoding('utf8').on('data', (text: string) => {
+    onText(text);
+    stream.pause();
+    setImmediate(() => stream.resume());
+  });
 }
 
 /**

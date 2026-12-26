@@ -66,7 +66,8 @@ async function call(name: string, args: Record<string, unknown> = {}) {
 }
 
 beforeEach(async () => {
-  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'reda-mcp-'));
+  // The long name. GitHub's Windows computers give a short one (RUNNER~1), which Reda never uses.
+  folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'reda-mcp-')));
   project = path.join(folder, 'report');
   fs.mkdirSync(project);
   fs.writeFileSync(path.join(project, 'main.tex'), '\\documentclass{article}\n\\input{part}\n');

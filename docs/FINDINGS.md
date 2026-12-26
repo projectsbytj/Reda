@@ -427,3 +427,10 @@ settings, 2344 comparisons, no difference. `\pebi`, `\exbi`, `\zebi` and `\yobi`
 - **CRLF, a BOM and UTF-16 with a BOM print correctly.** In Windows-1252 files, letters such as `ü` are lost.
 - **Long lines break at spaces.** A word of 400 letters runs into the margin.
 - **5000 lines make 101 pages in 5 s.** An empty file prints an empty frame, and a missing file stops LaTeX.
+
+## Checks of the 14 fixes and features on GitHub (2026-12-26, Windows Server 2025 and Ubuntu 24.04)
+
+- **On Windows, Node.js reads the output of a program without a pause while there is more to read** (the loop in
+  `uv__process_pipe_read_req` of libuv 1.52.1; on Linux it stops after some pieces). A document that prints forever
+  blocked everything, also the time limit that should stop it. `tectonicAdapter.ts` now pauses after each piece.
+- **A Windows drive cannot hold `Notes.txt` and `notes.txt` together**, so the test about such files only runs on Linux.
