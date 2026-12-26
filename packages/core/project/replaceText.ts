@@ -6,6 +6,7 @@
  */
 
 import fs from 'node:fs/promises';
+import { readNotes } from '../latex/noteFormat.ts';
 import type { Range } from '../latex/scanLatex.ts';
 import { encodeText, ProjectFileError, readTextFile, resolveInside } from './projectFiles.ts';
 
@@ -33,13 +34,20 @@ export async function replaceText(
   const replacement = newText.replaceAll('\r\n', '\n');
 
   if (find === '') throw new ProjectFileError('The text to replace is empty. Nothing was changed.');
-  const start = text.indexOf(find);
-  if (start === -1) {
+  const places: number[] = [];
+  for (let at = text.indexOf(find); at !== -1; at = text.indexOf(find, at + 1)) places.push(at);
+  // A note repeats the words that it is about, and those of the text itself are meant.
+  const notes = places.length > 1 ? readNotes(text) : [];
+  const outside = places.filter(
+    (at) => !notes.some((note) => note.from <= at && at + find.length <= note.to + 1),
+  );
+  const start = outside[0] ?? places[0];
+  if (start === undefined) {
     throw new ProjectFileError(
       `The text to replace was not found in ${file}. It must match exactly, including spaces and line breaks; the file may have changed since it was read. Nothing was changed.`,
     );
   }
-  if (text.includes(find, start + 1)) {
+  if ((outside.length || places.length) > 1) {
     throw new ProjectFileError(
       `The text to replace appears more than once in ${file}. Include more of the text around it. Nothing was changed.`,
     );

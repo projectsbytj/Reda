@@ -29,7 +29,9 @@ export type AppAction =
   | 'find'
   | 'find-in-files'
   | FileCommand
-  | 'find-in-pdf';
+  | 'find-in-pdf'
+  | 'notes'
+  | 'save-notes-pdf';
 
 export type QuickAction =
   | { kind: 'insert'; insert: InsertKind }
@@ -199,6 +201,10 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     code: '\\cite{watson1953}',
   }),
   insert('footnote', 'Use the Insert menu', { code: '\\footnote{The note.}' }),
+  insert('note', 'Select the words, then click Note above the editor', {
+    code: '% Note by You on "these words"\n% | Is this right?\nThe paragraph with these words.',
+    shortcut: 'Ctrl+Shift+N',
+  }),
   insert('value', 'Select a number, then use the button next to it, or the Insert menu'),
   insert('contents', 'Use the Insert menu', { code: '\\tableofcontents' }),
   insert('page-break', 'Use the Insert menu', { code: '\\newpage' }),
@@ -237,8 +243,8 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     '\\usepackage[hidelinks]{hyperref}',
   ),
   byHand(
-    'Comment',
-    'note hide hidden text ignore',
+    'Hidden text in the code',
+    'comment note hide ignore',
     'In the code view, start with %. The PDF does not show the rest of the line',
     '% Only for me',
   ),
@@ -264,6 +270,18 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     'stop-compile',
   ),
   app('Save PDF', 'export download', 'Use Save PDF above the preview', 'save-pdf', 'Ctrl+Shift+S'),
+  app(
+    'All notes',
+    'list comments remarks open review reader',
+    'Use Notes above the editor',
+    'notes',
+  ),
+  app(
+    'Save PDF with notes',
+    'export comments margin reader supervisor',
+    'Use the menu next to Save PDF',
+    'save-notes-pdf',
+  ),
   app('Print', 'paper printer', 'Use the menu next to Save PDF', 'print', 'Ctrl+P'),
   app('Find and replace', 'search word text', 'Press the shortcut in the text', 'find', 'Ctrl+F'),
   app(

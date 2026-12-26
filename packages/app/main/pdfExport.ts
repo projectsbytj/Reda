@@ -8,7 +8,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { dialog, shell, type BrowserWindow } from 'electron';
-import { documentTitle, fileNameFor, ProjectFileError } from '@reda/core';
+import { documentTitle, fileNameFor, ProjectFileError, type NotesPdf } from '@reda/core';
 import type { BuiltPdf } from './projectSession.ts';
 import { readSettings, updateSettings } from './settings.ts';
 
@@ -92,6 +92,37 @@ export async function saveVersions(
   }
   for (const { name, data } of files) await write(path.join(folder, name), data);
   return files.map(({ name }) => name);
+}
+
+/**
+ * Saves a PDF with the notes in its margin. The place is asked for every time, and is not the one
+ * of the normal PDF, so that the notes never reach a reader by accident.
+ *
+ * @param document Full path of the main document.
+ * @param make Makes the PDF, or returns null if the project closes. Called after the user has
+ *   chosen the place, because it takes a moment.
+ * @returns Null if the user cancels or closes the project.
+ */
+export async function saveNotesPdf(
+  window: BrowserWindow,
+  document: string,
+  make: () => Promise<NotesPdf | null>,
+): Promise<{ name: string; isBesideText: boolean } | null> {
+  const own = path.basename(document, path.extname(document));
+  const title = documentTitle(await fs.readFile(document, 'utf8'));
+  const choice = await dialog.showSaveDialog(window, {
+    title: 'Save PDF with notes',
+    defaultPath: path.join(
+      path.dirname(document),
+      `${fileNameFor(title ?? '', own)} - with notes.pdf`,
+    ),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (choice.canceled || !choice.filePath) return null;
+  const made = await make();
+  if (!made) return null;
+  await write(choice.filePath, made.data);
+  return { name: path.basename(choice.filePath), isBesideText: made.isBesideText };
 }
 
 /**

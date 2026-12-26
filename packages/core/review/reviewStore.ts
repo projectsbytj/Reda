@@ -17,7 +17,14 @@ import {
 } from '../project/projectFiles.ts';
 import { withLock } from '../project/withLock.ts';
 import type { Range } from '../latex/scanLatex.ts';
-import { addEdit, findChanges, undoChanges, type AiChange, type ReviewedFile } from './aiChange.ts';
+import {
+  addEdit,
+  findChanges,
+  followEdit,
+  undoChanges,
+  type AiChange,
+  type ReviewedFile,
+} from './aiChange.ts';
 
 const FILE_NAME = 'ai-changes.json';
 const BUSY = 'Another program is changing this project. Try again in a moment.';
@@ -77,6 +84,22 @@ export class ReviewStore {
       const changes = addEdit(text, old, edit, randomUUID);
       return [...files.filter((entry) => entry !== known), { file, isNew: false, changes }];
     });
+  }
+
+  /**
+   * Keeps the changes of a file at their places when something else in it changes that the user
+   * does not have to decide about, such as an answer to a note. Call it like addEdit.
+   */
+  async follow(file: string, text: string, edit: Range & { insert: string }): Promise<void> {
+    // Without a waiting change, not even the hidden folder is needed.
+    if (!(await this.#read()).some((entry) => entry.file === file)) return;
+    await this.#update((files) =>
+      files.map((entry) =>
+        entry.file === file
+          ? { ...entry, changes: followEdit(text, findChanges(text, entry.changes), edit) }
+          : entry,
+      ),
+    );
   }
 
   /** Remembers a file that the assistant has created. */

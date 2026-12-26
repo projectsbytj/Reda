@@ -138,7 +138,10 @@ export class AppDriver {
     } catch (error) {
       // Says what the window showed instead, because the window is gone when someone reads this.
       const shown = await this.page
-        .evaluate(() => `${document.readyState}: ${document.body.innerText.slice(0, 1000)}`)
+        .evaluate(
+          () =>
+            `${location.href} ${document.readyState}: ${document.body.innerText.slice(0, 1000)}`,
+        )
         .catch(String);
       throw new Error(`Waited for ${pattern}. ${this.pageErrors.join(' ')}\n${shown}`, {
         cause: error,

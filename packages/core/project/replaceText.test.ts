@@ -28,6 +28,13 @@ describe('replaceText', () => {
     expect(fs.readFileSync(file, 'utf8')).toContain("$x$ $& $1 $'");
   });
 
+  it('means the text itself if a note repeats it', async () => {
+    const note = '% Note by You on "one"\r\n% | why one?\r\n';
+    fs.writeFileSync(file, note + original);
+    await replaceText(root, 'main.tex', 'one', '1');
+    expect(fs.readFileSync(file, 'utf8')).toBe(note + original.replace('one', '1'));
+  });
+
   it.each([
     ['missing text', 'four', /not found/],
     ['text that appears twice', 'two', /more than once/],

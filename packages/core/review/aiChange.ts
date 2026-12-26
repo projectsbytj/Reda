@@ -151,6 +151,28 @@ export function addEdit(
     .map((change) => placeChange(after, change));
 }
 
+/**
+ * Moves the changes along with an edit that is not one of them, such as an answer to a note.
+ *
+ * @param text The text before the edit.
+ * @param changes The changes in that text, as findChanges returns them.
+ */
+export function followEdit(
+  text: string,
+  changes: readonly AiChange[],
+  edit: Range & { insert: string },
+): AiChange[] {
+  const after = text.slice(0, edit.from) + edit.insert + text.slice(edit.to);
+  const shift = edit.insert.length - (edit.to - edit.from);
+  return changes.map((change) => {
+    if (edit.to <= change.from) return placeChange(after, { ...change, from: change.from + shift });
+    if (edit.from >= endOf(change)) return placeChange(after, change);
+    const from = Math.min(change.from, edit.from);
+    const to = Math.max(endOf(change), edit.to) + shift;
+    return placeChange(after, { ...change, from, newText: after.slice(from, to) });
+  });
+}
+
 /** Returns the text without any of the changes. */
 export function undoChanges(text: string, changes: readonly AiChange[]): string {
   return withoutChanges(text, { from: 0, to: text.length }, changes);

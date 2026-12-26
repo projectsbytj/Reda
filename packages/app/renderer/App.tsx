@@ -17,6 +17,7 @@ import { HistoryPage } from './components/HistoryPage.tsx';
 import { DataDialog } from './components/DataDialog.tsx';
 import { TableUpdateBar } from './components/TableUpdateBar.tsx';
 import { InsertPicker } from './components/InsertPicker.tsx';
+import { NotesPanel } from './components/NotesPanel.tsx';
 import { NewDocumentDialog } from './components/NewDocumentDialog.tsx';
 import { OpenCopyDialog } from './components/OpenCopyDialog.tsx';
 import { Outline } from './components/Outline.tsx';
@@ -36,6 +37,7 @@ import {
   ResizablePanelGroup,
 } from './components/ui/resizable.tsx';
 import type { AppAction, QuickAction } from './editor/quickCommands.ts';
+import { useNotes } from './state/useNotes.ts';
 import { useFiles } from './state/useFiles.ts';
 import { useSecondCopy } from './state/useSecondCopy.ts';
 import { useUpdates } from './state/useUpdates.ts';
@@ -48,6 +50,7 @@ const TILE = 'h-full overflow-hidden border-2 bg-background focus-within:border-
 export function App() {
   const workspace = useWorkspace();
   const files = useFiles(workspace);
+  const notes = useNotes(workspace);
   const update = useUpdates();
   const secondCopy = useSecondCopy();
   const { project, openFile, report, activity, notice, showsHistory } = workspace;
@@ -124,13 +127,14 @@ export function App() {
       if (isApp && action.app === 'history') return null;
       if (showsHistory) return 'Close the version history first.';
       const needsPdf =
-        isApp && ['save-pdf', 'print', 'show-in-pdf', 'find-in-pdf'].includes(action.app);
+        isApp &&
+        ['save-pdf', 'save-notes-pdf', 'print', 'show-in-pdf', 'find-in-pdf'].includes(action.app);
       if (needsPdf && !hasPdf) return 'There is no PDF yet.';
       if (isApp && action.app === 'find-in-files') return null;
       if (isApp && action.app === 'find-in-pdf') return null;
       if (!openFile) return 'Open a file first.';
       const needsDocument =
-        !isApp || ['document-settings', 'switch-view', 'show-in-pdf'].includes(action.app);
+        !isApp || ['document-settings', 'switch-view', 'show-in-pdf', 'notes'].includes(action.app);
       return needsDocument && !canBeVisual ? 'Open a .tex file first.' : null;
     },
     [canBeVisual, hasPdf, hasProject, isCompiling, openFile, showsHistory],
@@ -139,6 +143,8 @@ export function App() {
     compile: workspace.compileNow,
     'stop-compile': workspace.stopCompile,
     'save-pdf': () => void workspace.savePdf(false),
+    'save-notes-pdf': () => void workspace.saveNotesPdf(),
+    notes: notes.openNotes,
     print: () => void workspace.print(),
     new: () => setShowNew(true),
     'open-folder': () => void workspace.chooseFolder(),
@@ -395,6 +401,10 @@ export function App() {
                     onSettings={() =>
                       workspace.toggleDocumentSettings(!workspace.showsDocumentSettings)
                     }
+                    onNote={workspace.addNote}
+                    noteCount={notes.notes.length}
+                    showsNotes={notes.showsNotes}
+                    onNotes={notes.toggleNotes}
                     onShowInPdf={workspace.pdf ? () => void workspace.showInPdf() : null}
                   />
                   {workspace.showsDocumentSettings && openFile && workspace.canBeVisual && (
@@ -421,6 +431,16 @@ export function App() {
                       onRemove={workspace.removeValue}
                       onInsert={workspace.insertValue}
                       onClose={workspace.closeValues}
+                    />
+                  )}
+                  {notes.showsNotes && openFile && workspace.canBeVisual && (
+                    <NotesPanel
+                      notes={notes.notes}
+                      name={notes.name}
+                      onName={workspace.changeNoteName}
+                      onShow={notes.showNote}
+                      onDone={notes.finishNote}
+                      onClose={notes.closeNotes}
                     />
                   )}
                   {files.showsSearch && project && (
@@ -509,6 +529,8 @@ export function App() {
                 versions={workspace.summary.versions}
                 onShowVersion={(name) => void workspace.changeVersion({ kind: 'show', name })}
                 onSaveVersions={() => void workspace.saveVersions()}
+                noteCount={notes.notes.length}
+                onSaveNotes={() => void workspace.saveNotesPdf()}
                 onPrint={() => void workspace.print()}
                 onShowSaved={workspace.showSavedPdf}
                 onError={workspace.showError}

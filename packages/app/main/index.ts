@@ -23,6 +23,8 @@ const VERSION_TIMEOUT_MS = 10_000;
 /** How often Reda tries to load its own page, and the pause before each new attempt. */
 const LOAD_ATTEMPTS = 5;
 const LOAD_PAUSE_MS = 200;
+/** After this time without an interface, Reda loads the page again. */
+const LOAD_TIMEOUT_MS = 10_000;
 
 // During development electron-vite serves the page, so edits appear at once. The packaged
 // app ignores this variable on purpose: otherwise anyone able to set it could load their
@@ -74,18 +76,32 @@ function createWindow(): void {
  * Loads Reda's own page.
  *
  * Rarely, about once in a hundred starts in the tests, Electron reports ERR_UNEXPECTED although
- * the page is there. The window would then never appear, so Reda simply tries again.
+ * the page is there, or the page stays empty. The window would then be useless, so Reda tries
+ * again. A page that shows something is never loaded again, because it can have unsaved text.
  */
 async function loadInterface(window: BrowserWindow): Promise<void> {
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   for (let attempt = 1; attempt <= LOAD_ATTEMPTS && !window.isDestroyed(); attempt++) {
-    try {
-      await window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`);
-      return;
-    } catch (error) {
-      console.error(`Loading the interface, attempt ${attempt}`, error);
-      await new Promise((resolve) => setTimeout(resolve, LOAD_PAUSE_MS));
-    }
+    const loading = window
+      .loadURL(devUrl ?? `${APP_ORIGIN}/index.html`)
+      .catch((error: unknown) => console.error(`Loading the interface, attempt ${attempt}`, error));
+    await Promise.race([loading, pause(LOAD_TIMEOUT_MS)]);
+    await pause(LOAD_PAUSE_MS);
+    if (window.isDestroyed() || (await hasInterface(window))) return;
+    console.error(`The interface is empty after attempt ${attempt}`);
   }
+}
+
+/** True when React has drawn something in the page. */
+async function hasInterface(window: BrowserWindow): Promise<boolean> {
+  const check = window.webContents
+    .executeJavaScript('(document.getElementById("root")?.childElementCount ?? 0) > 0')
+    .then(Boolean, () => false);
+  // A page that is still loading does not answer.
+  return Promise.race([
+    check,
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), LOAD_TIMEOUT_MS)),
+  ]);
 }
 
 /**

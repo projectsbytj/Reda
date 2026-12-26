@@ -370,3 +370,15 @@ Nothing here was tried with a real USB drive, a network drive, a cloud program o
   command that is defined twice.
 - **Rows:** four parts of 30 % with `\hfill` make rows of 3 and 1. Between two parts, a line break in the code is a
   space of about 1 % of the text width, so two parts of 50 % only fit beside each other without it.
+
+## Notes in the text (2026-12-26, Linux, Tectonic 0.17.0)
+
+- **The PDF is the same with and without notes.** 30 notes in paragraphs, headings, a footnote, lists, equations, captions, tables,
+  verbatim text and `align`, one with a line of 17,500 characters: `pdftotext -bbox` gives the same words at the same places, with
+  LF and with CRLF.
+- **In the PDF with notes, no word of the text moved** in an article with margins of 2.5 cm and one with two columns (29
+  notes, two included files). `babel` with French, KOMA-Script, `fancyhdr` with landscape pages, beamer, IEEEtran, memoir
+  and `siunitx` also had their notes beside the text. It took about 0.6 s for small documents.
+- **`\pdfpagewidth` and `\pdfpageheight` are 0 if no package sets them**, and the page is then letter paper.
+- **KOMA-Script and IEEEtran write the paper size on every page themselves**, so the new width has to be written on every page
+  too.

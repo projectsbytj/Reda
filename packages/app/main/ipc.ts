@@ -16,6 +16,7 @@ import {
   type WebContents,
 } from 'electron';
 import {
+  cleanAuthor,
   findDoi,
   MERGE_CHOICES,
   type MergeChoice,
@@ -46,7 +47,7 @@ import {
   newDocumentOptions,
   removeOwnTemplate,
 } from './newDocuments.ts';
-import { saveVersions, savedPdf, savePdf, showSavedPdf } from './pdfExport.ts';
+import { saveNotesPdf, saveVersions, savedPdf, savePdf, showSavedPdf } from './pdfExport.ts';
 import { ProjectSession } from './projectSession.ts';
 import { findRecent, folderOf, listRecent, rememberFolder } from './recentFolders.ts';
 import { prepareSample } from './sample.ts';
@@ -457,6 +458,14 @@ export function registerIpcHandlers(options: IpcOptions): void {
     );
   });
 
+  handle(IpcChannel.saveNotesPdf, async (event, rootFile) => {
+    const session = currentSession();
+    const file = text(rootFile);
+    return saveNotesPdf(windowOf(event), session.fullPath(file), () =>
+      session.pdfWithNotes(file, reportTo(event.sender)),
+    );
+  });
+
   handle(IpcChannel.changeVersion, async (_event, rootFile, change) => {
     const { kind, name } = Object(change) as Record<string, unknown>;
     if (kind !== 'add' && kind !== 'remove' && kind !== 'show') {
@@ -543,15 +552,14 @@ export function registerIpcHandlers(options: IpcOptions): void {
   });
 
   handle(IpcChannel.getSettings, async () => {
-    const { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits } =
+    const { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits, noteName } =
       await readSettings();
-    return { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits };
+    return { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits, noteName };
   });
 
   handle(IpcChannel.saveSettings, async (_event, settings) => {
-    const { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits } = Object(
-      settings,
-    ) as Record<string, unknown>;
+    const { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits, noteName } =
+      Object(settings) as Record<string, unknown>;
     const delay = compileDelayMs === undefined ? null : number(compileDelayMs);
     const limit = compileLimitMs === undefined ? null : readCompileLimit(number(compileLimitMs));
     if (theme !== undefined && !isTheme(theme)) throw new TypeError('Expected a theme');
@@ -563,6 +571,7 @@ export function registerIpcHandlers(options: IpcOptions): void {
       ...(theme && { theme }),
       ...(typeof automaticUpdates === 'boolean' && { automaticUpdates }),
       ...(typeof reviewAiEdits === 'boolean' && { reviewAiEdits }),
+      ...(typeof noteName === 'string' && { noteName: cleanAuthor(noteName) }),
     }));
     // An assistant's compiles have the same limit.
     if (limit !== null && session) await shareFolder(session.folder, options.tectonicPath);

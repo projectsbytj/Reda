@@ -800,3 +800,46 @@ can still follow. The code is in `packages/core/backup`, and `copyFolder.ts` sta
   are the choice of the author. A mention of a part counts for the figure.
 - **The code changes come from a comparison of the old and the new code of the figure**, word by word. So only
   different words are replaced, and marks elsewhere in the figure stay.
+
+## Notes in the text (2026-12-26)
+
+- **A note is a comment on lines of its own, above the paragraph.** LaTeX skips such a line with its line break, so nothing in
+  the PDF moves. A comment at the end of a line would swallow the line break, which is a space. Another file for the notes
+  would lose them as soon as the text is changed or moved by another program.
+- **Every line of the text starts with `% |`.** So a note can contain anything, also an empty line, `%` or `% !TEX root`,
+  which other programs would obey. A first line without a `|` line below it is a normal comment.
+- **The place is the quoted words and which time they appear in the paragraph**, not a position: positions are wrong after the first
+  edit by hand. The quote is the text that a reader sees, so making a word bold or breaking a line changes nothing.
+  Longer quotes are shortened in the middle.
+- **If the words are gone, the note stays at its paragraph** and shows them. Longer quotes, of at least twelve characters and two
+  words, are also looked for in the three paragraphs on each side, for text that was moved by hand. If they are there
+  more than once, Reda does not guess.
+- **Tables, figures, equations and verbatim text have their notes in front of the whole block.** Inside, a comment can be
+  printed or break the block. Notes in a list item go above the item.
+- **There is no number in the file for each note.** It would mean nothing to a person, and two copies would have the same. The
+  assistant gets a short fingerprint of the content instead, which is different after the note was changed.
+- **A deleted paragraph takes its notes along, with a message that stays.** Without it, the note would be about the next
+  paragraph. Text that is only replaced keeps the note, because the note is often the reason for the change. Cutting
+  puts the notes on the clipboard, copying does not: the same question twice helps nobody.
+- **The scanner leaves the notes out before it reads the text**, and adds them afterwards. Otherwise a comment before the first item
+  or in front of a heading would change how the visual view shows it. Other comments are shown as before.
+- **Ctrl+Shift+N, not Ctrl+Alt+M as in Word**: AltGr is Ctrl+Alt, and AltGr+M types µ on a German keyboard. The note is not in the
+  list after `/`, because an empty line has no words.
+- **Answers and "done" by an assistant are not changes to review.** They are not in the PDF, and they are visible on the card. The
+  version before them is still kept, and marked changes in the same file move along with them.
+- **The assistant's tool for replacing text ignores matches in notes** when the text is also outside of them. A note repeats
+  the words that it is about, so nearly every such edit would otherwise be refused as not clear.
+
+### The PDF with notes
+
+- **The page becomes wider, and the text stays.** `todonotes` and `\marginpar` are not possible in captions, tables and
+  footnotes, and a margin of 2.5 cm is too narrow to read. LaTeX writes down where two invisible marks land, and draws the
+  notes in the next run, which it does anyway.
+- **The files are put together in one text for the compiler's standard input.** So no file of the user is touched and no copy
+  has to be kept up to date. Only files with notes are put in; the others are still read by LaTeX. `\include` becomes
+  its text between two `\clearpage`, `\includeonly` still counts, and the build files are in `.build/notes`.
+- **No marks inside equations, verbatim text, special table columns and unknown environments.** The number is in front of them. Headings and
+  captions get their own short form without marks, so that the lists at the front are the same.
+- **If the document does not compile with the marks, all notes go on a last page**, and Reda says so. Files read with `\subfile`
+  always have theirs there.
+- **Characters that the fonts of the document do not have are printed as `[?]`**, so that nobody thinks that nothing was there.

@@ -44,6 +44,11 @@ describe('searchQuickCommands', () => {
     ['two images next to each other', 'Side by side'],
     ['subfigure', 'Side by side'],
     ['table of contents', 'Table of contents'],
+    ['note', 'Note'],
+    ['add a comment', 'Note'],
+    ['footnote', 'Footnote'],
+    ['all notes', 'All notes'],
+    ['pdf with notes', 'Save PDF with notes'],
     ['import from google docs', 'Paste text from Word'],
   ])('finds "%s"', (query, label) => {
     expect(first(query)).toBe(label);
