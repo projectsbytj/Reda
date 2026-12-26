@@ -295,3 +295,60 @@ describe('jumping between PDF and source', () => {
     await app.see('Page 2 of 2');
   });
 });
+
+it('keeps the bar above the editor in one row, with every button', async () => {
+  await start({
+    'main.tex': String.raw`\documentclass{article}
+\newif\ifheavy
+\begin{document}
+Hello.
+\end{document}
+`,
+  });
+  const { page } = driver;
+  const bar = page.getByRole('toolbar', { name: 'Editor' });
+  const height = async () => (await bar.boundingBox())!.height;
+  /** The names of the buttons that are not in the menu "More". */
+  const direct = () =>
+    bar.locator(':scope > button').evaluateAll((all) => all.map((one) => one.ariaLabel));
+  const settings = page.getByRole('button', { name: 'Document settings', exact: true });
+
+  await driver.resize(1280, 800);
+  await expect.poll(height).toBeLessThan(40);
+  await expect.poll(async () => bar.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0);
+  expect(await direct()).toEqual([
+    'Bold',
+    'Italic',
+    'Bullet list',
+    'Numbered list',
+    'Centered equation',
+    'Equation in the text',
+    'Insert',
+    'Note',
+    'All notes (0)',
+    'Document settings',
+    'Show in PDF',
+  ]);
+
+  await driver.resize(1000, 800);
+  await expect.poll(height).toBeLessThan(40);
+  await expect.poll(direct).toContain('More');
+  expect(await direct()).not.toContain('Document settings');
+  await bar.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: /^Show in PDF/ }).waitFor();
+  await settings.click();
+  await page.getByRole('region', { name: 'Document settings' }).waitFor();
+
+  await driver.resize(800, 800);
+  await page.locator('.cm-line', { hasText: 'Hello.' }).click();
+  await expect.poll(height).toBeLessThan(40);
+  await bar.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: /^Note/ }).waitFor();
+  await page.getByRole('button', { name: 'Bullet list', exact: true }).click();
+  expect(await driver.saved()).toContain('\\item Hello.');
+
+  await driver.resize(1900, 800);
+  await expect.poll(direct).not.toContain('More');
+  await settings.click();
+  await expect.poll(() => bar.innerText()).toMatch(/Insert\s+Note/);
+});
