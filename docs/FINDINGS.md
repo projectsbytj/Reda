@@ -409,3 +409,21 @@ settings, 2344 comparisons, no difference. `\pebi`, `\exbi`, `\zebi` and `\yobi`
   two columns and IEEEtran. It continued on the next page or column. In two columns, LaTeX warns that a column is not full
   ("Underfull \vbox").
 - **Reading the symbols of a text with 490,000 characters** and 10,000 formulas took about 0.1 s.
+
+## Program code from a file (2026-12-26, Linux, Tectonic 0.17.0)
+
+- **Characters from U+0100 on are printed before the letters around them**, and LaTeX says nothing. With `firstline`, those of the
+  skipped lines are printed too, and move the line numbers. Characters below U+0100, such as `ü` and `µ`, are right.
+- **A `literate` table alone is not enough.** The characters also have to be made active in `listings`. With both, U+0100 to
+  U+2FFF are right, and 30 listings compiled in 1.3 s. Asian characters and emoji are still missing.
+- **The typewriter font (`lmmono`) has no small Greek letters and few maths signs.** It has capital Greek letters, quotation marks,
+  arrows, `€`, `∞` and `√`.
+- **Languages:** all names that Reda writes compiled. JavaScript, TypeScript, Julia and Rust do not exist, and LaTeX stops.
+  Lua and C# need a dialect: `[5.3]Lua` and `[Sharp]C`.
+- **A listing without a caption has no number**, and `\ref` prints the number of the section. A `lstlisting` in the text with a
+  caption counts together with the files.
+- **A `]` in the caption** makes `listings` take the text before it as the short caption. Braces around the whole caption do not
+  help, braces around the `]` do.
+- **CRLF, a BOM and UTF-16 with a BOM print correctly.** In Windows-1252 files, letters such as `ü` are lost.
+- **Long lines break at spaces.** A word of 400 letters runs into the margin.
+- **5000 lines make 101 pages in 5 s.** An empty file prints an empty frame, and a missing file stops LaTeX.

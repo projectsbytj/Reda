@@ -566,3 +566,65 @@ describe('merging', () => {
     expect([read('a.tex'), read('b.tex')]).toEqual(['A', 'B2']);
   });
 });
+
+describe('program code', () => {
+  const save = () => history.record('automatic', 'Automatic');
+
+  it('keeps the files that a document prints, and brings them back', async () => {
+    write('main.tex', '\\documentclass{article} \\lstinputlisting{code/a.m}');
+    write('code/a.m', 'one');
+    write('tool/other.py', 'x');
+    await save();
+    const first = await newest();
+    write('code/a.m', 'two');
+    expect(await save()).toBe(true);
+    expect((await history.compare(first)).map(({ file, status }) => [file, status])).toEqual([
+      ['code/a.m', 'changed'],
+    ]);
+    await history.restore(first);
+    expect(read('code/a.m')).toBe('one');
+    expect(runGit('--git-dir=.reda/history', 'ls-tree', '-r', '--name-only', 'HEAD')).toBe(
+      'code/a.m\nmain.tex',
+    );
+  });
+
+  it('is not disturbed by a large program in the same folder', async () => {
+    write('main.tex', '\\documentclass{article}');
+    for (let index = 0; index < 2100; index++) write(`src/${index}.py`, `${index}`);
+    expect(await save()).toBe(true);
+  });
+
+  it('keeps a file that was taken out of the document, until it is deleted', async () => {
+    write('main.tex', '\\documentclass{article} \\lstinputlisting{a.m}');
+    write('a.m', 'one');
+    await save();
+    const first = await newest();
+    write('main.tex', '\\documentclass{article}');
+    await save();
+    expect((await history.compare(first)).map(({ file }) => file)).toEqual(['main.tex']);
+    fs.rmSync(path.join(root, 'a.m'));
+    await save();
+    await history.restoreFile(first, 'a.m');
+    expect(read('a.m')).toBe('one');
+  });
+
+  it('saves a file before an older version replaces it', async () => {
+    write('main.tex', '\\documentclass{article}');
+    await save();
+    const empty = await newest();
+    write('main.tex', '\\documentclass{article} \\lstinputlisting{a.m}');
+    write('a.m', 'one');
+    await save();
+    const listed = await newest();
+    await history.restore(empty);
+    // No document prints it now, but it is still there and can change.
+    write('a.m', 'two');
+    await history.restore(listed);
+    expect(read('a.m')).toBe('one');
+    const { versions } = await history.list();
+    const texts = await Promise.all(
+      versions.map(async ({ id }) => runGit('--git-dir=.reda/history', 'ls-tree', id, 'a.m')),
+    );
+    expect(new Set(texts.filter(Boolean)).size).toBe(2);
+  });
+});

@@ -167,6 +167,7 @@ const isLarge = (node: LatexNode) =>
   node.kind === 'block' ||
   node.kind === 'figure' ||
   node.kind === 'table' ||
+  node.kind === 'listing' ||
   (node.kind === 'math' && node.display);
 
 /**

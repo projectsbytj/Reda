@@ -8,13 +8,14 @@
 
 import { activeSources, activeText, readVersions } from './versions.ts';
 import type { DocumentInfo } from '../project/documentInfo.ts';
-import { findCommands } from './commands.ts';
+import { findCommands, groupEnd } from './commands.ts';
+import { listingOptions } from './listing.ts';
 import { scanLatex, type LatexNode, type Range } from './scanLatex.ts';
 import { NOT_COUNTED } from './tableGrid.ts';
 import { visibleText } from './visibleText.ts';
 
-/** "part" is a part of a figure, such as (a). */
-export type TargetKind = 'heading' | 'figure' | 'part' | 'table' | 'equation' | 'item';
+/** "part" is a part of a figure, such as (a), and "listing" is program code. */
+export type TargetKind = 'heading' | 'figure' | 'part' | 'table' | 'listing' | 'equation' | 'item';
 
 export interface Target extends Range {
   kind: TargetKind;
@@ -27,6 +28,8 @@ export interface Target extends Range {
   isNumbered: boolean;
   /** Where a label can be added. */
   labelAt: number;
+  /** True for a listing: its label is an option, and not a command. */
+  isLabelOption?: boolean;
   /** Only for a part of a figure: its letter, and what the whole figure is called. */
   part?: { letter: string; figureLabel: string | null; figureTitle: string };
 }
@@ -53,6 +56,7 @@ interface Counters {
   headings: number[];
   figure: number;
   table: number;
+  listing: number;
   equation: number;
 }
 
@@ -66,10 +70,12 @@ export interface KnownDocument {
 }
 
 const FLOAT = /^\\begin\s*\{(figure|table|longtable)\*?\}/;
+/** Program code from a file or written in the document, which has its caption as an option. */
+const LISTING = /^\\(?:lstinputlisting|begin\s*\{lstlisting\})\s*/;
 const UNNUMBERED_ROW = /\\(?:nonumber|notag|tag\*?)(?![a-zA-Z])/;
 /** Commands that change how LaTeX counts, so that only its own numbers are right. */
 const CUSTOM =
-  /\\(?:numberwithin|counterwithin|counterwithout|setcounter|addtocounter|appendix|appendices|frontmatter|subequations)(?![a-zA-Z])|\\renewcommand\s*\*?\s*\{?\\the|\\begin\s*\{subequations\}/;
+  /\\(?:numberwithin|counterwithin|counterwithout|setcounter|addtocounter|appendix|appendices|frontmatter|subequations)(?![a-zA-Z])|\\renewcommand\s*\*?\s*\{?\\the|\\begin\s*\{subequations\}|\bnumberbychapter\b/;
 
 /** Finds the targets of one file and the places of other files, in the order of the text. */
 export function findTargets(
@@ -103,6 +109,10 @@ export function findTargets(
     } else if (node.kind === 'figure' || node.kind === 'table' || FLOAT.test(code)) {
       const float = readFloat(text, node);
       if (float) found.push(float, ...readParts(text, node, float));
+      done = to;
+    } else if (LISTING.test(code)) {
+      const listing = readListingTarget(text, node);
+      if (listing) found.push(listing);
       done = to;
     } else if (node.kind === 'math' && node.environment) {
       found.push(...readEquations(text, node, node.environment, node.body));
@@ -159,6 +169,32 @@ function readFloat(text: string, node: Range): Target | null {
     labels: labelsIn(outer),
     isNumbered: caption.name === 'caption',
     labelAt: node.from + caption.to,
+  };
+}
+
+/** Reads program code. Null if it has no caption, and therefore no number. */
+function readListingTarget(text: string, node: Range): Target | null {
+  const start = node.from + LISTING.exec(text.slice(node.from, node.to))![0].length;
+  const end = text[start] === '[' ? groupEnd(text, start + 1, ']', node.to) : null;
+  if (end === null) return null;
+  const options = listingOptions(text, { from: start + 1, to: end });
+  const caption = options.find(({ key }) => key === 'caption');
+  if (!caption) return null;
+  // caption={[short]{long}} has a second caption for the list of listings.
+  const short = /^\s*\[[^\]]*\]/.exec(caption.value)?.[0] ?? '';
+  const title = caption.value.slice(short.length).trim();
+  const label = options.find(({ key }) => key === 'label')?.value.trim();
+  return {
+    kind: 'listing',
+    from: node.from,
+    to: node.to,
+    level: null,
+    title,
+    labels: label ? [label] : [],
+    // An empty caption is no caption for this package, so it does not count.
+    isNumbered: title !== '',
+    labelAt: options.at(-1)!.to,
+    isLabelOption: true,
   };
 }
 
@@ -257,7 +293,7 @@ function count(counters: Counters, numbering: Numbering, target: Target): string
     for (let index = 0; index < level; index++) headings[index] ??= 0;
     headings[level] = (headings[level] ?? 0) + 1;
     headings.length = level + 1;
-    if (level === 0) Object.assign(counters, { figure: 0, table: 0, equation: 0 });
+    if (level === 0) Object.assign(counters, { figure: 0, table: 0, listing: 0, equation: 0 });
     return headings.slice(first).join('.');
   }
   // A part belongs to the figure before it, which was counted already.
@@ -293,7 +329,7 @@ function walk(
   numbering: Numbering,
   visit: (file: string, target: Target, number: string | null) => void,
 ): void {
-  const counters: Counters = { headings: [], figure: 0, table: 0, equation: 0 };
+  const counters: Counters = { headings: [], figure: 0, table: 0, listing: 0, equation: 0 };
   const visited = new Set<string>();
   const read = (file: string) => {
     if (visited.has(file)) return;
@@ -324,7 +360,7 @@ export function knowDocument(info: DocumentInfo): KnownDocument {
   const isCustom = (text: string) =>
     CUSTOM.test(withoutComments(text).replaceAll(`${NOT_COUNTED}\\begin{longtable}`, ''));
   if (numbering && !info.sources.some(({ text }) => isCustom(text))) {
-    for (const kind of ['heading', 'figure', 'part', 'table', 'equation'] as const)
+    for (const kind of ['heading', 'figure', 'part', 'table', 'listing', 'equation'] as const)
       trusted.add(kind);
     // Packages can change the numbers too, which shows when they differ from those of LaTeX.
     walk(items, info.rootFile, numbering, (_file, target, number) => {
@@ -378,6 +414,7 @@ const NAME_OF_KIND: Record<TargetKind, string> = {
   figure: 'Figure',
   part: 'Figure',
   table: 'Table',
+  listing: 'Listing',
   equation: 'Equation',
   item: 'Item',
 };

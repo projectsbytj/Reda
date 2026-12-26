@@ -9,6 +9,7 @@ import type { LogEntry } from '../diagnostics/latexLog.ts';
 import { activeSources } from '../latex/versions.ts';
 import { closestWord } from './closestWord.ts';
 import type { SourceFile } from './fixes.ts';
+import type { ListedCode } from './listedCode.ts';
 import { LOCATORS } from './locators.ts';
 import { explainMissingCharacters } from './missingCharacters.ts';
 import { PLACES } from './places.ts';
@@ -25,6 +26,8 @@ export interface ExplainContext {
   readSource: (file: string) => string | null;
   /** The files that the user wrote: the main document first, then all it includes. */
   sources: readonly SourceFile[];
+  /** The files with program code that these print. */
+  listedCode?: readonly ListedCode[];
   /** Package files that could not be downloaded because the computer is offline. */
   notDownloaded?: readonly string[];
 }
@@ -43,7 +46,7 @@ export function explainLog(entries: readonly LogEntry[], context: ExplainContext
   );
   // Without the text of other versions of the document, which is not in this PDF.
   const printed = activeSources(context.sources, context.rootFile);
-  const missing = explainMissingCharacters(wanted, printed);
+  const missing = explainMissingCharacters(wanted, printed, context.listedCode);
   return [...missing.diagnostics, ...missing.others.map((entry) => explainEntry(entry, context))];
 }
 

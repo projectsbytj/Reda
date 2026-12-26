@@ -57,6 +57,11 @@ import {
   type Bibliography,
   type DataFile,
   type FigureNode,
+  type AddedCode,
+  type CodeResult,
+  insertListing,
+  isCodeFile,
+  setListingFile,
   type PlotOptions,
   type Diagnostic,
   type ImageResult,
@@ -91,6 +96,9 @@ import { quantityEditor, writeQuantity } from './visual/quantityEditor.ts';
 import { draftOf, valueButton } from './valueButton.ts';
 import { documentHost } from './visual/documentHost.ts';
 import { dropPlaceAt } from './visual/dropPlace.ts';
+import { CodeStore } from './visual/codeStore.ts';
+import { CODE_FILES } from './visual/listingControls.ts';
+import { listingHost } from './visual/listingWidget.ts';
 import { chooseImage } from './visual/figureControls.ts';
 import { figureHost } from './visual/figureWidget.ts';
 import { PictureStore } from './visual/pictures.ts';
@@ -195,6 +203,14 @@ export interface EditorEvents {
   onImages: (images: File[]) => void;
   /** A data file was dropped or chosen, for a table or a plot. */
   onData: (file: File) => void;
+  /** Files with program code were dropped or chosen. */
+  onCode: (files: File[]) => void;
+  /** The user chose another file for program code that is there already. */
+  onListingFile: (file: File, show: (added: AddedCode) => boolean) => void;
+  /** Shows a file with program code in the file manager. */
+  onShowCode: (path: string) => void;
+  /** Reads lines of a file with program code of the open document. */
+  readCode: (path: string, first: number, last: number | null) => Promise<CodeResult>;
   /** The user chose images for a figure that is there already. */
   onFigureImages: (images: File[], show: ShowImages) => void;
   /** Something that the user has to know, and that may stay until it was read. */
@@ -330,12 +346,14 @@ export class LatexEditor {
    */
   readonly #waiting = new Set<Range>();
   readonly #pictures: PictureStore;
+  readonly #code: CodeStore;
   /** True while the keys for "paste as plain text" (Ctrl+Shift+V) are down. */
   #isPlainPaste = false;
 
   constructor(parent: HTMLElement, events: EditorEvents) {
     this.#events = events;
     this.#pictures = new PictureStore(events.readImage);
+    this.#code = new CodeStore(events.readCode);
     this.#extensions = [
       // Before the keys of the views, because Enter chooses from an open list first.
       completions({
@@ -434,12 +452,17 @@ export class LatexEditor {
           const data = [...(event.dataTransfer?.files ?? [])].find(({ name }) =>
             /\.[ct]sv$/i.test(name),
           );
-          if (images.length === 0 && !(data && events.isDocument())) return false;
+          const code = [...(event.dataTransfer?.files ?? [])].filter(({ name }) =>
+            isCodeFile(name),
+          );
+          const isOther = (data || code.length > 0) && events.isDocument();
+          if (images.length === 0 && !isOther) return false;
           event.preventDefault();
           if (images.length === 0) {
             const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY });
             if (anchor !== null) view.dispatch({ selection: { anchor } });
-            events.onData(data!);
+            if (data) events.onData(data);
+            else events.onCode(code);
             return true;
           }
           const place = this.#mode === 'visual' ? dropPlaceAt(view, event) : null;
@@ -461,6 +484,11 @@ export class LatexEditor {
         pictures: this.#pictures,
         replaceImage: (figure, part, image) => this.#replaceImage(figure, part, image),
         addImage: (figure, part) => this.#chooseBeside(figure, part),
+      }),
+      listingHost.of({
+        files: this.#code,
+        replaceFile: (listing, file) => this.#replaceCode(listing, file),
+        showInFolder: events.onShowCode,
       }),
       documentHost.of({
         openSettings: events.onSettings,
@@ -609,6 +637,9 @@ export class LatexEditor {
       case 'data':
         chooseImage(([file]) => this.#events.onData(file!), '.csv,.tsv');
         break;
+      case 'listing':
+        chooseImage((files) => this.#events.onCode(files), CODE_FILES, true);
+        break;
       case 'table': {
         const cells = Array.from({ length: 3 }, () => ['', '', '']);
         if (!this.#insertBlock(insertTable(text, nodes, main, cells))) this.#events.onNoPlace();
@@ -754,7 +785,7 @@ export class LatexEditor {
   showTarget({ from, kind }: PlacedTarget): void {
     const view = this.#view;
     const position = Math.min(from, view.state.doc.length);
-    const isFloat = kind === 'figure' || kind === 'part' || kind === 'table';
+    const isFloat = kind === 'figure' || kind === 'part' || kind === 'table' || kind === 'listing';
     if (this.#mode !== 'visual') this.goToLine(view.state.doc.lineAt(position).number);
     else if (!isFloat || !pickFigureAt(view, position)) {
       const anchor = textPosition(visualNodes(view.state), position);
@@ -776,6 +807,29 @@ export class LatexEditor {
     const { text } = this;
     const edit = insertFigure(text, scanLatex(text), view.state.selection.main, image, isTall);
     return this.#insertBlock(edit);
+  }
+
+  /**
+   * Inserts program code near the cursor and puts the cursor in its caption.
+   *
+   * @returns False when the document has no place for it yet.
+   */
+  insertListing(added: AddedCode): boolean {
+    const { text } = this;
+    const { state } = this.#view;
+    const { byLabel, labels } = this.facts;
+    const isUsed = (label: string) => byLabel.has(label) || label in labels;
+    const { main } = state.selection;
+    return this.#insertBlock(insertListing(text, scanLatex(text), main, added, isUsed));
+  }
+
+  /** The file that has to load the package listings first, or null if nothing is missing. */
+  get listingsMissingIn(): string | null {
+    // Reda adds the package itself to a file with its own settings.
+    if (/^[ \t]*\\documentclass\b/m.test(this.text)) return null;
+    const { state } = this.#view;
+    if (pasteSettingsOf(state).packages.has('listings')) return null;
+    return mainFileOf(state) ?? 'the main file';
   }
 
   /** Applies an edit that something outside the text has calculated, such as a panel. */
@@ -911,9 +965,10 @@ export class LatexEditor {
     else this.goToLine(1);
   }
 
-  /** Shows images again after files in the project folder changed. */
+  /** Shows images and program code again after files in the project folder changed. */
   refreshImages(changed: readonly string[]): void {
     this.#pictures.refresh(changed);
+    this.#code.refresh(changed);
   }
 
   /** Shows another image in a figure. */
@@ -925,6 +980,24 @@ export class LatexEditor {
           : setFigureImage(node, saved!.path, saved!.isTall),
       picked: null,
     }));
+  }
+
+  /** Shows another file in the program code at a position. The app adds it to the project first. */
+  #replaceCode(listing: number, file: File): void {
+    const range: Range = { from: listing, to: listing + 1 };
+    this.#waiting.add(range);
+    this.#events.onListingFile(file, (added) => {
+      // Not there anymore after another document was opened.
+      if (!this.#waiting.delete(range)) return false;
+      const node = scanLatex(this.text).find(({ from }) => from === range.from);
+      if (node?.kind !== 'listing') return false;
+      this.#view.dispatch({
+        ...toTransaction(setListingFile(this.text, node, added.path), 'input.figure'),
+        annotations: [isRuled.of(true), isolateHistory.of('full')],
+        scrollIntoView: false,
+      });
+      return true;
+    });
   }
 
   /** Puts images beside another one of a figure. */
@@ -1066,7 +1139,7 @@ export class LatexEditor {
     // Inside code, such as another table or a listing, the user wants the text itself.
     const isInCode = nodes.some(
       ({ kind, from, to }) =>
-        (kind === 'chip' || kind === 'figure' || kind === 'table') &&
+        (kind === 'chip' || kind === 'figure' || kind === 'table' || kind === 'listing') &&
         from < main.head &&
         main.head < to,
     );
@@ -1129,6 +1202,7 @@ export class LatexEditor {
   load(text: string): void {
     this.#waiting.clear();
     this.#pictures.clear();
+    this.#code.clear();
     this.#loading = true;
     this.#view.setState(this.#createState(text));
     this.#loading = false;

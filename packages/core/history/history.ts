@@ -20,6 +20,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { deflate } from 'node:zlib';
 import git from 'isomorphic-git';
+import { isPrintable } from '../latex/codeListing.ts';
+import { usedCodeFiles } from '../project/codeFiles.ts';
 import { prepareRedaFolder, REDA_FOLDER } from '../project/hiddenFolder.ts';
 import { withLock } from '../project/withLock.ts';
 import { writeWhole } from '../project/writeWhole.ts';
@@ -28,6 +30,7 @@ import {
   encodeText,
   findFiles,
   isDocumentFile,
+  isInside,
   isTextFile,
   ProjectFileError,
   readTextFile,
@@ -47,6 +50,9 @@ import {
   type VersionKind,
   type VersionList,
 } from './version.ts';
+
+/** True for the files that the history keeps. Of program code, it keeps what documents print. */
+const isHistoryFile = (file: string) => isDocumentFile(file) || isPrintable(file);
 
 /** The branch of a new history. */
 const FIRST_BRANCH = 'main';
@@ -98,6 +104,8 @@ interface Target {
   oid: string;
   target: string;
 }
+
+const namesOf = (targets: readonly Target[]) => targets.map(({ name }) => name);
 
 /** A file that a merge changes, with the ids of its contents on both branches. */
 interface MergedFile {
@@ -239,7 +247,7 @@ export class History {
   async compare(id: string): Promise<FileChange[]> {
     return this.#inTurn(async () => {
       const before = await this.#filesOf(id);
-      const now = await this.#scan(false);
+      const now = await this.#scan(false, before.keys());
       const newNames = await this.#newNames(id, before);
       const oldNames = new Map([...newNames].map(([old, name]) => [name, old]));
       const files = [...before.keys()].map((file) => newNames.get(file) ?? file);
@@ -329,9 +337,9 @@ export class History {
   async restoreFile(id: string, file: string): Promise<string[]> {
     return this.#change(async () => {
       const targets = await this.#targetsOf(id, file);
-      await this.#commit('before-restore', 'Before restoring');
+      await this.#commit('before-restore', 'Before restoring', { also: namesOf(targets) });
       await this.#writeFiles(targets);
-      await this.#commit('restored', `Restored ${file}`);
+      await this.#commit('restored', `Restored ${file}`, { also: namesOf(targets) });
       return targets.map(({ name }) => name);
     });
   }
@@ -366,8 +374,9 @@ export class History {
    */
   async prepareMerge(branch: string): Promise<MergePlan> {
     return this.#change(async () => {
-      await this.#findBranch(branch);
-      await this.#commit('before-restore', 'Before merging');
+      const { newest } = await this.#findBranch(branch);
+      const also = (await this.#filesOf(newest)).keys();
+      await this.#commit('before-restore', 'Before merging', { also });
       const from = await this.#findBranch(branch);
       const into = await this.#findBranch(await this.#currentBranch());
       if (from.id === into.id) {
@@ -433,7 +442,10 @@ export class History {
         await fs.mkdir(path.dirname(target), { recursive: true });
         await fs.writeFile(target, data);
       }
-      await this.#commit('merged', `Merged ${branch.name}`, { merged: from.newest });
+      await this.#commit('merged', `Merged ${branch.name}`, {
+        merged: from.newest,
+        also: results.map(({ file }) => file),
+      });
       return results.map(({ file }) => file);
     });
   }
@@ -559,7 +571,7 @@ export class History {
   /** Saves the current state and writes the files of a version. Returns the written files. */
   async #goTo(id: string): Promise<string[]> {
     const targets = await this.#targetsOf(id);
-    await this.#commit('before-restore', 'Before restoring');
+    await this.#commit('before-restore', 'Before restoring', { also: namesOf(targets) });
     await this.#writeFiles(targets);
     return targets.map(({ name }) => name);
   }
@@ -577,7 +589,7 @@ export class History {
     if (file !== undefined && !before.has(file)) {
       throw new ProjectFileError(`${file} is not in this version.`);
     }
-    const now = await this.#scan(false);
+    const now = await this.#scan(false, before.keys());
     const targets: Target[] = [];
     for (const [name, oid] of before) {
       if ((file !== undefined && name !== file) || now.get(name) === oid) continue;
@@ -596,14 +608,20 @@ export class History {
   /**
    * Saves the files as a commit. Returns false if they are the same as in the last one.
    *
+   * @param also Files that are replaced next. Without it, program code that no document prints
+   *   now would be lost.
    * @param merged Id of a version on another branch that is in the files now too.
    */
   async #commit(
     kind: VersionKind,
     name: string,
-    { merged, renamed }: { merged?: string; renamed?: Rename | undefined } = {},
+    {
+      merged,
+      renamed,
+      also,
+    }: { merged?: string; renamed?: Rename | undefined; also?: Iterable<string> } = {},
   ): Promise<boolean> {
-    const files = await this.#scan(true);
+    const files = await this.#scan(true, also);
     const tree = await this.#writeTree(files);
     const parent = await this.#head();
     if (parent && kind !== 'named' && !merged) {
@@ -865,7 +883,7 @@ export class History {
       for (const entry of tree) {
         if (entry.type === 'tree') await search(entry.oid, `${prefix}${entry.path}/`);
         // Another program could have added other files; Reda only handles its own kinds.
-        else if (entry.type === 'blob' && isDocumentFile(entry.path)) {
+        else if (entry.type === 'blob' && isHistoryFile(entry.path)) {
           files.set(prefix + entry.path, entry.oid);
         }
       }
@@ -921,9 +939,11 @@ export class History {
    * Looks at all files of the project.
    *
    * @param store True to put the contents of new and changed files into the history.
+   * @param also Files with program code to look at too, even if no document prints them now.
    */
-  async #scan(store: boolean): Promise<Snapshot> {
-    const { files, complete } = await findFiles(this.#root, isDocumentFile);
+  async #scan(store: boolean, also: Iterable<string> = []): Promise<Snapshot> {
+    const { files: documents, complete } = await findFiles(this.#root, isDocumentFile);
+    const files = [...documents, ...(await this.#codeFiles(documents, also))];
     const names = new Set(files.map((file) => file.toLowerCase()));
     const found: Snapshot = new Map();
     let total = 0;
@@ -942,6 +962,36 @@ export class History {
       if (oid) found.set(file, oid);
     }
     return found;
+  }
+
+  /**
+   * Finds the files with program code that belong to the history: those that a document prints,
+   * and those of the last version, so that a listing can be taken out for a while.
+   *
+   * They are found by their names in the documents and not by a search. So a large program in
+   * the same folder does not count against the limits of the history.
+   */
+  async #codeFiles(documents: readonly string[], also: Iterable<string>): Promise<string[]> {
+    const sources: { file: string; text: string }[] = [];
+    for (const file of documents) {
+      if (!/\.(?:tex|sty|cls)$/i.test(file)) continue;
+      const text = await fs.readFile(path.join(this.#root, file), 'utf8').catch(() => '');
+      sources.push({ file, text });
+    }
+    const last = await this.#head();
+    const names = new Set([
+      ...usedCodeFiles(sources),
+      ...(last ? (await this.#filesOf(last)).keys() : []),
+      ...also,
+    ]);
+    const realRoot = await fs.realpath(this.#root);
+    const found: string[] = [];
+    for (const name of names) {
+      if (isDocumentFile(name) || !isPrintable(name)) continue;
+      const real = await fs.realpath(path.join(realRoot, name)).catch(() => null);
+      if (real && isInside(realRoot, real) && (await fs.stat(real)).isFile()) found.push(name);
+    }
+    return found.sort((a, b) => a.localeCompare(b));
   }
 
   /** Returns the id of a file's contents, or null if the file has just been deleted. */

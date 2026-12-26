@@ -11,12 +11,15 @@ import { net, shell } from 'electron';
 import {
   addChapter,
   addCitation,
+  addCodeFile,
   addDataFile,
   changeDocumentVersion,
   compileVersions,
   compileWithNotes,
   type NotesPdf,
+  readCodeFile,
   readDataFile,
+  resolveCodeFile,
   changeValue,
   BUILD_FOLDER,
   compileProjectFile,
@@ -44,6 +47,8 @@ import {
   VersionTimer,
   watchProject,
   type AddedCitation,
+  type AddedCode,
+  type CodeResult,
   type ChangedFiles,
   type ChapterPlace,
   type ChapterPlan,
@@ -181,6 +186,29 @@ export class ProjectSession {
   /** Makes a data file ready for a document; see addDataFile in core. */
   async addData(file: string, name: string, source: string, data: Uint8Array): Promise<string> {
     return addDataFile(this.#root, file, name, source, data);
+  }
+
+  /** Makes a file with program code ready for a document; see addCodeFile in core. */
+  async addCode(file: string, name: string, source: string, data: Uint8Array): Promise<AddedCode> {
+    return addCodeFile(this.#root, file, name, source, data);
+  }
+
+  /** Reads lines of a file with program code; see readCodeFile in core. */
+  async readCode(
+    file: string,
+    code: string,
+    first: number,
+    last: number | null,
+  ): Promise<CodeResult> {
+    return readCodeFile(this.#root, file, code, first, last);
+  }
+
+  /**
+   * Shows a file with program code in the file manager. Reda does not open it: Windows would run
+   * a .bat or .py file instead of showing it.
+   */
+  async showCode(file: string, code: string): Promise<void> {
+    shell.showItemInFolder(await resolveCodeFile(this.#root, file, code));
   }
 
   /** Reads a data file that a document names; see readDataFile in core. */

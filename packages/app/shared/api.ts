@@ -10,6 +10,8 @@
 
 import type {
   AddedCitation,
+  AddedCode,
+  CodeResult,
   ChapterPlace,
   ChapterPlan,
   CompileProgress,
@@ -253,6 +255,20 @@ export interface RedaApi {
    * to write in that document.
    */
   addData(file: string, data: File): Promise<string>;
+  /**
+   * Makes a file with program code ready for the document that the file belongs to. A file from
+   * outside the project is copied.
+   */
+  addCode(file: string, code: File): Promise<AddedCode>;
+  /**
+   * Reads the first lines of a file with program code, to draw them in the visual view.
+   *
+   * @param path The path in the document; files outside the project are refused.
+   * @param last The last line, or null for the end of the file.
+   */
+  readCode(file: string, path: string, first: number, last: number | null): Promise<CodeResult>;
+  /** Shows a file with program code in the file manager. */
+  showCode(file: string, path: string): Promise<void>;
   /** Reads a data file that a document names; null if the project does not have it. */
   readData(file: string, path: string): Promise<string | null>;
   /**
@@ -432,6 +448,9 @@ export const IpcChannel = {
   saveImage: 'image:save',
   addData: 'data:add',
   readData: 'data:read',
+  addCode: 'code:add',
+  readCode: 'code:read',
+  showCode: 'code:show',
   readImage: 'image:read',
   addCitation: 'citation:add',
   listVersions: 'version:list',

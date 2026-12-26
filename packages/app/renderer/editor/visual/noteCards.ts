@@ -48,6 +48,7 @@ import {
   type Range,
   type TextChange,
   type TextEdit,
+  isFloat,
 } from '@reda/core/browser';
 import { hiddenRanges, isRuled, pickFigureAt, visualNodes } from './visualView.ts';
 
@@ -265,8 +266,7 @@ function isDrawn(state: EditorState, { from, to }: Range): boolean {
     (node) =>
       node.from < to &&
       from < node.to &&
-      (((node.kind === 'figure' || node.kind === 'table') &&
-        !(node.caption && node.caption.from <= from && to <= node.caption.to)) ||
+      ((isFloat(node) && !(node.caption && node.caption.from <= from && to <= node.caption.to)) ||
         ((node.kind === 'math' || node.kind === 'chip' || node.kind === 'frame') &&
           node.from <= from &&
           to <= node.to)),

@@ -32,7 +32,9 @@ import {
   imageSize,
   includeValues,
   keepNumbers,
+  canChangePdf,
   knowDocument,
+  type AddedCode,
   referenceTargets,
   valueCode,
   type CompileProgress,
@@ -77,6 +79,7 @@ import {
   type ShowImages,
 } from '../editor/latexEditor.ts';
 import { isOfferOff, setOfferOff } from '../editor/visual/quantityOffer.ts';
+import { describeAddedCode } from '../editor/addedCode.ts';
 import { isTallFile } from '../editor/visual/pictures.ts';
 import type { PdfClick } from '../pdf/pdfDisplay.ts';
 import { printedImages } from '../pdf/printedImages.ts';
@@ -655,7 +658,11 @@ export function useWorkspace() {
       await loadReview();
       await checkTables();
       // Reda's own save of the open file needs no extra compile; anything else does.
-      if (text !== null || changed.some((name) => name !== file)) {
+      const texts = [
+        ...(knownRef.current?.info.sources ?? []).map((source) => source.text),
+        editor.current?.text ?? '',
+      ];
+      if (text !== null || changed.some((name) => name !== file && canChangePdf(texts, name))) {
         otherChangesRef.current += 1;
         scheduler.current?.compileNow();
       }
@@ -1033,6 +1040,56 @@ export function useWorkspace() {
           const paths = saved.map(({ path }) => path).join(', ');
           showLasting(`The image was saved as ${paths}, but the figure is not there anymore.`);
         }
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [showError, showLasting],
+  );
+
+  /** Adds files with program code to the project and shows them in the text. */
+  const insertCode = useCallback(
+    async (code: File[]) => {
+      const file = openFileRef.current;
+      if (!file) return;
+      const messages: string[] = [];
+      try {
+        for (const one of code) {
+          const added = await window.reda.addCode(file, one);
+          const missingIn = editor.current?.listingsMissingIn;
+          if (openFileRef.current !== file || !editor.current?.insertListing(added)) {
+            messages.push(
+              `The file is in the project as ${added.path}, but there was no place to insert it.`,
+            );
+            break;
+          }
+          messages.push(...describeAddedCode(one.name, added));
+          if (missingIn && one === code[0]) {
+            messages.push(
+              `Program code needs a package. Add \\usepackage{listings} in ${missingIn}, on its own line below \\documentclass.`,
+            );
+          }
+        }
+        scheduler.current?.compileNow();
+      } catch (error) {
+        showError(error);
+      }
+      if (messages.length > 0) showLasting(messages.join(' '));
+    },
+    [showError, showLasting],
+  );
+
+  /** Adds a file with program code to the project and shows it in place of another one. */
+  const replaceCode = useCallback(
+    async (code: File, show: (added: AddedCode) => boolean) => {
+      const file = openFileRef.current;
+      if (!file) return;
+      try {
+        const added = await window.reda.addCode(file, code);
+        const messages = show(added)
+          ? describeAddedCode(code.name, added)
+          : [`The file is in the project as ${added.path}, but its place in the text is gone.`];
+        if (messages.length > 0) showLasting(messages.join(' '));
       } catch (error) {
         showError(error);
       }
@@ -1421,6 +1478,16 @@ export function useWorkspace() {
         onDoi: (doi, replace) => void cite(doi, replace),
         onImages: (images) => void insertImages(images),
         onData: (file) => void showData(file),
+        onCode: (files) => void insertCode(files),
+        onListingFile: (code, show) => void replaceCode(code, show),
+        onShowCode: (path) => {
+          const file = openFileRef.current;
+          if (file) void window.reda.showCode(file, path).catch(showError);
+        },
+        readCode: async (path, first, last) => {
+          const file = openFileRef.current;
+          return file ? window.reda.readCode(file, path, first, last) : { status: 'missing' };
+        },
         onFigureImages: (images, show) => void showInFigure(images, show),
         onMessage: showLasting,
         readImage: async (path) => {
@@ -1441,10 +1508,12 @@ export function useWorkspace() {
       cite,
       decide,
       goToTarget,
+      insertCode,
       insertImages,
       markUnsaved,
       openPicker,
       openSymbols,
+      replaceCode,
       saveReview,
       showData,
       showError,

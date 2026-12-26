@@ -12,7 +12,7 @@ import {
   symbolName,
   writeMeaning,
   writeSymbol,
-  writeUnit,
+  writeUnitCell,
   type DocumentSymbol,
   type SymbolCells,
   type SymbolChange,
@@ -88,7 +88,7 @@ function Fields({ name, cells, drawing, hasUnits, onMeaning, onUnit }: FieldsPro
         onMeaning(writeMeaning(typed, cells.meaning, drawing.fonts)),
       )}
       {field('Unit', showUnit(cells.unit), 'w-20', (typed) =>
-        onUnit(writeUnit(typed, drawing.hasUnits, drawing.fonts)),
+        onUnit(writeUnitCell(typed, drawing.hasUnits, drawing.fonts)),
       )}
     </>
   );
@@ -142,7 +142,7 @@ function OwnSymbol({
         onAdd({
           symbol: writeSymbol(symbol, drawing.fonts),
           meaning: writeMeaning(meaning, '', drawing.fonts),
-          unit: writeUnit(unit, drawing.hasUnits, drawing.fonts),
+          unit: writeUnitCell(unit, drawing.hasUnits, drawing.fonts),
         });
         setSymbol('');
         setMeaning('');

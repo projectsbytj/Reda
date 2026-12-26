@@ -985,6 +985,90 @@
   overflow-wrap: anywhere;
 }
 
+/* Program code from a file. Only the first lines, because a program can be long. */
+.v-listing {
+  padding: 0.6em 0 0.2em;
+}
+
+.v-listing-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
+  cursor: pointer;
+  font-family: var(--font-code);
+  font-size: 0.78em;
+  line-height: 1.5;
+}
+
+.v-listing-card:hover {
+  outline: 1px solid var(--ring);
+}
+
+.v-picked .v-listing-card {
+  outline: 2px solid var(--primary);
+}
+
+.v-listing-card.v-listing-message {
+  border: 1px dashed var(--input);
+  padding: 1.5em;
+  background: none;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.v-listing-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.5em;
+  border-bottom: 1px solid var(--border);
+  padding: 0.3em 0.8em;
+}
+
+.v-listing-name {
+  overflow-wrap: anywhere;
+}
+
+.v-listing-info,
+.v-listing-more,
+.v-listing-number {
+  color: var(--muted-foreground);
+}
+
+.v-listing-lines {
+  padding: 0.4em 0.8em;
+  background: var(--background);
+}
+
+/* Long lines go on below, as in the PDF. */
+.v-listing-line {
+  display: flex;
+  gap: 1em;
+}
+
+.v-listing-number {
+  flex: none;
+  width: var(--number-width);
+  text-align: right;
+}
+
+.v-listing-code {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.v-listing-more {
+  padding: 0 0.8em 0.4em;
+  background: var(--background);
+}
+
+.figure-controls .listing-line {
+  width: 4.5em;
+}
+
 .v-button {
   margin-left: 0.8em;
   border: 1px solid var(--input);

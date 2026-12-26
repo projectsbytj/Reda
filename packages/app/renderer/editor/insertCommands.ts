@@ -19,6 +19,7 @@ export type InsertKind =
   | 'symbols'
   | 'page-break'
   | 'code'
+  | 'listing'
   | 'section'
   | 'subsection'
   | 'bullets'
@@ -82,6 +83,12 @@ export const INSERT_COMMANDS: readonly InsertCommand[] = [
     'nomenclature notation variables units formula greek list of symbols',
   ),
   command('page-break', 'Page break', 'The text goes on at the top of a page', 'new page'),
+  command(
+    'listing',
+    'Program code',
+    'A file such as .m, .py or .ino, with a caption',
+    'code file script source listing matlab python arduino appendix',
+  ),
   command('code', 'Code', 'Text that is printed exactly as it is', 'verbatim program listing'),
   command('section', 'Section', 'A heading', 'heading title', false),
   command('subsection', 'Subsection', 'A smaller heading', 'heading title', false),

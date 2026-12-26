@@ -15,6 +15,7 @@ import {
   ChevronDown,
   Ellipsis,
   Italic,
+  FileCode,
   FileSliders,
   Image,
   Images,
@@ -87,6 +88,7 @@ const INSERT_ICONS: Partial<Record<InsertKind, ReactNode>> = {
   contents: <ListTree />,
   symbols: <Omega />,
   'page-break': <SeparatorHorizontal />,
+  listing: <FileCode />,
   code: <Braces />,
 };
 

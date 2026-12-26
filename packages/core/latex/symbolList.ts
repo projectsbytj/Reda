@@ -555,7 +555,7 @@ export function showUnit(code: string): string {
  * @param hasUnits True if the document loads siunitx. Without it, the unit is normal text, so
  *   that no package is needed.
  */
-export function writeUnit(typed: string, hasUnits: boolean, fonts: DocumentFonts): string {
+export function writeUnitCell(typed: string, hasUnits: boolean, fonts: DocumentFonts): string {
   const unit = typed.trim();
   if (/\\[a-zA-Z]|\$/.test(unit)) return writeCell(unit, true, fonts);
   if (/^[-–—]$/.test(unit)) return '--';

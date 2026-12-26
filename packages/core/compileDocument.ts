@@ -12,7 +12,11 @@ import type { Diagnostic } from './diagnostics/diagnostic.ts';
 import { parseLatexLog, type LogEntry } from './diagnostics/latexLog.ts';
 import { findEmptyLists } from './explain/emptyLists.ts';
 import { explainLog } from './explain/explain.ts';
-import type { SourceFile } from './explain/fixes.ts';
+import { explainListedCode, type ListedCode } from './explain/listedCode.ts';
+import { lineAt, type SourceFile } from './explain/fixes.ts';
+import { listedFiles } from './latex/codeListing.ts';
+import { activeSources } from './latex/versions.ts';
+import { decodeCode, MAX_CODE_BYTES } from './project/codeText.ts';
 import { findSourceFile } from './project/findSourceFile.ts';
 import { documentFiles } from './project/rootDocument.ts';
 
@@ -89,11 +93,13 @@ export function diagnose(
   const missingBiber = result.success ? null : findMissingBiber(result.output);
   if (missingBiber) entries.unshift(missingBiber);
   const sources = readSources(rootFile);
+  const listedCode = readListedCode(activeSources(sources, rootFile), folder);
   const explained = explainLog(entries, {
     rootFile,
     resolveFile,
     readSource,
     sources,
+    listedCode,
     notDownloaded: result.notDownloaded,
   });
 
@@ -106,6 +112,7 @@ export function diagnose(
       ({ title }) => emptyLists.length === 0 || !/^Glossary `.*' is missing/.test(title),
     ),
     ...emptyLists,
+    ...(result.success ? explainListedCode(sources, listedCode) : []),
   ];
 
   if (result.stopped) {
@@ -202,6 +209,26 @@ function readSources(rootFile: string): SourceFile[] {
     const text = readSource(file);
     return text === null ? [] : [{ file, text: text.replace(/\r\n?/g, '\n') }];
   });
+}
+
+/** Reads the files with program code that a document prints. A very large one is left out. */
+function readListedCode(sources: readonly SourceFile[], folder: string): ListedCode[] {
+  return sources.flatMap(({ file, text }) =>
+    listedFiles(text).flatMap(({ from, command, path: name }) => {
+      try {
+        const target = path.resolve(folder, name);
+        const stats = fs.statSync(target);
+        if (!stats.isFile() || stats.size > MAX_CODE_BYTES) return [];
+        const code = decodeCode(fs.readFileSync(target));
+        if (!code) return [];
+        const isUtf8 = code.encoding !== 'windows-1252';
+        const line = lineAt(text, from);
+        return [{ file, line, command, path: name, text: isUtf8 ? code.text : '', isUtf8 }];
+      } catch {
+        return []; // LaTeX itself tells that a file is missing.
+      }
+    }),
+  );
 }
 
 /** Returns a file's text, or null if it cannot be read. */

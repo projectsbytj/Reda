@@ -14,7 +14,12 @@ export function citationPlace(
   nodes: readonly LatexNode[],
   position: number,
 ): 'text' | 'cite' | 'code' {
-  if (nodes.some((node) => node.kind === 'figure' && isFigureCode(node, position))) return 'code';
+  if (
+    nodes.some(
+      (node) => (node.kind === 'figure' || node.kind === 'listing') && isFigureCode(node, position),
+    )
+  )
+    return 'code';
   const around = nodes.find(
     ({ kind, from, to }) =>
       (kind === 'chip' || kind === 'math' || kind === 'comment' || kind === 'frame') &&

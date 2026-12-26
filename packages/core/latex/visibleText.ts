@@ -41,7 +41,8 @@ function hiddenCode(text: string, nodes: readonly LatexNode[]): Replacement[] {
         replace(node.end.from, node.end.to, '\n');
         break;
       case 'figure':
-      case 'table': {
+      case 'table':
+      case 'listing': {
         const captions = node.kind === 'figure' ? node.parts.map(({ caption }) => caption) : [];
         let at = from;
         for (const caption of [...captions, node.caption].sort(

@@ -8,7 +8,7 @@ import {
   showUnit,
   writeMeaning,
   writeSymbol,
-  writeUnit,
+  writeUnitCell,
   type SymbolChange,
 } from './symbolList.ts';
 import { readSymbolMacros } from './symbols.ts';
@@ -310,16 +310,16 @@ describe('cells', () => {
     ['', '', '', ''],
     ['°', '\\unit{\\degree}', '°', '°'],
   ])('writes the unit "%s"', (typed, withPackage, without, shown) => {
-    expect(writeUnit(typed, true, DEFAULT_FONTS)).toBe(withPackage);
-    expect(writeUnit(typed, false, DEFAULT_FONTS)).toBe(without);
+    expect(writeUnitCell(typed, true, DEFAULT_FONTS)).toBe(withPackage);
+    expect(writeUnitCell(typed, false, DEFAULT_FONTS)).toBe(without);
     if (shown === null) return;
     expect(showUnit(withPackage)).toBe(shown);
     expect(showUnit(without)).toBe(shown);
   });
 
   it('keeps LaTeX, and makes signs printable', () => {
-    expect(writeUnit('Ω', false, { ...DEFAULT_FONTS, text: 'old' })).toBe('$\\Omega$');
-    expect(writeUnit('\\si{\\newton}', true, DEFAULT_FONTS)).toBe('\\si{\\newton}');
+    expect(writeUnitCell('Ω', false, { ...DEFAULT_FONTS, text: 'old' })).toBe('$\\Omega$');
+    expect(writeUnitCell('\\si{\\newton}', true, DEFAULT_FONTS)).toBe('\\si{\\newton}');
     expect(writeMeaning('50% load & more', '', DEFAULT_FONTS)).toBe('50\\% load \\& more');
     expect(writeMeaning('speed at $x$', '', DEFAULT_FONTS)).toBe('speed at $x$');
     expect(writeSymbol('\\sigma_x', DEFAULT_FONTS)).toBe('$\\sigma_x$');

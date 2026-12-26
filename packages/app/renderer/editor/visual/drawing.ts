@@ -17,9 +17,15 @@ import {
   figureHeightLimit,
   figureImage,
   figureSize,
+  firstLineNumber,
+  listingFile,
+  listingLines,
+  listingOption,
   partRows,
   targetLabel,
   type FigureNode,
+  type FloatNode,
+  type ListingNode,
   type LatexNode,
   type ListNode,
   type Macro,
@@ -31,6 +37,7 @@ import {
 import type { DocumentFacts } from '../documentFacts.ts';
 import { FigureWidget } from './figureWidget.ts';
 import { quantityClass } from './inlineDrawing.ts';
+import { ListingWidget } from './listingWidget.ts';
 import { drawFormula } from './mathRendering.ts';
 import { CAPTION_ROW } from './partsEditing.ts';
 import { PartsWidget } from './partsWidget.ts';
@@ -61,7 +68,7 @@ const CLASS_OF_BLOCK: Record<string, string> = {
  *
  * @param facts The numbers of headings, figures and equations.
  * @param open Code that the user opened, which is shown as it is.
- * @param picked Start of the figure or table whose controls are open.
+ * @param picked Start of the figure, table or program code whose controls are open.
  * @param cell The open cell of that table, or the selected part of that figure.
  */
 export function drawDocument(
@@ -276,8 +283,21 @@ export function drawDocument(
     drawFloat(node, widget, node.gridFrom);
   };
 
+  let listings = 0;
+  const drawListing = (node: ListingNode) => {
+    const widget = new ListingWidget({
+      index: listings++,
+      path: listingFile(text, node),
+      lines: listingLines(node),
+      firstNumber: listingOption(node, 'numbers') === 'none' ? null : firstLineNumber(node),
+      isPicked: node.from === picked,
+      hasCaption: node.caption !== null,
+    });
+    drawFloat(node, widget, node.isBelow ? node.from : node.to);
+  };
+
   /** Draws something with a caption. The caption stays text, and the code around it is hidden. */
-  const drawFloat = (node: FigureNode | TableNode, widget: WidgetType, widgetFrom: number) => {
+  const drawFloat = (node: FloatNode, widget: WidgetType, widgetFrom: number) => {
     const { caption } = node;
     const from = doc.lineAt(node.from).from;
     const { to } = doc.lineAt(node.to);
@@ -305,7 +325,9 @@ export function drawDocument(
         : Decoration.widget({ widget, block: true, side: 1 }).range(to),
     );
     // Without its line breaks, the hidden code is on the same line as the caption.
-    const className = `v-figure-caption${node.isCentered ? ' v-center' : ''}`;
+    // The package listings centres its captions.
+    const isCentered = node.kind === 'listing' || node.isCentered;
+    const className = `v-figure-caption${isCentered ? ' v-center' : ''}`;
     decorations.push(Decoration.line({ class: className }).range(from));
     if (last.from > first.from) styleLines(className, { from: first.to + 1, to: last.from });
     const target = numbered.get(node.from)?.[0];
@@ -358,6 +380,9 @@ export function drawDocument(
         break;
       case 'table':
         drawTable(node);
+        break;
+      case 'listing':
+        drawListing(node);
         break;
       case 'math':
         drawMath(node);
