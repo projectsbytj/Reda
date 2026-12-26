@@ -5,6 +5,7 @@
 
 export type InsertKind =
   | 'figure'
+  | 'beside'
   | 'table'
   | 'data'
   | 'equation'
@@ -40,6 +41,12 @@ const command = (
 
 export const INSERT_COMMANDS: readonly InsertCommand[] = [
   command('figure', 'Figure', 'An image with a caption', 'image picture photo graphic'),
+  command(
+    'beside',
+    'Side by side',
+    'Another image beside the selected one',
+    'image picture photo figure subfigure beside next to parts two three',
+  ),
   command('table', 'Table', 'Three rows and columns to start with', 'grid cells tabular'),
   command('data', 'Data', 'A table or a plot from a .csv file', 'plot graph chart csv table excel'),
   command('equation', 'Equation', 'Centered on its own line', 'formula math'),

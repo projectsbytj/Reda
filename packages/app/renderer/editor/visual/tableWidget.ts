@@ -7,8 +7,9 @@
 
 import { Facet } from '@codemirror/state';
 import { WidgetType, type EditorView } from '@codemirror/view';
-import { plainCell, writeCell, type DocumentFonts, type Macro } from '@reda/core/browser';
+import type { DocumentFonts, Macro } from '@reda/core/browser';
 import { drawInline } from './inlineDrawing.ts';
+import { createTextField, type TextField } from './textField.ts';
 
 export interface CellPlace {
   row: number;
@@ -63,7 +64,7 @@ interface Shown {
   shape: string;
   macros: string;
   cells: { element: HTMLTableCellElement; code: string | null }[][];
-  open: { cell: string; input: HTMLInputElement; isCode: boolean; code: string } | null;
+  open: { cell: string; field: TextField } | null;
 }
 
 export class TableWidget extends WidgetType {
@@ -220,58 +221,29 @@ export class TableWidget extends WidgetType {
     cell: CellPlace,
     code: string,
   ): void {
-    const { open, view } = shown;
-    const { fonts } = this.#look;
-    if (open) {
-      const isTyped = writeCell(open.input.value, open.isCode, fonts) === code;
-      // Something else has changed the cell, for example undo.
-      if (open.code !== code && !isTyped) {
-        const plain = plainCell(code, fonts);
-        open.isCode = plain === null;
-        open.input.value = plain ?? code;
-        open.input.classList.toggle('v-cell-code', open.isCode);
-      }
-      open.code = code;
+    if (shown.open) {
+      shown.open.field.show(code);
       return;
     }
-    const plain = plainCell(code, fonts);
+    const { view } = shown;
+    const host = () => view.state.facet(tableHost);
     const input = document.createElement('input');
     input.type = 'text';
-    input.value = plain ?? code;
-    input.spellcheck = false;
     input.style.textAlign = place.style.textAlign;
-    input.setAttribute('aria-label', `Row ${cell.row + 1}, column ${cell.column + 1}`);
-    input.classList.toggle('v-cell-code', plain === null);
-    const state = { cell: `${cell.row},${cell.column}`, input, isCode: plain === null, code };
+    const field = createTextField(input, code, {
+      label: `Row ${cell.row + 1}, column ${cell.column + 1}`,
+      fonts: this.#look.fonts,
+      onWrite: (written) => host()?.write(view, element, cell, written) ?? false,
+      onKey: (event) => host()?.key(view, element, cell, event) ?? false,
+    });
+    const state = { cell: `${cell.row},${cell.column}`, field };
     shown.open = state;
     place.className = 'v-cell-open';
     place.replaceChildren(input);
-
-    const host = () => view.state.facet(tableHost);
-    input.addEventListener('input', (event) => {
-      // Accents and Asian letters arrive in steps; the last one brings the finished text.
-      if ((event as InputEvent).isComposing) return;
-      const written = writeCell(input.value, state.isCode, fonts);
-      const isWritten = host()?.write(view, element, cell, written) ?? false;
-      input.setAttribute('aria-invalid', String(!isWritten));
-      input.title = isWritten ? '' : 'Not in the document yet: a bracket is missing.';
-    });
-    input.addEventListener('compositionend', () => input.dispatchEvent(new InputEvent('input')));
-    input.addEventListener('keydown', (event) => {
-      if (event.isComposing || !host()?.key(view, element, cell, event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-    });
     input.addEventListener('paste', (event) => {
       const text = event.clipboardData?.getData('text/plain') ?? '';
       if (host()?.paste(view, element, cell, text)) event.preventDefault();
     });
-    // The element can still be on its way into the page.
-    queueMicrotask(() => {
-      if (shown.open !== state) return;
-      input.focus({ preventScroll: true });
-      input.select();
-      input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
+    field.focus(() => shown.open === state);
   }
 }

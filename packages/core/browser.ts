@@ -53,6 +53,8 @@ export * from './latex/commands.ts';
 export * from './latex/documentSettings.ts';
 export * from './latex/documentTitle.ts';
 export * from './latex/figure.ts';
+export * from './latex/figureParts.ts';
+export { partRows, type FigureRow } from './latex/figureRows.ts';
 export type { FileUse, FileUses } from './latex/fileLinks.ts';
 export * from './latex/formula.ts';
 export * from './latex/paper.ts';

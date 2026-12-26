@@ -351,3 +351,13 @@ Nothing here was copied on Windows. The HTML for the tests was written by hand i
 - **A `\label` in the heading of a long table is written once for every page**, so it belongs above `\endfirsthead`.
 - **Pasting at 86 places of a document** with headings, lists, a table, a caption and formulas compiled every time.
 - **Chromium reports an `onerror` in the parsed page** as blocked by the security policy, although it could not run.
+
+## Images side by side (2026-12-26, Linux, Tectonic 0.17.0)
+
+- **Numbers:** `\ref` of a part prints "2a" (`\newlabel{x}{{2a}...}` in the .aux file). `\caption*` and a part
+  without a caption use up no letter. A label in a part without a caption prints "??".
+- **Packages:** `subcaption` can be loaded before `\usepackage[font=small]{caption}` and before hyperref. With
+  `subfig` LaTeX stops with "This package can't be used in cooperation", with `subfigure` because of a
+  command that is defined twice.
+- **Rows:** four parts of 30 % with `\hfill` make rows of 3 and 1. Between two parts, a line break in the code is a
+  space of about 1 % of the text width, so two parts of 50 % only fit beside each other without it.

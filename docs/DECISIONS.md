@@ -722,3 +722,39 @@ The user asked to merge branches "just like git".
   written as formulas, like the characters ² and ₂.
 - **Crossed-out text keeps its words**, with a message, because LaTeX needs another package for the line. Text that
   Word has marked as deleted is left out and counted.
+
+## Images side by side (2026-12-26)
+
+- **One figure with parts, using `subfigure` of the package subcaption.** It is the maintained package for
+  this, gives every part its letter, caption and label, and is plain LaTeX that works without Reda. The packages
+  `subfig` and `subfigure` cannot be loaded together with it, so Reda says that instead of breaking
+  the document.
+- **Widths are written as `0.48\linewidth`, not `\textwidth`.** With one column both are the same. With two
+  columns, which the settings of Reda offer, 48 % of `\textwidth` is a whole column, so nothing would be
+  side by side.
+- **Reda writes `[t]`**, so that the images end at the same height and the captions start at the same height. LaTeX's
+  own default centers the parts, which looks wrong as soon as two images or captions have different heights.
+- **Two or three in a row, four in two rows.** As long as all parts have the width that Reda gave them, adding
+  or removing one changes all widths (48 % or 31 %). After the user has chosen a width, no width changes by
+  itself: a new image uses the room in the row, or goes below.
+- **`\hfill` or `\par\medskip` between the parts.** LaTeX also starts a new row by itself, but then without
+  space above it. Reda changes one into the other when a part does not fit anymore or fits again. Empty
+  lines, `\\` and `\quad` that the user has written stay, unless the parts do not fit beside each other.
+- **The rows are calculated like the line breaks of LaTeX** (`figureRows.ts`), so the visual view shows a new row
+  where the PDF has one, also for figures written by hand. Where Reda cannot be sure, the figure stays a
+  box of code: for example rows that LaTeX stretches because of a missing `\centering`, lengths such as
+  5 cm, a `~` where a row ends, comments with text, and `\textwidth` in one of two columns. An empty `%` at the
+  end of a line is allowed, because it only hides the line break.
+- **Captions of the parts are input fields.** CodeMirror cannot show two pieces of its text beside each
+  other. The fields work like the cells of a table (`textField.ts` is used by both). The shared caption is
+  still normal text.
+- **An empty caption is written for every part**, because `\caption{}` prints the letter "(a)", and without it
+  LaTeX gives the part no number.
+- **Going back to one image keeps what was written.** The caption of the image that is left is added to the shared
+  one, and its label stays, so that references to it still work.
+- **Tall images share the page.** With one row the limit is 80 % of the page height as before. With two rows it is
+  36 %, so that all rows and captions fit. Reda only changes limits that have one of its own values.
+- **Check document** looks at the shared caption, because that one has the number. Captions and mentions of the parts
+  are the choice of the author. A mention of a part counts for the figure.
+- **The code changes come from a comparison of the old and the new code of the figure**, word by word. So only
+  different words are replaced, and marks elsewhere in the figure stay.

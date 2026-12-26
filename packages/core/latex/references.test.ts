@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { insertReference, readReference, referenceTargets, searchTargets } from './references.ts';
+import {
+  insertReference,
+  readReference,
+  referenceTargets,
+  searchTargets,
+  targetLabel,
+} from './references.ts';
 import { scanLatex } from './scanLatex.ts';
-import { knowDocument, numberDocument } from './targets.ts';
+import { knowDocument, numberDocument, targetTitle } from './targets.ts';
 
 const BODY = `\\documentclass{article}
 \\begin{document}
@@ -61,6 +67,27 @@ describe('insertReference', () => {
     expect(equation).toContain('See Equation~\\eqref{eq:1}| here.');
     expect(equation).toContain('\\begin{equation}\\label{eq:1}\n  a = b');
     expect(insert('See |', 1, false)).toContain('Equation~(\\ref{eq:1})|');
+  });
+
+  it('refers to a part of a figure, and names its label after the figure', () => {
+    const part = (caption: string) =>
+      `  \\begin{subfigure}{4cm}\\includegraphics{a}\\caption{${caption}}\\end{subfigure}\n`;
+    const text = BODY.replace('|', '').replace(
+      '  \\includegraphics{a}\n',
+      part('') + part('From above'),
+    );
+    const targets = targetsOf(text);
+    const place = { from: text.indexOf(' here'), to: text.indexOf(' here') };
+    const write = (index: number, isUsed: (label: string) => boolean = () => false) =>
+      insertReference(text, place, targets[index]!, isUsed, true).changes.map(
+        ({ insert: code }) => code,
+      );
+    expect(targets.slice(2).map(targetLabel)).toEqual(['Figure 1', 'Figure 1a', 'Figure 1b']);
+    expect(targetTitle(targets[3]!)).toBe('Part of: A bent beam');
+    expect(write(3)).toEqual(['Figure~\\ref{fig:beam-a}', '\\label{fig:beam-a}']);
+    expect(write(4)).toEqual(['Figure~\\ref{fig:from-above}', '\\label{fig:from-above}']);
+    expect(write(3, (label) => label === 'fig:beam-a')[1]).toBe('\\label{fig:1}');
+    expect(searchTargets(targets, '1b')).toEqual([targets[4]]);
   });
 
   it('keeps the cursor when the label is added before it', () => {

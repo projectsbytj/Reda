@@ -72,7 +72,7 @@ import {
   type EditorMode,
   type FormatCommand,
   type ReplaceDoi,
-  type ShowImage,
+  type ShowImages,
 } from '../editor/latexEditor.ts';
 import { isTallFile } from '../editor/visual/pictures.ts';
 import type { PdfClick } from '../pdf/pdfDisplay.ts';
@@ -959,17 +959,21 @@ export function useWorkspace() {
     [checkTables, showError, tableUpdate],
   );
 
-  /** Saves an image in the project and shows it in a figure that is there already. */
-  const replaceImage = useCallback(
-    async (image: File, show: ShowImage) => {
+  /** Saves images in the project and shows them in a figure that is there already. */
+  const showInFigure = useCallback(
+    async (images: File[], show: ShowImages) => {
       const file = openFileRef.current;
       if (!file) return;
       try {
-        const data = new Uint8Array(await image.arrayBuffer());
-        const isTall = await isTallFile(data);
-        const saved = await window.reda.saveImage(file, image.name, data);
-        if (!show(saved, isTall)) {
-          showLasting(`The image was saved as ${saved}, but the figure is not there anymore.`);
+        const saved = [];
+        for (const image of images) {
+          const data = new Uint8Array(await image.arrayBuffer());
+          const isTall = await isTallFile(data);
+          saved.push({ path: await window.reda.saveImage(file, image.name, data), isTall });
+        }
+        if (!show(saved)) {
+          const paths = saved.map(({ path }) => path).join(', ');
+          showLasting(`The image was saved as ${paths}, but the figure is not there anymore.`);
         }
       } catch (error) {
         showError(error);
@@ -1331,7 +1335,8 @@ export function useWorkspace() {
         onDoi: (doi, replace) => void cite(doi, replace),
         onImages: (images) => void insertImages(images),
         onData: (file) => void showData(file),
-        onReplaceImage: (image, show) => void replaceImage(image, show),
+        onFigureImages: (images, show) => void showInFigure(images, show),
+        onMessage: showLasting,
         readImage: async (path) => {
           const file = openFileRef.current;
           return file ? window.reda.readImage(file, path) : { status: 'missing' };
@@ -1352,10 +1357,10 @@ export function useWorkspace() {
       insertImages,
       markUnsaved,
       openPicker,
-      replaceImage,
       saveReview,
       showData,
       showError,
+      showInFigure,
       showInPdf,
       showLasting,
       showValues,

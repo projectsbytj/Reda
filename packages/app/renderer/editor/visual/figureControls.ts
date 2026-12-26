@@ -1,5 +1,6 @@
 /**
- * The bar above a selected picture: width, placement, another image, and the code.
+ * The bar above a selected picture: width, placement, another image, and the code. If the
+ * picture is a part of a figure, it also moves and removes that part.
  */
 
 import { redo, undo } from '@codemirror/commands';
@@ -9,6 +10,7 @@ import {
   figureImage,
   figurePlacement,
   figureSize,
+  PART_PERCENT,
   type FigureNode,
   type FigureSize,
   type PlacementChoice,
@@ -23,9 +25,12 @@ const WIDTHS = [
   ['Large', 80],
   ['Full', 100],
 ] as const;
-/** The limits for a typed width, in percent of the text width. */
-const MIN_PERCENT = 5;
-const MAX_PERCENT = 100;
+/** Widths of a part of a figure, which leave some space between the pictures. */
+const PART_WIDTHS = [
+  ['Third', 31],
+  ['Half', 48],
+  ['Two thirds', 64],
+] as const;
 
 const PLACEMENTS: readonly [PlacementChoice, string][] = [
   ['near', 'Near this text'],
@@ -36,7 +41,13 @@ const PLACEMENTS: readonly [PlacementChoice, string][] = [
 export interface FigureControlsOptions {
   /** Returns the selected figure as it is now, or null if it is gone. */
   figure: () => FigureNode | null;
+  /** Returns which part of the figure is selected; null if it has only one image. */
+  part: () => number | null;
   onWidth: (percent: number) => void;
+  onPartWidth: (percent: number) => void;
+  onMove: (direction: 'left' | 'right') => void;
+  onRemovePart: () => void;
+  onAddBeside: () => void;
   onPlacement: (choice: PlacementChoice) => void;
   onReplace: () => void;
   onEditCode: () => void;
@@ -55,28 +66,52 @@ export function createFigureControls(
   view: EditorView,
   options: FigureControlsOptions,
 ): TooltipView {
-  const { figure, onWidth, onPlacement, onReplace, onEditCode, onClose } = options;
+  const { figure, part, onWidth, onPartWidth, onPlacement, onReplace, onEditCode, onClose } =
+    options;
   const dom = document.createElement('div');
   dom.className = 'figure-controls';
   dom.setAttribute('role', 'toolbar');
   dom.setAttribute('aria-label', 'Figure');
 
-  const widths = WIDTHS.map(([label, percent]) => ({
+  /** The selected part of the figure as it is now, or null. */
+  const partNode = () => figure()?.parts[part() ?? -1] ?? null;
+  const name = document.createElement('span');
+  name.className = 'figure-part-name';
+
+  const setWidth = (percent: number) => (partNode() ? onPartWidth : onWidth)(percent);
+  const widths = [...WIDTHS, ...PART_WIDTHS].map(([label, percent], index) => ({
     percent,
-    element: barButton(label, `${percent} % of the text width`, () => onWidth(percent)),
+    isForPart: index >= WIDTHS.length,
+    element: barButton(label, `${percent} % of the text width`, () => setWidth(percent)),
   }));
+  const moveLeft = barButton('←', 'Change places with the image before it', () =>
+    options.onMove('left'),
+  );
+  const moveRight = barButton('→', 'Change places with the image after it', () =>
+    options.onMove('right'),
+  );
+  moveLeft.setAttribute('aria-label', 'Move left');
+  moveRight.setAttribute('aria-label', 'Move right');
+  const remove = barButton('Remove image', 'The file stays in the project', options.onRemovePart);
 
   const field = document.createElement('input');
   field.type = 'text';
   field.setAttribute('aria-label', 'Width');
-  field.title = `Width in percent of the text width, from ${MIN_PERCENT} to ${MAX_PERCENT}`;
+  field.title = `Width in percent of the text width, from ${PART_PERCENT.min} to ${PART_PERCENT.max}`;
   field.addEventListener('focus', () => field.select());
+  /** The width of the selected part, or of the image. */
+  const sizeNow = (): FigureSize | null => {
+    const node = figure();
+    const now = partNode();
+    return now ? { kind: 'share', share: now.share } : node && figureSize(node);
+  };
   /** Uses the typed width. Anything that is not a number is taken back. */
   const useField = () => {
     const typed = /^\s*(\d+(?:[.,]\d+)?)\s*%?\s*$/.exec(field.value)?.[1]?.replace(',', '.');
-    const node = figure();
-    if (typed && node && field.value !== describeSize(figureSize(node))) {
-      onWidth(Math.min(Math.max(Math.round(Number(typed)), MIN_PERCENT), MAX_PERCENT));
+    const size = sizeNow();
+    if (typed && size && field.value !== describeSize(size)) {
+      const { min, max } = PART_PERCENT;
+      setWidth(Math.min(Math.max(Math.round(Number(typed)), min), max));
     }
     show();
   };
@@ -97,7 +132,8 @@ export function createFigureControls(
   /** The image whose size decides about the note. It can change while the bar is open. */
   let watched: { path: string; stop: () => void } | null = null;
   const showNote = () => {
-    const node = figure();
+    const shown = partNode();
+    const node = shown ?? figure();
     if (!node || !pictures) return;
     const path = figureImage(view.state.doc.toString(), node);
     if (watched?.path !== path) {
@@ -106,14 +142,24 @@ export function createFigureControls(
     }
     const { size } = pictures.get(path);
     const limit = figureHeightLimit(node);
-    note.hidden = !size || !pictureWidth(figureSize(node), limit, size).isLimited;
+    const width = size && pictureWidth(figureSize(node), limit, size, shown?.share);
+    note.hidden = !width?.isLimited;
   };
 
   dom.append(
+    name,
     ...widths.map(({ element }) => element),
     field,
+    moveLeft,
+    moveRight,
     placement,
     barButton('Replace image', 'Choose another image; the caption stays', onReplace),
+    barButton(
+      'Add image beside it',
+      'Choose an image. You can also drop one on the edge of the picture',
+      options.onAddBeside,
+    ),
+    remove,
     barButton('Edit code', 'Show the LaTeX code of the figure', onEditCode),
     note,
   );
@@ -122,8 +168,18 @@ export function createFigureControls(
   const show = () => {
     const node = figure();
     if (!node) return;
-    const size = figureSize(node);
-    for (const { percent, element } of widths) {
+    const size = sizeNow()!;
+    const index = part();
+    const isPart = index !== null;
+    const { letter } = partNode() ?? {};
+    name.hidden = !isPart;
+    name.textContent = letter ? `Image (${letter})` : `Image ${(index ?? 0) + 1}`;
+    for (const button of [moveLeft, moveRight, remove]) button.hidden = !isPart;
+    moveLeft.disabled = index === 0;
+    moveRight.disabled = index === node.parts.length - 1;
+    remove.disabled = node.parts.length < 2;
+    for (const { percent, element, isForPart } of widths) {
+      element.hidden = isForPart !== isPart;
       const isActive = size.kind === 'share' && size.share === percent / 100;
       element.setAttribute('aria-pressed', String(isActive));
     }
@@ -160,25 +216,41 @@ export function createFigureControls(
     event.stopPropagation();
   });
 
-  return controlBar(view, dom, {
+  const bar = controlBar(view, dom, {
     target: '.v-picked .v-picture',
     onClose,
     onDocumentChange: show,
     onDestroy: () => watched?.stop(),
   });
+  let shownPart = part();
+  return {
+    ...bar,
+    update(update) {
+      bar.update?.(update);
+      // The bar stays when another part of the same figure is selected.
+      if (part() !== shownPart) show();
+      shownPart = part();
+    },
+  };
 }
 
-/** Lets the user choose an image file. */
+/**
+ * Lets the user choose image files.
+ *
+ * @param isMultiple Whether more than one can be chosen.
+ */
 export function chooseImage(
-  onChoice: (image: File) => void,
+  onChoice: (images: File[]) => void,
   endings = '.png,.jpg,.jpeg,.pdf',
+  isMultiple = false,
 ): void {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = endings;
+  input.multiple = isMultiple;
   input.addEventListener('change', () => {
-    const file = input.files?.[0];
-    if (file) onChoice(file);
+    const files = [...(input.files ?? [])];
+    if (files.length > 0) onChoice(files);
   });
   input.click();
 }

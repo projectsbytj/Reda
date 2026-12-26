@@ -12,7 +12,8 @@ import { findCommands } from './commands.ts';
 import { scanLatex, type LatexNode, type Range } from './scanLatex.ts';
 import { visibleText } from './visibleText.ts';
 
-export type TargetKind = 'heading' | 'figure' | 'table' | 'equation' | 'item';
+/** "part" is a part of a figure, such as (a). */
+export type TargetKind = 'heading' | 'figure' | 'part' | 'table' | 'equation' | 'item';
 
 export interface Target extends Range {
   kind: TargetKind;
@@ -25,6 +26,8 @@ export interface Target extends Range {
   isNumbered: boolean;
   /** Where a label can be added. */
   labelAt: number;
+  /** Only for a part of a figure: its letter, and what the whole figure is called. */
+  part?: { letter: string; figureLabel: string | null; figureTitle: string };
 }
 
 /** A place where another file belongs. */
@@ -98,7 +101,7 @@ export function findTargets(
       done = to;
     } else if (node.kind === 'figure' || node.kind === 'table' || FLOAT.test(code)) {
       const float = readFloat(text, node);
-      if (float) found.push(float);
+      if (float) found.push(float, ...readParts(text, node, float));
       done = to;
     } else if (node.kind === 'math' && node.environment) {
       found.push(...readEquations(text, node, node.environment, node.body));
@@ -156,6 +159,40 @@ function readFloat(text: string, node: Range): Target | null {
     isNumbered: caption.name === 'caption',
     labelAt: node.from + caption.to,
   };
+}
+
+/**
+ * Finds the parts of a figure that LaTeX numbers, such as "2a". The caption gives a part its
+ * letter, so one without a caption has no number.
+ */
+function readParts(text: string, node: Range, figure: Target): Target[] {
+  const parts: Target[] = [];
+  if (figure.kind !== 'figure' || !figure.isNumbered) return parts;
+  const code = text.slice(node.from, node.to);
+  const environment = /\\begin\s*\{subfigure\}[\s\S]*?\\end\s*\{subfigure\}/g;
+  for (const match of withoutComments(code).matchAll(environment)) {
+    const part = code.slice(match.index, match.index + match[0].length);
+    const caption = findCommands(part, /^caption$/)[0];
+    const title = caption?.args[0];
+    if (!caption || !title) continue;
+    const from = node.from + match.index;
+    parts.push({
+      kind: 'part',
+      from,
+      to: from + part.length,
+      level: null,
+      title: part.slice(title.from, title.to).trim(),
+      labels: labelsIn(part),
+      isNumbered: true,
+      labelAt: from + caption.to,
+      part: {
+        letter: String.fromCharCode(97 + parts.length),
+        figureLabel: figure.labels[0] ?? null,
+        figureTitle: figure.title,
+      },
+    });
+  }
+  return parts;
 }
 
 /** Reads an equation; one with several lines has a number for each of them. */
@@ -222,9 +259,11 @@ function count(counters: Counters, numbering: Numbering, target: Target): string
     if (level === 0) Object.assign(counters, { figure: 0, table: 0, equation: 0 });
     return headings.slice(first).join('.');
   }
-  counters[target.kind]++;
+  // A part belongs to the figure before it, which was counted already.
+  if (target.kind !== 'part') counters[target.kind]++;
   const chapter = numbering === 'chapters' ? `${headings[0] ?? 0}.` : '';
-  return `${chapter === '0.' ? '' : chapter}${counters[target.kind]}`;
+  const number = counters[target.kind === 'part' ? 'figure' : target.kind];
+  return `${chapter === '0.' ? '' : chapter}${number}${target.part?.letter ?? ''}`;
 }
 
 /** Finds the class of a document, which decides how it counts. */
@@ -269,7 +308,9 @@ function walk(
   read(rootFile);
 }
 
-const withoutComments = (text: string) => text.replace(/(?<!\\)%.*$/gm, '');
+/** Replaces comments with spaces, so that all positions stay the same. */
+const withoutComments = (text: string) =>
+  text.replace(/(?<!\\)%.*$/gm, (comment) => ' '.repeat(comment.length));
 
 /** Prepares what is known about a document after a compile. */
 export function knowDocument(info: DocumentInfo): KnownDocument {
@@ -279,7 +320,8 @@ export function knowDocument(info: DocumentInfo): KnownDocument {
   const root = info.sources.find(({ file }) => file === info.rootFile)?.text ?? '';
   const numbering = numberingOf(root);
   if (numbering && !info.sources.some(({ text }) => CUSTOM.test(withoutComments(text)))) {
-    for (const kind of ['heading', 'figure', 'table', 'equation'] as const) trusted.add(kind);
+    for (const kind of ['heading', 'figure', 'part', 'table', 'equation'] as const)
+      trusted.add(kind);
     // Packages can change the numbers too, which shows when they differ from those of LaTeX.
     walk(items, info.rootFile, numbering, (_file, target, number) => {
       for (const label of target.labels) {
@@ -330,6 +372,7 @@ export function numberDocument(
 const NAME_OF_KIND: Record<TargetKind, string> = {
   heading: 'Section',
   figure: 'Figure',
+  part: 'Figure',
   table: 'Table',
   equation: 'Equation',
   item: 'Item',
@@ -341,6 +384,8 @@ export function targetName({ kind, level }: Target): string {
 }
 
 /** The title of a target as plain text. An equation stays LaTeX. */
-export function targetTitle({ kind, title }: Target): string {
+export function targetTitle({ kind, title, part }: Target): string {
+  // Many parts have only a letter, so the list says which figure it is.
+  if (part && !title) return `Part of: ${visibleText(part.figureTitle).trim()}`;
   return kind === 'equation' ? title.replace(/\s+/g, ' ') : visibleText(title).trim();
 }

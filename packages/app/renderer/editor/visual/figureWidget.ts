@@ -6,7 +6,7 @@
 import { Facet } from '@codemirror/state';
 import { WidgetType, type EditorView } from '@codemirror/view';
 import type { FigureSize } from '@reda/core/browser';
-import type { PictureStore } from './pictures.ts';
+import type { Picture, PictureStore } from './pictures.ts';
 
 /** What figures need from the rest of the app. */
 export interface FigureHost {
@@ -15,8 +15,11 @@ export interface FigureHost {
    * Saves an image in the project and shows it in a figure.
    *
    * @param figure Where the figure starts.
+   * @param part Which of its parts; 0 for a figure with one image.
    */
-  replaceImage: (figure: number, image: File) => void;
+  replaceImage: (figure: number, part: number, image: File) => void;
+  /** Lets the user choose images, and puts them beside another one of a figure. */
+  addImage: (figure: number, part: number) => void;
 }
 
 /** Gives the visual view its FigureHost. */
@@ -55,17 +58,20 @@ const MESSAGES = {
  * LaTeX knows the real one.
  *
  * @param limit The largest height in points, or null.
- * @returns The part of the text width in percent, and whether the limit made it smaller.
+ * @param share The part of the text width that is there for the picture.
+ * @returns The part of that width in percent, and whether the limit made it smaller.
  */
 export function pictureWidth(
   size: FigureSize,
   limit: number | null,
   natural: { width: number; height: number },
+  share = 1,
 ): { percent: number; isLimited: boolean } {
   const ratio = natural.width / natural.height;
+  const available = share * TEXT_WIDTH;
   const points =
     size.kind === 'share'
-      ? size.share * TEXT_WIDTH
+      ? size.share * available
       : size.kind === 'width'
         ? size.points
         : size.kind === 'height'
@@ -73,7 +79,55 @@ export function pictureWidth(
           : natural.width * (size.kind === 'original' ? size.scale : 1);
   const isLimited = limit !== null && limit * ratio < points;
   const width = isLimited ? limit * ratio : points;
-  return { percent: Math.min((width / TEXT_WIDTH) * 100, 100), isLimited };
+  return { percent: Math.min((width / available) * 100, 100), isLimited };
+}
+
+/**
+ * Shows a picture as it is known now, or says why there is none.
+ *
+ * @param picture The element with the class v-picture.
+ * @param share See pictureWidth.
+ */
+export function showPicture(
+  picture: HTMLElement,
+  { status, image, size: natural }: Picture,
+  { path, size, heightLimit }: Pick<FigureLook, 'path' | 'size' | 'heightLimit'>,
+  share = 1,
+): void {
+  const isMessage = status !== 'ready' && status !== 'loading';
+  picture.classList.toggle('v-picture-message', isMessage);
+  // Until the size is known, a usual shape keeps the place free.
+  const { width, height } = natural ?? { width: 300, height: 200 };
+  const { percent } = pictureWidth(size, heightLimit, { width, height }, share);
+  picture.style.width = isMessage
+    ? ''
+    : `min(${percent}%, ${(MAX_HEIGHT_REM * width) / height}rem)`;
+  picture.style.aspectRatio = isMessage ? '' : `${width} / ${height}`;
+  picture.title = isMessage ? '' : 'Click to change the picture';
+
+  if (status === 'ready' && image) {
+    // An element can only be in one place, but two figures can show the same image.
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', `Image ${path}`);
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+    picture.replaceChildren(canvas);
+  } else if (isMessage) {
+    const message = document.createElement('span');
+    message.textContent = `${path} ${MESSAGES[status]}.`;
+    picture.replaceChildren(message, actionButton('Find image', 'find'));
+  }
+  // While an image is read again, the old picture stays.
+}
+
+/** The line with the button for a caption of the whole figure. */
+export function captionButton(): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'v-add-caption';
+  line.append(actionButton('Add caption', 'add-caption'));
+  return line;
 }
 
 export class FigureWidget extends WidgetType {
@@ -151,51 +205,22 @@ export class FigureWidget extends WidgetType {
   }
 
   #show(element: HTMLElement, pictures: PictureStore): void {
-    const { path, size, heightLimit, isCentered, isPicked, hasCaption } = this.#look;
+    const { path, isCentered, isPicked, hasCaption } = this.#look;
     element.className = 'v-figure';
     element.classList.toggle('v-center', isCentered);
     element.classList.toggle('v-picked', isPicked);
 
-    const picture = element.querySelector<HTMLElement>('.v-picture')!;
-    const { status, image, size: natural } = pictures.get(path);
-    const isMessage = status !== 'ready' && status !== 'loading';
-    picture.classList.toggle('v-picture-message', isMessage);
-    // Until the size is known, a usual shape keeps the place free.
-    const { width, height } = natural ?? { width: 300, height: 200 };
-    picture.style.width = isMessage
-      ? ''
-      : `min(${pictureWidth(size, heightLimit, { width, height }).percent}%, ${(MAX_HEIGHT_REM * width) / height}rem)`;
-    picture.style.aspectRatio = isMessage ? '' : `${width} / ${height}`;
-    picture.title = isMessage ? '' : 'Click to change the picture';
-
-    if (status === 'ready' && image) {
-      // An element can only be in one place, but two figures can show the same image.
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      canvas.setAttribute('role', 'img');
-      canvas.setAttribute('aria-label', `Image ${path}`);
-      canvas.getContext('2d')!.drawImage(image, 0, 0);
-      picture.replaceChildren(canvas);
-    } else if (isMessage) {
-      const message = document.createElement('span');
-      message.textContent = `${path} ${MESSAGES[status]}.`;
-      picture.replaceChildren(message, actionButton('Find image', 'find'));
-    }
-    // While an image is read again, the old picture stays.
-
+    showPicture(element.querySelector<HTMLElement>('.v-picture')!, pictures.get(path), this.#look);
     element.querySelector('.v-add-caption')?.remove();
-    if (!hasCaption) {
-      const line = document.createElement('div');
-      line.className = 'v-add-caption';
-      line.append(actionButton('Add caption', 'add-caption'));
-      element.append(line);
-    }
+    if (!hasCaption) element.append(captionButton());
   }
 }
 
 /** Creates a button; visualView.ts handles clicks on elements with this attribute. */
-function actionButton(label: string, action: 'find' | 'add-caption'): HTMLButtonElement {
+export function actionButton(
+  label: string,
+  action: 'find' | 'add-caption' | 'add-part-caption',
+): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'v-button';

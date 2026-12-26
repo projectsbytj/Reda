@@ -63,10 +63,13 @@ import {
 import { factsOf, setKnowledge } from '../documentFacts.ts';
 import { documentHost } from './documentHost.ts';
 import { drawDocument, type Drawing } from './drawing.ts';
+import { dropMark } from './dropPlace.ts';
 import { chooseImage, createFigureControls } from './figureControls.ts';
 import { figureHost } from './figureWidget.ts';
 import { createFormulaEditor } from './formulaEditor.ts';
 import { drawFormula } from './mathRendering.ts';
+import { CAPTION_ROW, partsEditing, PICTURE_ROW } from './partsEditing.ts';
+import { partsHost } from './partsWidget.ts';
 import { referenceTips, targetOf } from './references.ts';
 import { tableEditing } from './tableEditing.ts';
 import { tableHost, type CellPlace } from './tableWidget.ts';
@@ -91,14 +94,14 @@ interface VisualState {
   formula: FormulaSession | null;
   /** Start of the figure or table that is selected. */
   picked: number | null;
-  /** The open cell of the selected table. */
+  /** The open cell of the selected table, or the selected part of a figure; see partsEditing.ts. */
   cell: CellPlace | null;
   drawing: Drawing;
 }
 
 const openCode = StateEffect.define<Range | null>();
 const openFormula = StateEffect.define<FormulaSession | null>();
-/** Selects a figure or a table, and opens a cell of the table. */
+/** Selects a figure or a table, and opens a cell of the table or selects a part of the figure. */
 const pickFloat = StateEffect.define<{ from: number; cell: CellPlace | null } | null>();
 /** Marks edits that already follow the rules of the visual view. */
 export const isRuled = Annotation.define<boolean>();
@@ -193,14 +196,19 @@ function build(
   // It can be gone, or not simple enough to be drawn anymore.
   const node = nodes.find((part) => isFloat(part) && part.from === pickedBefore);
   const picked = node ? pickedBefore : null;
-  // After undo, the table can be smaller than before.
+  // After undo, the table or figure can be smaller than before.
+  const parts = node?.kind === 'figure' ? node.parts : [];
+  const part = Math.min(cellBefore?.column ?? 0, parts.length - 1);
+  const isWriting = cellBefore?.row === CAPTION_ROW && parts[part]?.caption;
   const cell =
-    node?.kind === 'table' && cellBefore
-      ? {
-          row: Math.min(cellBefore.row, node.grid.rows.length - 1),
-          column: Math.min(cellBefore.column, node.grid.columns.length - 1),
-        }
-      : null;
+    parts.length > 0
+      ? { row: isWriting ? CAPTION_ROW : PICTURE_ROW, column: part }
+      : node?.kind === 'table' && cellBefore
+        ? {
+            row: Math.min(cellBefore.row, node.grid.rows.length - 1),
+            column: Math.min(cellBefore.column, node.grid.columns.length - 1),
+          }
+        : null;
   const facts = factsOf(state, nodes);
   // Equations can use the values too, and these cannot be drawn as LaTeX defines them.
   const macros = { ...findMacros(text), ...valueMacros(facts.values) };
@@ -487,12 +495,39 @@ function pickedNode(state: EditorState): FigureNode | null {
   return node?.kind === 'figure' ? node : null;
 }
 
-/** Selects a picture or a table, which opens its controls. */
-function pick(view: EditorView, { from, to, caption }: Float): void {
+/**
+ * Selects a picture or a table, which opens its controls.
+ *
+ * @param cell Which part of a figure with several images; the first one without this.
+ */
+function pick(view: EditorView, node: Float, cell: CellPlace | null = null): void {
+  const { from, to, caption } = node;
+  const hasParts = node.kind === 'figure' && node.parts.length > 0;
+  const place = hasParts ? (cell ?? { row: PICTURE_ROW, column: 0 }) : null;
   view.dispatch({
     selection: { anchor: caption?.from ?? to },
-    effects: pickFloat.of({ from, cell: null }),
+    effects: pickFloat.of({ from, cell: place }),
   });
+  // The field of a caption takes the focus by itself.
+  if (place?.row !== CAPTION_ROW) view.focus();
+}
+
+/** The part of the selected figure; null if it has only one image. */
+const pickedPart = (state: EditorState): number | null =>
+  pickedNode(state)?.parts.length ? (state.field(visualState).cell?.column ?? 0) : null;
+
+/** The part of a figure that an element belongs to. */
+const partOfElement = (element: Element): number =>
+  Number(element.closest<HTMLElement>('.v-part')?.dataset['part'] ?? 0);
+
+/** Puts the cursor at the end of the caption, or closes the controls if there is none. */
+function goToCaption(view: EditorView, { caption }: Float): void {
+  if (!caption) {
+    unpick(view);
+    return;
+  }
+  const anchor = textPosition(visualNodes(view.state), caption.to);
+  view.dispatch({ selection: { anchor }, effects: pickFloat.of(null), scrollIntoView: true });
   view.focus();
 }
 
@@ -519,8 +554,21 @@ function showFigureControls(view: EditorView) {
     const node = figure();
     if (node) changeFigure(view, edit(view.state.doc.toString(), node));
   };
+  const onPart = (run: (node: FigureNode, part: number) => void) => {
+    const node = figure();
+    const part = pickedPart(view.state);
+    if (node && part !== null) run(node, part);
+  };
   return createFigureControls(view, {
     figure,
+    part: () => pickedPart(view.state),
+    onPartWidth: (percent) => onPart((node, part) => parts.setWidth(view, node, part, percent)),
+    onMove: (direction) => onPart((node, part) => parts.move(view, node, part, direction)),
+    onRemovePart: () => onPart((node, part) => parts.remove(view, node, part)),
+    onAddBeside: () => {
+      const node = figure();
+      if (node) view.state.facet(figureHost)?.addImage(node.from, pickedPart(view.state) ?? 0);
+    },
     onWidth: (percent) =>
       change((text, node) => {
         const natural = view.state.facet(figureHost)?.pictures.get(figureImage(text, node)).size;
@@ -531,7 +579,7 @@ function showFigureControls(view: EditorView) {
       change((text, node) => setFigurePlacement(text, visualNodes(view.state), node, choice)),
     onReplace: () => {
       const node = figure();
-      if (node) replaceImage(view, node);
+      if (node) replaceImage(view, node, pickedPart(view.state) ?? 0);
     },
     onEditCode: () => {
       const node = figure();
@@ -542,8 +590,8 @@ function showFigureControls(view: EditorView) {
 }
 
 /** Lets the user choose another image for a figure. */
-function replaceImage(view: EditorView, { from }: FigureNode): void {
-  chooseImage((image) => view.state.facet(figureHost)?.replaceImage(from, image));
+function replaceImage(view: EditorView, { from }: FigureNode, part: number): void {
+  chooseImage(([image]) => view.state.facet(figureHost)?.replaceImage(from, part, image!));
 }
 
 /** Finds the figure that a part of the page belongs to, for example where a file is dropped. */
@@ -568,10 +616,15 @@ function floatOfElement(view: EditorView, element: Element | null): Float | null
   );
 }
 
-/** Start of the figure whose picture is selected, or null. */
-export function pickedFigure(state: EditorState): number | null {
-  return pickedNode(state)?.from ?? null;
+/** The picture that is selected: the start of its figure and which of its parts it is, or null. */
+export function pickedFigure(state: EditorState): { from: number; part: number } | null {
+  const node = pickedNode(state);
+  return node && { from: node.from, part: pickedPart(state) ?? 0 };
 }
+
+/** Selects a part of a figure after a change of the text. */
+export const pickPart = (from: number, part: number): StateEffect<unknown> =>
+  pickFloat.of({ from, cell: { row: PICTURE_ROW, column: part } });
 
 /** Puts the cursor in the caption of a figure or table on that side, or in the text there. */
 function leaveFloat(view: EditorView, node: Float, direction: 'up' | 'down'): void {
@@ -605,6 +658,22 @@ function leaveFloat(view: EditorView, node: Float, direction: 'up' | 'down'): vo
 function pressKeyOnFloat(view: EditorView, event: KeyboardEvent): boolean {
   const node = pickedFloat(view.state);
   if (!node || event.ctrlKey || event.altKey || event.metaKey) return false;
+  const part = pickedPart(view.state);
+  if (node.kind === 'figure' && part !== null) {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (step && node.parts[part + step]) {
+      pick(view, node, { row: PICTURE_ROW, column: part + step });
+      return true;
+    }
+    if (event.key === 'Enter' && node.parts[part]?.caption) {
+      pick(view, node, { row: CAPTION_ROW, column: part });
+      return true;
+    }
+    if ((event.key === 'Backspace' || event.key === 'Delete') && node.parts.length > 1) {
+      parts.remove(view, node, part);
+      return true;
+    }
+  }
   switch (event.key) {
     case 'Escape':
       unpick(view);
@@ -612,10 +681,7 @@ function pressKeyOnFloat(view: EditorView, event: KeyboardEvent): boolean {
     case 'Enter':
       if (node.kind === 'table') {
         view.dispatch({ effects: pickFloat.of({ from: node.from, cell: { row: 0, column: 0 } }) });
-      } else if (node.caption) {
-        const anchor = textPosition(visualNodes(view.state), node.caption.to);
-        view.dispatch({ selection: { anchor }, scrollIntoView: true });
-      } else unpick(view);
+      } else goToCaption(view, node);
       return true;
     case 'Backspace':
     case 'Delete':
@@ -657,6 +723,19 @@ const tables = tableEditing({
   leave: leaveFloat,
 });
 
+const parts = partsEditing({
+  figureOf(view, element) {
+    const node = floatOfElement(view, element);
+    return node?.kind === 'figure' ? node : null;
+  },
+  pick,
+  pickEffect: ({ from }, cell) => pickFloat.of({ from, cell }),
+  unpick,
+  goToCaption,
+  toTransaction,
+  ruled: () => isRuled.of(true),
+});
+
 /** Copies the code of a selected picture. Returns false if there is none. */
 function copyPicture(view: EditorView, event: ClipboardEvent): Float | null {
   const figure = pickedFloat(view.state);
@@ -694,7 +773,10 @@ const domEvents = EditorView.domEventHandlers({
     const button = event.target instanceof Element && event.target.closest('[data-figure-action]');
     const figure = button && figureOfElement(view, button);
     if (!button || !figure) return false;
-    if (button.getAttribute('data-figure-action') === 'find') replaceImage(view, figure);
+    const action = button.getAttribute('data-figure-action');
+    const part = partOfElement(button);
+    if (action === 'find') replaceImage(view, figure, part);
+    else if (action === 'add-part-caption') parts.addCaption(view, figure, part);
     else {
       changeFigure(view, addCaption(view.state.doc.toString(), figure));
       view.focus();
@@ -707,8 +789,11 @@ const domEvents = EditorView.domEventHandlers({
       event.preventDefault();
       // A click beside the picture closes the controls. Buttons wait for the complete click.
       if (event.target.closest('[data-figure-action]')) return true;
-      if (event.target.closest('.v-picture')) pick(view, figure);
-      else view.dispatch({ selection: { anchor: figure.caption?.to ?? figure.to } });
+      const column = partOfElement(event.target);
+      if (event.target.closest('.v-picture')) pick(view, figure, { row: PICTURE_ROW, column });
+      else if (event.target.closest('.v-part-caption')) {
+        pick(view, figure, { row: CAPTION_ROW, column });
+      } else view.dispatch({ selection: { anchor: figure.caption?.to ?? figure.to } });
       return true;
     }
     const element = event.target instanceof Element ? event.target.closest('.v-open') : null;
@@ -858,7 +943,9 @@ export function revealCodeAt(view: EditorView, position: number): void {
 /** Selects the picture at a position. Returns false if there is none. */
 export function pickFigureAt(view: EditorView, position: number): boolean {
   const node = floatAround(visualNodes(view.state), position);
-  if (node) pick(view, node);
+  const part =
+    node?.kind === 'figure' ? node.parts.findIndex((other) => touches(other, position)) : 0;
+  if (node) pick(view, node, { row: PICTURE_ROW, column: Math.max(part, 0) });
   return node !== undefined;
 }
 
@@ -867,6 +954,8 @@ export function visualView(): Extension {
   return [
     visualState,
     tableHost.of(tables.host),
+    partsHost.of(parts.host),
+    dropMark,
     referenceTips((view) => view.state.field(visualState), showCode),
     protectCode,
     addedSpace,

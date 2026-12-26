@@ -40,7 +40,9 @@ describe('searchQuickCommands', () => {
     ['clickable link', 'Links in the PDF'],
     ['dark mode', 'Settings of Reda'],
     ['%', 'Special characters'],
-    ['picture beside something else', 'Figure'],
+    ['picture beside something else', 'Side by side'],
+    ['two images next to each other', 'Side by side'],
+    ['subfigure', 'Side by side'],
     ['table of contents', 'Table of contents'],
     ['import from google docs', 'Paste text from Word'],
   ])('finds "%s"', (query, label) => {

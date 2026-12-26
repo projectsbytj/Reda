@@ -76,6 +76,11 @@ describe('checkDocument', () => {
       '\\begin{subfigure}{1cm}\\caption{L}\\label{fig:l}\\end{subfigure}',
     );
     expect(titles(`\\ref{fig:l}\n${inner}`)).toEqual([]);
+    // Parts need no captions and no mention of their own, but the figure does.
+    expect(titles(`\\ref{fig:a}\n${inner.replace('{L}', '{}')}`)).toEqual([]);
+    expect(titles(`\\ref{fig:a}\n${inner.replace('\\caption{L}', '')}`)).toEqual([]);
+    expect(titles(inner)).toEqual(['4: Figure 1 is not mentioned in the text']);
+    expect(titles(inner.replace('\\caption{Beam}', ''))).toEqual(['4: This figure has no caption']);
   });
 
   it('keeps the id of a finding when the text around it changes', () => {

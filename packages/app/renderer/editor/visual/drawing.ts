@@ -16,6 +16,7 @@ import {
   figureHeightLimit,
   figureImage,
   figureSize,
+  partRows,
   targetLabel,
   type FigureNode,
   type LatexNode,
@@ -29,6 +30,8 @@ import {
 import type { DocumentFacts } from '../documentFacts.ts';
 import { FigureWidget } from './figureWidget.ts';
 import { drawFormula } from './mathRendering.ts';
+import { CAPTION_ROW } from './partsEditing.ts';
+import { PartsWidget } from './partsWidget.ts';
 import { showReference } from './references.ts';
 import { TableWidget, type CellPlace } from './tableWidget.ts';
 import { FormulaWidget, TextWidget } from './widgets.ts';
@@ -57,7 +60,7 @@ const CLASS_OF_BLOCK: Record<string, string> = {
  * @param facts The numbers of headings, figures and equations.
  * @param open Code that the user opened, which is shown as it is.
  * @param picked Start of the figure or table whose controls are open.
- * @param cell The open cell of that table.
+ * @param cell The open cell of that table, or the selected part of that figure.
  */
 export function drawDocument(
   state: EditorState,
@@ -186,7 +189,12 @@ export function drawDocument(
     );
   };
 
+  let figuresWithParts = 0;
   const drawFigure = (node: FigureNode) => {
+    if (node.parts.length > 0) {
+      drawParts(node);
+      return;
+    }
     const widget = new FigureWidget({
       path: figureImage(text, node),
       size: figureSize(node),
@@ -196,6 +204,33 @@ export function drawDocument(
       hasCaption: node.caption !== null,
     });
     drawFloat(node, widget, node.image.from);
+  };
+
+  const drawParts = (node: FigureNode) => {
+    const widget = new PartsWidget({
+      index: figuresWithParts++,
+      rows: partRows(text, node),
+      parts: node.parts.map((part) => ({
+        path: figureImage(text, part),
+        size: figureSize(part),
+        heightLimit: figureHeightLimit(part),
+        share: part.share,
+        position: part.position,
+        isCentered: part.isCentered,
+        caption: part.caption && text.slice(part.caption.from, part.caption.to),
+        isCaptionAbove: part.caption !== null && part.caption.from < part.image.from,
+        letter: facts.hasUsualLetters ? part.letter : null,
+      })),
+      isCentered: node.isCentered,
+      hasCaption: node.caption !== null,
+      picked:
+        node.from === picked && cell
+          ? { part: cell.column, isWriting: cell.row === CAPTION_ROW }
+          : null,
+      macros,
+      fonts: facts.fonts,
+    });
+    drawFloat(node, widget, node.parts[0]!.from);
   };
 
   let tables = 0;

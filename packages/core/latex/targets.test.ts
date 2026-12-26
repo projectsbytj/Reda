@@ -61,11 +61,43 @@ describe('findTargets', () => {
     ]);
   });
 
-  it('reads a figure with smaller figures as one', () => {
+  it('reads a figure, and each of its parts with a caption', () => {
     const text = wrap(
       '\\begin{figure}\\begin{subfigure}{4cm}\\caption{Left}\\label{fig:l}\\end{subfigure}\\caption{Both}\\label{fig:b}\\end{figure}',
     );
-    expect(findTargets(text)).toMatchObject([{ title: 'Both', labels: ['fig:b'] }]);
+    expect(findTargets(text)).toMatchObject([
+      { kind: 'figure', title: 'Both', labels: ['fig:b'] },
+      { kind: 'part', title: 'Left', labels: ['fig:l'], part: { letter: 'a' } },
+    ]);
+  });
+
+  it('numbers parts as the package subcaption does', () => {
+    const part = (caption: string) =>
+      `\\begin{subfigure}{4cm}\\includegraphics{a}${caption}\\end{subfigure}`;
+    const text = wrap(
+      [
+        FIGURE,
+        '\\begin{figure}',
+        part(''),
+        part('\\caption*{Star}'),
+        part('\\caption{}\\label{fig:x}'),
+        `% ${part('\\caption{Old}')}`,
+        part('\\caption[Short]{Bent \\textbf{beam}}'),
+        '\\caption{Both}\\label{fig:b}',
+        '\\end{figure}',
+        `\\begin{figure}${part('\\caption{No number}')}\\end{figure}`,
+        FIGURE.replace('fig:a', 'fig:c'),
+      ].join('\n'),
+    );
+    const parts = [
+      ['part', '2a', '', 'fig:x'],
+      ['part', '2b', 'Bent \\textbf{beam}'],
+    ];
+    expect(numbered({ 'main.tex': text }).filter(([kind]) => kind === 'part')).toEqual(parts);
+    expect(numbered({ 'main.tex': text }).at(-1)).toEqual(['figure', '3', 'Beam', 'fig:c']);
+    // Other letters in the PDF are only known from LaTeX itself.
+    const other = numbered({ 'main.tex': text }, { 'fig:x': '2 (i)', 'fig:b': '2' });
+    expect(other.map(([, number]) => number)).toEqual(['1', '2', '2 (i)', null, '3']);
   });
 
   it('says where a label can be added', () => {

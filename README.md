@@ -116,8 +116,26 @@ In the visual view, a figure shows its picture with the caption as normal text b
 6. Press Escape, or click elsewhere, to close the controls. Delete removes the figure from the text.
 
 Every choice is one step for Ctrl+Z. Reda never deletes the image file. If a file is missing, "Find
-image" lets you choose it. Figures with several images, cropped or turned images and drawings are
-shown as a box with their code, because the picture would differ from the PDF.
+image" lets you choose it. Cropped or turned images and drawings are shown as a box with their code,
+because the picture would differ from the PDF.
+
+### Images side by side
+
+1. Drag an image file onto the left or right edge of a picture. A strip shows where it will go. In the
+   middle of the picture, it replaces that image instead. Without dragging: click the picture, then
+   "Add image beside it", or press Ctrl+K and type "side by side".
+2. The figure now has the images (a) and (b). Its caption and label stay for the whole figure. Click below
+   a picture to write a caption of its own. Tab goes to the next one, and Enter to the shared caption.
+3. Click a picture for its controls: its width, the arrows to change places with its neighbour, "Replace
+   image", "Add image beside it" and "Remove image". With one image left, it is a normal figure again,
+   and the caption of that image is added to the shared one.
+4. Two or three images fit in a row, and four make two rows. An image that is too wide for its row goes
+   below the others, and comes back when it fits again.
+5. Insert, Reference lists the figure and each image, such as "Figure 2a".
+
+Reda uses the LaTeX package `subcaption` and adds it to your document. If the open file is a chapter, Reda
+says which line to add to the main file. Figures with `subfigure` that you wrote yourself are shown as
+pictures too, if Reda can tell exactly what the PDF shows. Otherwise you see a box with the code.
 
 ## Tables
 
@@ -184,7 +202,7 @@ The DOI, which goes to doi.org, is the only thing from your document that Reda s
 Click **Insert** (the plus above the editor), or type `/` on an empty line and go on typing to search:
 figure, table, equation, reference, citation, footnote, table of contents, page break or code.
 
-- **Reference** lists the figures, tables, equations and sections with their captions. Reda writes the
+- **Reference** lists the figures and their parts, tables, equations and sections with their captions. Reda writes the
   word too, as in "Figure 2", and gives the target a label if it has none.
 - **Citation** searches your sources by author and title. Paste a DOI there to add a new source.
 - In the code view, the same lists open inside `\ref{` and `\cite{`.

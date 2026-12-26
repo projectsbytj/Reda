@@ -235,16 +235,35 @@ export class AppDriver {
     await this.#drop(this.page.locator('.cm-line', { hasText: line }), name, base64);
   }
 
-  /** Drops an image file on the first picture in the visual view. */
-  async dropImageOnPicture(name: string, base64: string): Promise<void> {
-    await this.#drop(this.page.locator('.v-picture').first(), name, base64);
+  /**
+   * Drops an image file on a picture in the visual view.
+   *
+   * @param side Where on the picture; an edge puts the image beside it.
+   * @param onlyDrags True to hold it there without dropping it.
+   */
+  async dropImageOnPicture(
+    name: string,
+    base64: string,
+    side: 'left' | 'middle' | 'right' = 'middle',
+    { index = 0, onlyDrags = false } = {},
+  ): Promise<void> {
+    const at = { left: 0.05, middle: 0.5, right: 0.95 }[side];
+    const picture = this.page.locator('.v-picture').nth(index);
+    await this.#drop(picture, name, base64, at, onlyDrags ? 'dragover' : 'drop');
   }
 
-  async #drop(target: Locator, name: string, base64: string): Promise<void> {
+  /** @param at The place in the element, from 0 at its left edge to 1 at its right one. */
+  async #drop(
+    target: Locator,
+    name: string,
+    base64: string,
+    at = 0,
+    type: 'dragover' | 'drop' = 'drop',
+  ): Promise<void> {
     const box = (await target.boundingBox())!;
-    await target.dispatchEvent('drop', {
+    await target.dispatchEvent(type, {
       dataTransfer: await this.#imageData(name, base64),
-      clientX: Math.round(box.x + 10),
+      clientX: Math.round(box.x + (at === 0 ? 10 : box.width * at)),
       clientY: Math.round(box.y + box.height / 2),
     });
   }

@@ -49,6 +49,8 @@ export interface DocumentFacts {
   fonts: DocumentFonts;
   /** Whether the document can use \eqref. */
   hasEqref: boolean;
+  /** Whether the parts of figures have the usual letters, as in "(a)". */
+  hasUsualLetters: boolean;
 }
 
 /** Gives the editor new knowledge. */
@@ -89,6 +91,7 @@ export function factsOf(state: EditorState, nodes?: readonly LatexNode[]): Docum
   const { labels, citations, bibliography, sources, rootFile } = document.info;
   const isRoot = openFile === rootFile;
   const rootText = isRoot ? text : sources.find(({ file }) => file === rootFile)?.text;
+  const codes = [text, ...sources.filter(({ file }) => file !== openFile).map((file) => file.text)];
   const facts: DocumentFacts = {
     isComplete: knowledge.document !== null,
     openFile,
@@ -102,13 +105,20 @@ export function factsOf(state: EditorState, nodes?: readonly LatexNode[]): Docum
       .flatMap((source) => readValues(source.text)),
     versions: readVersions(rootText ?? ''),
     fonts: readFonts(rootText ?? ''),
-    hasEqref: [text, ...sources.map((source) => source.text)].some((code) =>
-      /\{[^{}]*\b(?:amsmath|mathtools)\b[^{}]*\}/.test(code),
+    hasEqref: codes.some((code) => /\{[^{}]*\b(?:amsmath|mathtools)\b[^{}]*\}/.test(code)),
+    hasUsualLetters: !codes.some((code) =>
+      /\\(?:the|p@)subfigure|labelformat|\{subcaption\}\[|\[[^\]\n]*label[^\]\n]*\]\{subcaption\}/.test(
+        code,
+      ),
     ),
   };
   cache.set(state.doc, { knowledge, facts });
   return facts;
 }
+
+/** The main file of the document; null until its files have been read. */
+export const mainFileOf = (state: EditorState): string | null =>
+  state.field(knowledgeField).document?.info.rootFile ?? null;
 
 /**
  * Reads the packages and the class of the complete document, for pasted text. It looks through
