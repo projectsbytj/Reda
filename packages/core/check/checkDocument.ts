@@ -185,7 +185,12 @@ function findMissingCaptions(source: Source): Finding[] {
     const code = text.slice(node.from, node.to);
     const kind = FLOAT.exec(code)?.[1];
     if (!kind) return [];
-    const captions = findCommands(code, /^(?:caption|captionof)\*?$/);
+    // The parts (a), (b) and so on need no captions of their own, and theirs give no number.
+    const whole = code.replace(
+      /\\begin\s*\{(subfigure|subtable)\}[\s\S]*?\\end\s*\{\1\}/g,
+      (part) => ' '.repeat(part.length),
+    );
+    const captions = findCommands(whole, /^(?:caption|captionof)\*?$/);
     const isWritten = captions.some(({ args }) => {
       const last = args.at(-1);
       return last && code.slice(last.from, last.to).trim() !== '';

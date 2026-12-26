@@ -12,7 +12,7 @@ interface Replacement extends Range {
 }
 
 /** Lists the code in a text, with what a reader sees instead. */
-function hiddenCode(nodes: readonly LatexNode[]): Replacement[] {
+function hiddenCode(text: string, nodes: readonly LatexNode[]): Replacement[] {
   const replaced: Replacement[] = [];
   const replace = (from: number, to: number, insert: string) => {
     if (from < to) replaced.push({ from, to, insert });
@@ -41,10 +41,25 @@ function hiddenCode(nodes: readonly LatexNode[]): Replacement[] {
         replace(node.end.from, node.end.to, '\n');
         break;
       case 'figure':
-      case 'table':
-        replace(from, node.caption?.from ?? to, '\n');
-        if (node.caption) replace(node.caption.to, to, '\n');
+      case 'table': {
+        const captions = node.kind === 'figure' ? node.parts.map(({ caption }) => caption) : [];
+        let at = from;
+        for (const caption of [...captions, node.caption].sort(
+          (a, b) => (a?.from ?? 0) - (b?.from ?? 0),
+        )) {
+          if (!caption) continue;
+          replace(at, caption.from, '\n');
+          at = caption.to;
+          // The contents of the captions of parts are not nodes of the text.
+          if (caption === node.caption) continue;
+          const code = text.slice(caption.from, caption.to);
+          for (const inner of hiddenCode(code, scanLatex(code))) {
+            replace(caption.from + inner.from, caption.from + inner.to, inner.insert);
+          }
+        }
+        replace(at, to, '\n');
         break;
+      }
       default:
         replace(from, to, node.kind === 'comment' ? '' : ' ');
     }
@@ -65,7 +80,7 @@ export function visibleText(
 ): string {
   let result = '';
   let at = range.from;
-  for (const { from, to, insert } of hiddenCode(nodes)) {
+  for (const { from, to, insert } of hiddenCode(text, nodes)) {
     if (to <= at) continue;
     if (from >= range.to) break;
     result += text.slice(at, Math.max(at, from)) + insert;
@@ -77,7 +92,7 @@ export function visibleText(
 /** Replaces all code with a character that is in no word, so that every position stays. */
 export function maskCode(text: string, nodes: readonly LatexNode[] = scanLatex(text)): string {
   let result = '';
-  for (const { from, to } of hiddenCode(nodes)) {
+  for (const { from, to } of hiddenCode(text, nodes)) {
     if (to <= result.length) continue;
     const start = Math.max(from, result.length);
     result += text.slice(result.length, start) + '\0'.repeat(to - start);

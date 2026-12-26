@@ -360,3 +360,13 @@ Nothing here was tried with a real USB drive, a network drive, a cloud program o
   changes took 0.1 seconds. Every file is flushed to the disk, so a USB or network drive needs longer.
 - **On a full disk** (a 3 MB `tmpfs`), the copy stopped with ENOSPC, the settings said why, and the next attempt,
   after the large file was removed from the project, completed it.
+
+## Images side by side (2026-12-26, Linux, Tectonic 0.17.0)
+
+- **Numbers:** `\ref` of a part prints "2a" (`\newlabel{x}{{2a}...}` in the .aux file). `\caption*` and a part
+  without a caption use up no letter. A label in a part without a caption prints "??".
+- **Packages:** `subcaption` can be loaded before `\usepackage[font=small]{caption}` and before hyperref. With
+  `subfig` LaTeX stops with "This package can't be used in cooperation", with `subfigure` because of a
+  command that is defined twice.
+- **Rows:** four parts of 30 % with `\hfill` make rows of 3 and 1. Between two parts, a line break in the code is a
+  space of about 1 % of the text width, so two parts of 50 % only fit beside each other without it.

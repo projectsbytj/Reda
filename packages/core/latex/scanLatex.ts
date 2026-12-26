@@ -7,6 +7,7 @@
  * document is ever too unusual to open.
  */
 
+import { figureRows, PART_GAP } from './figureRows.ts';
 import { readTable, type TableNode } from './tableGrid.ts';
 
 /** A part of the text, from a position up to but not including another. */
@@ -93,11 +94,36 @@ export interface ImageOption extends Range {
   valueFrom: number;
 }
 
+/** An \includegraphics command. */
+export interface FigureImage extends Range {
+  /** The options in [...], without the brackets. Null if there are none. */
+  optionList: Range | null;
+  options: ImageOption[];
+  /** Where the options would go if there are none: after \includegraphics. */
+  optionsAt: number;
+  /** The name of the file, without the braces. */
+  path: Range;
+}
+
+/** One image of a figure with several, from \begin{subfigure} to \end{subfigure}. */
+export interface FigurePart extends Range {
+  /** Its width in \begin{subfigure}{...}, without the braces, and as a part of the text width. */
+  width: Range;
+  share: number;
+  /** How LaTeX puts it beside the others: the letter in [...], or "c" without one. */
+  position: 'c' | 't' | 'b';
+  isCentered: boolean;
+  image: FigureImage;
+  caption: Range | null;
+  /** The letter before its caption, such as "a". Null for \caption* and without a caption. */
+  letter: string | null;
+}
+
 /**
- * A figure with one image, simple enough to show as a picture with its caption.
+ * A figure with one or more images, simple enough to show as pictures with their captions.
  *
- * Only figures whose picture looks the same in the PDF become one. Every other figure, for
- * example with a cropped image or with several, stays a chip.
+ * Only figures whose pictures look the same in the PDF become one. Every other figure, for
+ * example with a cropped image, stays a chip.
  */
 export interface FigureNode extends Range {
   kind: 'figure';
@@ -106,17 +132,22 @@ export interface FigureNode extends Range {
   isCentered: boolean;
   /** Where the placement is or would be, directly after \begin{figure}. */
   placement: Range;
-  image: Range & {
-    /** The options in [...], without the brackets. Null if there are none. */
-    optionList: Range | null;
-    options: ImageOption[];
-    /** Where the options would go if there are none: after \includegraphics. */
-    optionsAt: number;
-    /** The name of the file, without the braces. */
-    path: Range;
-  };
-  /** The text of the caption, which is the only part that stays visible. */
+  /** The image; for a figure with parts, that of the first one. */
+  image: FigureImage;
+  /** The parts (a), (b) and so on. Empty for a normal figure with one image. */
+  parts: FigurePart[];
+  /** The text of the caption of the whole figure, which is the only part that stays visible. */
   caption: Range | null;
+}
+
+/** What is in a figure or in one of its parts. */
+interface FigureContents {
+  isCentered: boolean;
+  image: FigureImage | null;
+  parts: FigurePart[];
+  caption: Range | null;
+  /** False for \caption*. */
+  isNumbered: boolean;
 }
 
 /** Everything up to \begin{document}, or from \end{document} to the end of the file. */
@@ -280,6 +311,10 @@ const SIZE_OPTIONS = new Set(['width', 'height', 'scale', 'keepaspectratio', 'al
 
 /** Code that LaTeX does not allow in a caption, or that needs more than one line. */
 const NOT_IN_CAPTION = /\n[ \t]*\n|\\(?:begin|end|item|par|includegraphics|caption)\b|\\\[|\$\$/;
+
+/** Documents whose text has two columns. */
+const TWO_COLUMNS =
+  /^[^%\n]*\\(?:documentclass\s*(?:\[[^\]]*\btwocolumn\b|(?:\[[^\]]*\]\s*)?\{(?:IEEEtran|acmart|sig-alternate|revtex4[^{}]*)\})|twocolumn\b)/m;
 
 const REFERENCE = /^(?:eq|auto|page|name|c|C|v)?ref\*?$/;
 const CITATION = /^[a-zA-Z]*cite[a-zA-Z]*\*?$/;
@@ -585,13 +620,57 @@ class Scanner {
     if (text.slice(end.to, this.#lineEnd(end.to)).trim()) return null;
 
     const placement = this.#group(begin.to, end.from, '[') ?? { from: begin.to, to: begin.to };
-    let image: FigureNode['image'] | null = null;
+    const contents = this.#figureContents({ from: placement.to, to: end.from }, isWide, false);
+    if (!contents) return null;
+    const { parts, isCentered, caption } = contents;
+    const image = contents.image ?? parts[0]?.image;
+    if (!image) return null;
+    let letters = 0;
+    for (const part of parts) {
+      if (part.letter !== null) part.letter = String.fromCharCode(97 + letters++);
+    }
+    // LaTeX has no letters after "z", and some rows cannot be drawn.
+    if (letters > 26 || !figureRows(text, { parts, isCentered })) return null;
+    return {
+      kind: 'figure',
+      from: begin.from,
+      to: end.to,
+      isWide,
+      isCentered,
+      placement,
+      image,
+      parts,
+      caption,
+    };
+  }
+
+  /**
+   * Reads what is in a figure, or in one of its parts.
+   *
+   * @returns Null if there is anything that a picture could not show.
+   */
+  #figureContents(
+    { from: start, to: end }: Range,
+    isWide: boolean,
+    isPart: boolean,
+  ): FigureContents | null {
+    const text = this.#text;
+    const parts: FigurePart[] = [];
+    let image: FigureImage | null = null;
     let caption: Range | null = null;
     let isCentered = false;
-    let position = placement.to;
-    while (position < end.from) {
+    let isNumbered = true;
+    let position = start;
+    while (position < end) {
       if (/\s/.test(text[position]!)) {
         position++;
+        continue;
+      }
+      if (!isPart && text.startsWith('\\begin{subfigure}', position)) {
+        const part = image || parts.length > 0 ? null : this.#figureParts(position, end, isWide);
+        if (!part) return null;
+        parts.push(...part.parts);
+        position = part.to;
         continue;
       }
       const command = /^\\(centering|includegraphics|caption\*?|label)(?![a-zA-Z@*])/.exec(
@@ -602,12 +681,14 @@ class Scanner {
       const name = command[1]!;
       const nameEnd = from + command[0].length;
       if (name === 'centering') {
+        // It belongs to the paragraph with the images, so after them it can mean two things.
+        if (parts.length > 0) return null;
         isCentered = true;
         position = nameEnd;
         continue;
       }
-      const optional = name === 'label' ? null : this.#group(nameEnd, end.from, '[');
-      const group = this.#group(optional?.to ?? nameEnd, end.from, '{');
+      const optional = name === 'label' ? null : this.#group(nameEnd, end, '[');
+      const group = this.#group(optional?.to ?? nameEnd, end, '{');
       if (!group) return null;
       const inner = { from: group.from + 1, to: group.to - 1 };
       position = group.to;
@@ -617,6 +698,7 @@ class Scanner {
         // A name with a command in it is only known to LaTeX.
         if (
           image ||
+          parts.length > 0 ||
           !options ||
           !/^[^\\{}%#~\n]*[^\\{}%#~\s][^\\{}%#~\n]*$/.test(text.slice(inner.from, inner.to))
         )
@@ -630,19 +712,56 @@ class Scanner {
         const rest = code.slice(start);
         const length = rest.length - (/\s*\n\s*$/.exec(rest)?.[0].length ?? 0);
         caption = { from: inner.from + start, to: inner.from + start + length };
+        isNumbered = name === 'caption';
       }
     }
-    if (!image) return null;
-    return {
-      kind: 'figure',
-      from: begin.from,
-      to: end.to,
-      isWide,
-      isCentered,
-      placement,
-      image,
-      caption,
-    };
+    return { isCentered, image, parts, caption, isNumbered };
+  }
+
+  /** Reads all parts of a figure, with only space between them. */
+  #figureParts(
+    start: number,
+    limit: number,
+    isWide: boolean,
+  ): { parts: FigurePart[]; to: number } | null {
+    const text = this.#text;
+    const parts: FigurePart[] = [];
+    let from = start;
+    for (;;) {
+      const open = /^\\begin\{subfigure\}(?:\[([tbc])\])?\{/.exec(text.slice(from, from + 40));
+      const width = open && this.#group(from + open[0].length - 1, limit, '{');
+      const end = width && this.#environmentEnd('subfigure', width.to, limit);
+      if (!open || !width || !end) return null;
+      const code = text.slice(width.from + 1, width.to - 1);
+      const [, number, unit] =
+        /^\s*(\d+\.?\d*|\.\d+|)\s*\\(linewidth|textwidth|columnwidth)\s*$/.exec(code) ?? [];
+      const share = Number(number || 1);
+      const contents = this.#figureContents({ from: width.to, to: end.from }, isWide, true);
+      if (!contents?.image || number === undefined || share === 0 || share > 1) return null;
+      // With two columns, \textwidth is the width of both, so the parts would not fit.
+      if (unit === 'textwidth' && !isWide && TWO_COLUMNS.test(text)) return null;
+      const { image, caption, isCentered, isNumbered } = contents;
+      parts.push({
+        from,
+        to: end.to,
+        width: { from: width.from + 1, to: width.to - 1 },
+        share,
+        position: (open[1] as FigurePart['position'] | undefined) ?? 'c',
+        isCentered,
+        image,
+        caption,
+        // The letters are only known when all parts are.
+        letter: caption && isNumbered ? '' : null,
+      });
+      PART_GAP.lastIndex = end.to;
+      const next = end.to + PART_GAP.exec(text)![0].length;
+      if (text.startsWith('\\begin{subfigure}', next)) from = next;
+      else {
+        // After the last part, only empty comments are skipped.
+        const rest = /^(?:\s|%[ \t]*\n)*/.exec(text.slice(end.to, limit))![0];
+        return { parts, to: end.to + rest.length };
+      }
+    }
   }
 
   /** Reads options such as "width=5cm, scale=2". Returns null if one changes the picture. */

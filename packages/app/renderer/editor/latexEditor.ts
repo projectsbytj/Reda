@@ -14,8 +14,10 @@ import { keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { basicSetup, EditorView, minimalSetup } from 'codemirror';
 import {
+  addImages,
   changeReference,
   citationPlace,
+  conflictingPackage,
   contextAt,
   escapeText,
   findDoi,
@@ -43,12 +45,14 @@ import {
   scanLatex,
   setFigureImage,
   setHeading,
+  setPartImage,
   textPosition,
   toggleList,
   toggleStyle,
   type AiChange,
   type Bibliography,
   type DataFile,
+  type FigureNode,
   type PlotOptions,
   type Diagnostic,
   type ImageResult,
@@ -58,6 +62,7 @@ import {
   type PlacedTarget,
   type QuickFix,
   type Range,
+  type SavedImage,
   type TextContext,
   type TextEdit,
   type TextStyle,
@@ -69,6 +74,7 @@ import { completions } from './completions.ts';
 import {
   factsOf,
   knowledgeField,
+  mainFileOf,
   pasteSettingsOf,
   setKnowledge,
   type DocumentFacts,
@@ -78,12 +84,14 @@ import { versionMarks } from './versionMarks.ts';
 import { reviewField, reviewMarks, setReview } from './reviewMarks.ts';
 import { draftOf, valueButton } from './valueButton.ts';
 import { documentHost } from './visual/documentHost.ts';
+import { dropPlaceAt } from './visual/dropPlace.ts';
 import { chooseImage } from './visual/figureControls.ts';
 import { figureHost } from './visual/figureWidget.ts';
 import { PictureStore } from './visual/pictures.ts';
 import {
   openFormulaAt,
   figureOfElement,
+  pickPart,
   isRuled,
   pickedFigure,
   pickFigureAt,
@@ -112,10 +120,10 @@ export type FormatCommand =
 export type ReplaceDoi = (key: string, bibliography: Bibliography | null) => boolean;
 
 /**
- * Shows another image in a figure, with a limit for its height if it is tall. Returns false if the user has removed the figure in the
- * meantime.
+ * Shows saved images in a figure, with a limit for the height of tall ones. Returns false if the
+ * user has removed the figure in the meantime.
  */
-export type ShowImage = (path: string, isTall: boolean) => boolean;
+export type ShowImages = (images: SavedImage[]) => boolean;
 
 /** What the editor reports to the app. */
 export interface EditorEvents {
@@ -164,8 +172,10 @@ export interface EditorEvents {
   onImages: (images: File[]) => void;
   /** A data file was dropped or chosen, for a table or a plot. */
   onData: (file: File) => void;
-  /** The user chose another image for a figure. */
-  onReplaceImage: (image: File, show: ShowImage) => void;
+  /** The user chose images for a figure that is there already. */
+  onFigureImages: (images: File[], show: ShowImages) => void;
+  /** Something that the user has to know, and that may stay until it was read. */
+  onMessage: (message: string) => void;
   /** Reads an image of the open document. */
   readImage: (path: string) => Promise<ImageResult>;
   /** The formatting at the cursor changed; null in the code view. */
@@ -381,7 +391,7 @@ export class LatexEditor {
           event.preventDefault();
           const figure = pickedFigure(this.#view.state);
           if (figure === null) events.onImages(images);
-          else this.#replaceImage(figure, images[0]!);
+          else this.#replaceImage(figure.from, figure.part, images[0]!);
           return true;
         },
         drop: (event, view) => {
@@ -397,9 +407,12 @@ export class LatexEditor {
             events.onData(data!);
             return true;
           }
-          const figure = this.#mode === 'visual' && figureOfElement(view, event.target);
+          const place = this.#mode === 'visual' ? dropPlaceAt(view, event) : null;
+          const figure = place && figureOfElement(view, place.element);
           if (figure) {
-            this.#replaceImage(figure.from, images[0]!);
+            const { part, side } = place;
+            if (side === 'middle') this.#replaceImage(figure.from, part, images[0]!);
+            else this.#addImages(figure.from, part, side, images);
             return true;
           }
           const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY });
@@ -411,7 +424,8 @@ export class LatexEditor {
       theme,
       figureHost.of({
         pictures: this.#pictures,
-        replaceImage: (figure, image) => this.#replaceImage(figure, image),
+        replaceImage: (figure, part, image) => this.#replaceImage(figure, part, image),
+        addImage: (figure, part) => this.#chooseBeside(figure, part),
       }),
       documentHost.of({
         openSettings: events.onSettings,
@@ -547,10 +561,13 @@ export class LatexEditor {
       ) || this.#events.onNoPlace();
     switch (kind) {
       case 'figure':
-        chooseImage((image) => this.#events.onImages([image]));
+        chooseImage((images) => this.#events.onImages(images));
+        break;
+      case 'beside':
+        this.#insertBeside();
         break;
       case 'data':
-        chooseImage((file) => this.#events.onData(file), '.csv,.tsv');
+        chooseImage(([file]) => this.#events.onData(file!), '.csv,.tsv');
         break;
       case 'table': {
         const cells = Array.from({ length: 3 }, () => ['', '', '']);
@@ -652,7 +669,7 @@ export class LatexEditor {
   showTarget({ from, kind }: PlacedTarget): void {
     const view = this.#view;
     const position = Math.min(from, view.state.doc.length);
-    const isFloat = kind === 'figure' || kind === 'table';
+    const isFloat = kind === 'figure' || kind === 'part' || kind === 'table';
     if (this.#mode !== 'visual') this.goToLine(view.state.doc.lineAt(position).number);
     else if (!isFloat || !pickFigureAt(view, position)) {
       const anchor = textPosition(visualNodes(view.state), position);
@@ -791,17 +808,113 @@ export class LatexEditor {
     this.#pictures.refresh(changed);
   }
 
-  /** Hands an image for the figure at a position to the app, which saves it first. */
-  #replaceImage(figure: number, image: File): void {
+  /** Shows another image in a figure. */
+  #replaceImage(figure: number, part: number, image: File): void {
+    this.#changeImages(figure, [image], (text, node, [saved]) => ({
+      edit:
+        node.parts.length > 0
+          ? setPartImage(text, node, part, saved!)
+          : setFigureImage(node, saved!.path, saved!.isTall),
+      picked: null,
+    }));
+  }
+
+  /** Puts images beside another one of a figure. */
+  #addImages(figure: number, part: number, side: 'left' | 'right', images: File[]): void {
+    if (!this.#canBeBeside()) return;
+    this.#changeImages(figure, images, (text, node, saved) => {
+      const edit = addImages(text, scanLatex(text), node, part, side, saved);
+      this.#explainPackage(text);
+      // The new image is selected, so that its width and caption are one click away.
+      return { edit, picked: side === 'left' ? part : part + 1 };
+    });
+  }
+
+  /** Lets the user choose images, and puts them at the right side of another one. */
+  #chooseBeside(figure: number, part: number): void {
+    if (!this.#canBeBeside()) return;
+    chooseImage((images) => this.#addImages(figure, part, 'right', images), undefined, true);
+  }
+
+  /** The same for the selected picture, or the figure with the cursor. */
+  #insertBeside(): void {
+    const { state } = this.#view;
+    const picked = this.#mode === 'visual' ? pickedFigure(state) : null;
+    const { head } = state.selection.main;
+    const nodes = scanLatex(this.text);
+    const node = nodes.find(
+      ({ from, to }) => from <= (picked?.from ?? head) && (picked?.from ?? head) <= to,
+    );
+    if (node?.kind === 'figure') {
+      const under = node.parts.findIndex(({ from, to }) => from <= head && head <= to);
+      const last = Math.max(node.parts.length - 1, 0);
+      this.#chooseBeside(node.from, picked?.part ?? (under < 0 ? last : under));
+    } else if (node && /^\\begin\{figure/.test(this.text.slice(node.from, node.from + 20))) {
+      this.#events.onMessage(
+        'This figure has code that Reda does not change by itself. Add the image in the code view.',
+      );
+    } else {
+      this.#events.onMessage(
+        'Click the picture that gets another image beside it, then try again.',
+      );
+    }
+  }
+
+  /** Whether LaTeX accepts images side by side in this document. If not, it says why. */
+  #canBeBeside(): boolean {
+    const name = conflictingPackage(pasteSettingsOf(this.#view.state).packages);
+    if (name) {
+      this.#events.onMessage(
+        `This document uses the package ${name}, which does not work together with subcaption. Reda needs subcaption for images side by side. Remove \\usepackage{${name}} first.`,
+      );
+    }
+    return name === null;
+  }
+
+  /** Says what to add when the settings are in another file, which Reda does not change. */
+  #explainPackage(text: string): void {
+    const { state } = this.#view;
+    const isIncluded = !/^[ \t]*\\documentclass\b/m.test(text);
+    if (!isIncluded || pasteSettingsOf(state).packages.has('subcaption')) return;
+    const main = mainFileOf(state) ?? 'the main file';
+    this.#events.onMessage(
+      `Images side by side need a package. Add \\usepackage{subcaption} in ${main}, on its own line below \\documentclass.`,
+    );
+  }
+
+  /**
+   * Hands images for the figure at a position to the app, which saves them first.
+   *
+   * @param change Calculates the edit, and the part of the figure to select, if any.
+   */
+  #changeImages(
+    figure: number,
+    images: File[],
+    change: (
+      text: string,
+      node: FigureNode,
+      saved: SavedImage[],
+    ) => { edit: TextEdit | null; picked: number | null },
+  ): void {
     const range: Range = { from: figure, to: figure + 1 };
     this.#waiting.add(range);
-    this.#events.onReplaceImage(image, (path, isTall) => {
+    this.#events.onFigureImages(images, (saved) => {
       // Not there anymore after another document was opened.
       if (!this.#waiting.delete(range)) return false;
       const node = scanLatex(this.text).find(({ from }) => from === range.from);
       if (node?.kind !== 'figure') return false;
-      const edit = toTransaction(setFigureImage(node, path, isTall), 'input.figure');
-      this.#view.dispatch({ ...edit, scrollIntoView: false });
+      const { edit, picked } = change(this.text, node, saved);
+      if (!edit) return false;
+      const from = this.#view.state.changes(edit.changes).mapPos(range.from, -1);
+      const isPicked = picked !== null && this.#mode === 'visual';
+      this.#view.dispatch({
+        ...toTransaction(edit, 'input.figure'),
+        // One step of its own for Ctrl+Z.
+        annotations: [isRuled.of(true), isolateHistory.of('full')],
+        effects: isPicked ? pickPart(from, picked) : [],
+        scrollIntoView: false,
+      });
+      if (isPicked) this.#view.focus();
       return true;
     });
   }

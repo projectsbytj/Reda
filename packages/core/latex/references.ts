@@ -12,6 +12,7 @@ import type { TextChange, TextEdit } from './visualEdits.ts';
 const PREFIX: Record<Target['kind'], string> = {
   heading: 'sec',
   figure: 'fig',
+  part: 'fig',
   table: 'tab',
   equation: 'eq',
   item: 'item',
@@ -23,7 +24,8 @@ const NAMED =
 
 /** Makes a label for a target that has none, such as "fig:bent-beam". */
 export function newLabel(target: Target, isUsed: (label: string) => boolean): string {
-  const title = target.kind === 'equation' ? '' : targetTitle(target).toLowerCase();
+  const title =
+    target.kind === 'equation' || !target.title ? '' : targetTitle(target).toLowerCase();
   const slug = title
     .replaceAll('ß', 'ss')
     .normalize('NFD')
@@ -32,6 +34,12 @@ export function newLabel(target: Target, isUsed: (label: string) => boolean): st
     .filter(Boolean)
     .slice(0, 4)
     .join('-');
+  // A part without words in its caption is named after its figure, as in "fig:beam-a".
+  const { letter, figureLabel } = target.part ?? {};
+  if (letter && !slug) {
+    const name = `${figureLabel ?? 'fig:part'}-${letter}`;
+    if (!isUsed(name)) return name;
+  }
   const base = `${PREFIX[target.kind]}:${slug}`;
   if (slug && !isUsed(base)) return base;
   let number = slug ? 2 : 1;

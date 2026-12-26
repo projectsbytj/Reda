@@ -159,6 +159,9 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
   insert('figure', 'Paste or drop an image into the text, or use the Insert menu', {
     code: '\\includegraphics[width=0.8\\textwidth]{image.png}',
   }),
+  insert('beside', 'Drop an image on the left or right edge of a picture, or click the picture', {
+    code: '\\begin{subfigure}[t]{0.48\\linewidth}\n  \\includegraphics[width=\\linewidth]{image.png}\n  \\caption{}\n\\end{subfigure}\\hfill',
+  }),
   insert('table', 'Use the Insert menu, or paste cells from Excel', {
     code: '\\begin{tabular}{ll}\n  a & b \\\\\n\\end{tabular}',
   }),

@@ -13,6 +13,7 @@ import {
   Italic,
   FileSliders,
   Image,
+  Images,
   Link,
   List,
   ListOrdered,
@@ -57,6 +58,7 @@ const PARAGRAPH_STYLES = ['Section', 'Subsection', 'Subsubsection'];
 
 const INSERT_ICONS: Partial<Record<InsertKind, ReactNode>> = {
   figure: <Image />,
+  beside: <Images />,
   table: <Table />,
   data: <ChartLine />,
   equation: <Sigma />,
