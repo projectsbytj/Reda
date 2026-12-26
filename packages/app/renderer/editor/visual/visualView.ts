@@ -54,11 +54,11 @@ import {
   toggleStyle,
   typeText,
   type FigureNode,
+  type FloatNode,
   type LatexNode,
   type Macro,
   type MathNode,
   type Range,
-  type TableNode,
   type TextEdit,
 } from '@reda/core/browser';
 import { factsOf, setKnowledge } from '../documentFacts.ts';
@@ -72,11 +72,12 @@ import { drawFormula } from './mathRendering.ts';
 import { CAPTION_ROW, partsEditing, PICTURE_ROW } from './partsEditing.ts';
 import { partsHost } from './partsWidget.ts';
 import { referenceTips, targetOf } from './references.ts';
+import { listingEditing } from './listingEditing.ts';
 import { tableEditing } from './tableEditing.ts';
 import { tableHost, type CellPlace } from './tableWidget.ts';
 
 /** The parts with a caption. */
-type Float = FigureNode | TableNode;
+type Float = FloatNode;
 
 /** An equation that is open in the equation editor. */
 interface FormulaSession {
@@ -93,7 +94,7 @@ interface VisualState {
   /** Code that the user opened by clicking on it. */
   open: Range | null;
   formula: FormulaSession | null;
-  /** Start of the figure or table that is selected. */
+  /** Start of the figure, table or program code that is selected. */
   picked: number | null;
   /** The open cell of the selected table, or the selected part of a figure; see partsEditing.ts. */
   cell: CellPlace | null;
@@ -174,8 +175,13 @@ const visualState = StateField.define<VisualState>({
     showTooltip.compute([field], (state) => {
       const { picked, nodes } = state.field(field);
       if (picked === null) return null;
-      const isTable = nodes.some(({ kind, from }) => kind === 'table' && from === picked);
-      const create = isTable ? tables.controls : showFigureControls;
+      const kind = nodes.find((node) => isFloat(node) && node.from === picked)?.kind;
+      const create =
+        kind === 'table'
+          ? tables.controls
+          : kind === 'listing'
+            ? listings.controls
+            : showFigureControls;
       return { pos: picked, create, above: true, strictSide: true };
     }),
     // The text cursor would suggest that typing goes there.
@@ -648,8 +654,8 @@ function leaveFloat(view: EditorView, node: Float, direction: 'up' | 'down'): vo
     view.focus();
   };
   const { caption } = node;
-  if (node.kind === 'table' && caption) {
-    const isAbove = caption.from < node.gridFrom;
+  if (node.kind !== 'figure' && caption) {
+    const isAbove = node.kind === 'table' ? caption.from < node.gridFrom : !node.isBelow;
     if (isAbove && direction === 'up') return goTo(caption.to);
     if (!isAbove && direction === 'down') return goTo(caption.from);
   }
@@ -745,6 +751,21 @@ const parts = partsEditing({
   ruled: () => isRuled.of(true),
 });
 
+const listings = listingEditing({
+  listingOf(view, element) {
+    const node = floatOfElement(view, element);
+    return node?.kind === 'listing' ? node : null;
+  },
+  picked(view) {
+    const node = pickedFloat(view.state);
+    return node?.kind === 'listing' ? node : null;
+  },
+  pick,
+  unpick,
+  change: changeFigure,
+  showCode,
+});
+
 /**
  * Copies the code of a selected picture. Returns null if there is none.
  *
@@ -784,6 +805,7 @@ const domEvents = EditorView.domEventHandlers({
     return true;
   },
   click(event, view) {
+    if (event.target instanceof Element && listings.click(view, event.target)) return true;
     const button = event.target instanceof Element && event.target.closest('[data-figure-action]');
     const figure = button && figureOfElement(view, button);
     if (!button || !figure) return false;
@@ -798,6 +820,11 @@ const domEvents = EditorView.domEventHandlers({
     return true;
   },
   mousedown(event, view) {
+    const isLeft = event.target instanceof Element && event.button === 0;
+    if (isLeft && listings.mousedown(view, event.target as Element)) {
+      event.preventDefault();
+      return true;
+    }
     const figure = figureOfElement(view, event.target);
     if (figure && event.target instanceof Element && event.button === 0) {
       event.preventDefault();

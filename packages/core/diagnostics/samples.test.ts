@@ -17,6 +17,7 @@ const fixtures = path.join(import.meta.dirname, 'fixtures');
 /** The samples with only warnings: LaTeX still makes a PDF. */
 const COMPILES = new Set([
   'biber-replaced',
+  'code-characters',
   'float-too-tall',
   'glossary',
   'glossary-extra',
@@ -50,6 +51,8 @@ const EXPECTED: [string, number, string, string?, string?][] = [
   ],
   ['biber-style', 2, 'style of `biblatex` only works with Biber'],
   ['class-refuses-xetex', 1, 'This template does not work in Reda'],
+  ['code-language', 4, 'does not know this programming language'],
+  ['code-missing', 4, 'The file `code/no-such-file.m` with program code was not found'],
   ['command-needs-package', 4, '`\\includegraphics` needs the `graphicx` package'],
   ['double-superscript', 4, 'Two superscripts in a row'],
   ['end-without-begin', 5, '`\\end{itemize}` has no matching `\\begin{itemize}`'],
@@ -177,6 +180,21 @@ describe('other samples', () => {
       replace: '$\\leq$ 1, y $\\leq$ 2 and $z \\leq',
     });
     expect(found.every(({ severity, kind }) => severity === 'warning' && kind)).toBe(true);
+  });
+
+  it('finds what LaTeX does not say about files with program code', () => {
+    const found = diagnoseSample('code-characters');
+    expect(found.map(({ line, title }) => [line, title])).toEqual([
+      [5, 'The character `σ` of `code/beam.m` is missing in the PDF'],
+      [5, 'The character `✓` of `code/beam.m` is missing in the PDF'],
+      [7, 'Letters are missing in the code of `code/old.py`'],
+      [2, 'Some characters of `code/beam.m` are at the wrong place in the PDF'],
+    ]);
+    const { fix } = found.at(-1)!;
+    expect(fix).toMatchObject({ line: 2, find: '\\usepackage{listings} % program code' });
+    expect(fix!.replace).toContain('SelectCharTable');
+    // The settings of the user are there already.
+    expect(fix!.replace).not.toContain('basicstyle');
   });
 
   it('explains a figure that is taller than the page', () => {

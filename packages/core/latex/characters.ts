@@ -7,6 +7,7 @@
  * label, a comment or a listing, is never changed.
  */
 
+import { listingOptions } from './listing.ts';
 import {
   characterCode,
   isPrintedByDefault,
@@ -115,7 +116,7 @@ const MATH =
   /^(?:math|displaymath|equation|align|gather|multline|eqnarray|flalign|alignat|dmath|IEEEeqnarray)\*?$/;
 /** Commands whose arguments are names, places, sizes or units instead of text. */
 const RAW =
-  /^(?:label|[a-zA-Z]*ref|[a-zA-Z]*cite[a-zA-Z]*|url|path|nolinkurl|includegraphics|graphicspath|input|include|subfile|includeonly|includepdf|lstinputlisting|verbatiminput|bibliography|bibliographystyle|addbibresource|usepackage|RequirePackage|documentclass|pagestyle|thispagestyle|pagenumbering|geometry|hypersetup|pgfplotsset|usetikzlibrary|definecolor|color|hspace|vspace|setlength|setcounter|addtocounter|set(?:main|roman|sans|mono|math)font|fontspec|newfontfamily|newunicodechar|DeclareUnicodeCharacter|DeclareMathOperator|SI|si|qty|unit|num|ang|SIrange|qtyrange|ce)\*?$/;
+  /^(?:label|[a-zA-Z]*ref|[a-zA-Z]*cite[a-zA-Z]*|url|path|nolinkurl|includegraphics|graphicspath|input|include|subfile|includeonly|includepdf|verbatiminput|VerbatimInput|inputminted|lstset|lstdefinestyle|lstdefinelanguage|bibliography|bibliographystyle|addbibresource|usepackage|RequirePackage|documentclass|pagestyle|thispagestyle|pagenumbering|geometry|hypersetup|pgfplotsset|usetikzlibrary|definecolor|color|hspace|vspace|setlength|setcounter|addtocounter|set(?:main|roman|sans|mono|math)font|fontspec|newfontfamily|newunicodechar|DeclareUnicodeCharacter|DeclareMathOperator|SI|si|qty|unit|num|ang|SIrange|qtyrange|ce)\*?$/;
 /** Commands with a name first and text after it. */
 const RAW_FIRST = /^(?:href|textcolor|colorbox|hyperlink|hypertarget|onlyin|ifversion)$/;
 /** Commands that print text inside a formula. */
@@ -254,7 +255,23 @@ export function findSpecialCharacters(text: string): SpecialCharacter[] {
       } else if (name === 'hyperref') special.lastIndex = take(end, argumentsEnd(end, 0), 'raw');
       // Before the names, because \href ends like \ref.
       else if (RAW_FIRST.test(name)) special.lastIndex = take(end, argumentsEnd(end, 1), 'raw');
-      else if (RAW.test(name)) special.lastIndex = take(end, argumentsEnd(end), 'raw');
+      else if (name === 'lstinputlisting') {
+        // Only the caption is text; the rest are names and settings.
+        const to = argumentsEnd(end);
+        const open = text.indexOf('[', end);
+        const close = open !== -1 && open < to ? groupEnd(text, open + 1, ']') : null;
+        const caption =
+          close !== null &&
+          listingOptions(text, { from: open + 1, to: close }).find(({ key }) => key === 'caption');
+        if (caption) {
+          const { from: start, to: stop } = caption.inner;
+          take(end, start, 'raw');
+          for (const one of findSpecialCharacters(text.slice(start, stop))) {
+            found.push({ ...one, from: one.from + start, to: one.to + start });
+          }
+          special.lastIndex = take(stop, to, 'raw');
+        } else special.lastIndex = take(end, to, 'raw');
+      } else if (RAW.test(name)) special.lastIndex = take(end, argumentsEnd(end), 'raw');
       else if (TEXT_IN_MATH.test(name)) nextGroup = 'text';
       else if (name === 'ensuremath') nextGroup = 'math';
       continue;

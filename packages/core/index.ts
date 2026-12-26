@@ -50,6 +50,7 @@ export { replaceText } from './project/replaceText.ts';
 export { addCitation } from './citation/addCitation.ts';
 export type { Fetch } from './citation/lookUpDoi.ts';
 export { readImage } from './project/readImage.ts';
+export { addCodeFile, readCodeFile, resolveCodeFile } from './project/codeFiles.ts';
 export { addDataFile, readDataFile } from './project/dataFiles.ts';
 export { changeDocumentVersion, compileVersions } from './project/documentVersions.ts';
 export { compileWithNotes, type NotesPdf } from './project/notesPdf.ts';

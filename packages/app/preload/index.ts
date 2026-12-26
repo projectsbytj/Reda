@@ -60,6 +60,16 @@ const api: RedaApi = {
       webUtils.getPathForFile(data),
       new Uint8Array(await data.arrayBuffer()),
     ),
+  addCode: async (file, code) =>
+    request(
+      IpcChannel.addCode,
+      file,
+      code.name,
+      webUtils.getPathForFile(code),
+      new Uint8Array(await code.arrayBuffer()),
+    ),
+  readCode: (file, path, first, last) => request(IpcChannel.readCode, file, path, first, last),
+  showCode: (file, path) => request(IpcChannel.showCode, file, path),
   readData: (file, path) => request(IpcChannel.readData, file, path),
   saveImage: (file, name, data) => request(IpcChannel.saveImage, file, name, data),
   readImage: (file, image) => request(IpcChannel.readImage, file, image),

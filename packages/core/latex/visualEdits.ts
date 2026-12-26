@@ -6,6 +6,7 @@
  * "\textbf{". They only calculate changes; the editor applies them, so undo works.
  */
 
+import { protectBrackets, type ListingNode } from './listing.ts';
 import {
   scanLatex,
   withoutLines,
@@ -117,7 +118,7 @@ function endsWithCommand(text: string): boolean {
  * Removing the bold in "\item\textbf{a}", for example, would otherwise give "\itema".
  */
 function tidy(text: string, nodes: readonly LatexNode[], original: TextEdit): TextEdit {
-  const edit = keepFiguresApart(text, nodes, original);
+  const edit = protectListingCaptions(nodes, keepFiguresApart(text, nodes, original));
   // Changes that touch each other are joined, so each one has unchanged text around it.
   const changes: TextChange[] = [];
   for (const change of edit.changes) {
@@ -147,6 +148,41 @@ function tidy(text: string, nodes: readonly LatexNode[], original: TextEdit): Te
   // Deleting a line break that has to be there changes nothing, and undo should not see it.
   const real = changes.filter(({ from, to, insert }) => text.slice(from, to) !== insert);
   return { changes: real, ...(cursor !== undefined && { cursor }) };
+}
+
+/**
+ * Keeps the caption of a listing one option: it needs braces around it as soon as it has a
+ * comma, and brackets in it need braces too.
+ */
+function protectListingCaptions(nodes: readonly LatexNode[], original: TextEdit): TextEdit {
+  let { changes, cursor } = original;
+  for (const node of nodes) {
+    if (node.kind !== 'listing' || !node.caption) continue;
+    const { from, to } = node.caption;
+    const isInside = (change: TextChange) => from <= change.from && change.to <= to;
+    if (!changes.some(isInside)) continue;
+    let added = 0;
+    changes = changes.map((change) => {
+      if (!isInside(change)) return change;
+      const insert = protectBrackets(change.insert);
+      added += insert.length - change.insert.length;
+      return { ...change, insert };
+    });
+    // The cursor of an edit with new text is behind that text.
+    if (cursor !== undefined) cursor += added;
+    if (node.isCaptionBraced) continue;
+    const first = changes.findIndex(isInside);
+    const last = changes.findLastIndex(isInside);
+    changes = [
+      ...changes.slice(0, first),
+      insertAt(from, '{'),
+      ...changes.slice(first, last + 1),
+      insertAt(to, '}'),
+      ...changes.slice(last + 1),
+    ];
+    if (cursor !== undefined) cursor += 1;
+  }
+  return { changes, ...(cursor !== undefined && { cursor }) };
 }
 
 /**
@@ -225,9 +261,12 @@ function wrapping(node: LatexNode): { open: Range; close: Range } | null {
   return null;
 }
 
+/** The parts that can have a caption. */
+export type FloatNode = FigureNode | TableNode | ListingNode;
+
 /** True for the parts with a caption: only the caption is text, and the rest is drawn. */
-export function isFloat(node: LatexNode): node is FigureNode | TableNode {
-  return node.kind === 'figure' || node.kind === 'table';
+export function isFloat(node: LatexNode): node is FloatNode {
+  return node.kind === 'figure' || node.kind === 'table' || node.kind === 'listing';
 }
 
 /** True for parts that are drawn as one thing, which can only be deleted completely. */
@@ -244,7 +283,7 @@ function isAtom(node: LatexNode): boolean {
 export function captionAt(
   nodes: readonly LatexNode[],
   position: number,
-): { figure: FigureNode | TableNode; caption: Range } | null {
+): { figure: FloatNode; caption: Range } | null {
   for (const node of nodes) {
     if (!isFloat(node) || !node.caption) continue;
     if (node.from <= position && position <= node.to)
@@ -254,10 +293,7 @@ export function captionAt(
 }
 
 /** True inside the code of a figure, but not in its caption or at its edges. */
-export function isFigureCode(
-  { from, to, caption }: FigureNode | TableNode,
-  position: number,
-): boolean {
+export function isFigureCode({ from, to, caption }: FloatNode, position: number): boolean {
   const isInCaption = caption && caption.from <= position && position <= caption.to;
   return from < position && position < to && !isInCaption;
 }
@@ -557,7 +593,9 @@ function leaveFigure(text: string, nodes: readonly LatexNode[], { to }: Range): 
   const isText = !nodes.some(
     (node) =>
       node.from === next &&
-      (['frame', 'heading', 'list', 'block', 'figure', 'table', 'comment'].includes(node.kind) ||
+      (['frame', 'heading', 'list', 'block', 'figure', 'table', 'listing', 'comment'].includes(
+        node.kind,
+      ) ||
         (node.kind === 'math' && node.display) ||
         (node.kind === 'chip' && node.tone === 'code')),
   );
@@ -830,7 +868,7 @@ function toggleListEdit(
   const isPlain = !nodes.some(
     (node) =>
       overlaps(node, range) &&
-      (['frame', 'heading', 'list', 'comment', 'figure', 'table'].includes(node.kind) ||
+      (['frame', 'heading', 'list', 'comment', 'figure', 'table', 'listing'].includes(node.kind) ||
         (node.kind === 'block' && !contains({ from: node.begin.to, to: node.end.from }, range))),
   );
   if (!isPlain || isCode(nodes, selection.from)) return null;

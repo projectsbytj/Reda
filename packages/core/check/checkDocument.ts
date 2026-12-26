@@ -6,6 +6,7 @@
 
 import type { Diagnostic } from '../diagnostics/diagnostic.ts';
 import { findCommands } from '../latex/commands.ts';
+import { listingOption } from '../latex/listing.ts';
 import { findNotes, placeOfNote } from '../latex/notes.ts';
 import { scanLatex, type LatexNode } from '../latex/scanLatex.ts';
 import {
@@ -204,6 +205,11 @@ function findMissingCaptions(source: Source): Finding[] {
   const { text, nodes } = source;
   return nodes.flatMap((node) => {
     const code = text.slice(node.from, node.to);
+    // Only for program code from a file: a few lines between the text often need no caption.
+    if (node.kind === 'listing') {
+      if (listingOption(node, 'caption')) return [];
+      return [missingCaption(source, node, 'program code', node.caption !== null)];
+    }
     const kind = FLOAT.exec(code)?.[1];
     if (!kind) return [];
     // The parts (a), (b) and so on need no captions of their own, and theirs give no number.
@@ -217,17 +223,21 @@ function findMissingCaptions(source: Source): Finding[] {
       return last && code.slice(last.from, last.to).trim() !== '';
     });
     if (isWritten) return [];
-    return [
-      at(source, node.from, {
-        id: `caption:${code.slice(0, 400).replace(/\s+/g, ' ')}`,
-        title: `This ${kind} has ${captions.length > 0 ? 'an empty' : 'no'} caption`,
-        explanation: 'A caption says what the reader sees, and gives it a number to refer to.',
-      }),
-    ];
+    return [missingCaption(source, node, kind, captions.length > 0)];
   });
 }
 
-/** Finds figures and tables that no text refers to. */
+/** Tells about a part without a caption. */
+function missingCaption(source: Source, node: LatexNode, kind: string, isEmpty: boolean): Finding {
+  const code = source.text.slice(node.from, node.to);
+  return at(source, node.from, {
+    id: `caption:${code.slice(0, 400).replace(/\s+/g, ' ')}`,
+    title: `This ${kind} has ${isEmpty ? 'an empty' : 'no'} caption`,
+    explanation: 'A caption says what the reader sees, and gives it a number to refer to.',
+  });
+}
+
+/** Finds figures, tables and files with program code that no text refers to. */
 function findUnmentioned(source: Source, info: DocumentInfo): Finding[] {
   const mentioned = new Set(
     info.sources.flatMap(({ text }) =>
@@ -243,13 +253,19 @@ function findUnmentioned(source: Source, info: DocumentInfo): Finding[] {
   );
   const targets = numberDocument(knowDocument(info), source.file, source.text, source.nodes);
   return targets.flatMap((target) => {
-    const isFloat = target.kind === 'figure' || target.kind === 'table';
+    const code = source.text.slice(target.from, target.to);
+    const isFloat =
+      target.kind === 'figure' ||
+      target.kind === 'table' ||
+      (target.kind === 'listing' && code.startsWith('\\lstinputlisting'));
     if (!isFloat || target.file !== source.file || !target.isNumbered) return [];
     // An empty caption has its own finding.
     if (target.title === '') return [];
     // A figure is also mentioned by the label of a smaller figure in it.
-    const code = source.text.slice(target.from, target.to);
-    const labels = [...code.matchAll(/\\label\s*\{([^{}]*)\}/g)].map((match) => match[1]!.trim());
+    const labels = [
+      ...target.labels,
+      ...[...code.matchAll(/\\label\s*\{([^{}]*)\}/g)].map((match) => match[1]!.trim()),
+    ];
     if (labels.some((label) => mentioned.has(label))) return [];
     return [
       at(source, target.from, {

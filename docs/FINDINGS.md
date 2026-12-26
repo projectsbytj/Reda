@@ -382,3 +382,21 @@ Nothing here was tried with a real USB drive, a network drive, a cloud program o
 - **`\pdfpagewidth` and `\pdfpageheight` are 0 if no package sets them**, and the page is then letter paper.
 - **KOMA-Script and IEEEtran write the paper size on every page themselves**, so the new width has to be written on every page
   too.
+
+## Program code from a file (2026-12-26, Linux, Tectonic 0.17.0)
+
+- **Characters from U+0100 on are printed before the letters around them**, and LaTeX says nothing. With `firstline`, those of the
+  skipped lines are printed too, and move the line numbers. Characters below U+0100, such as `ü` and `µ`, are right.
+- **A `literate` table alone is not enough.** The characters also have to be made active in `listings`. With both, U+0100 to
+  U+2FFF are right, and 30 listings compiled in 1.3 s. Asian characters and emoji are still missing.
+- **The typewriter font (`lmmono`) has no small Greek letters and few maths signs.** It has capital Greek letters, quotation marks,
+  arrows, `€`, `∞` and `√`.
+- **Languages:** all names that Reda writes compiled. JavaScript, TypeScript, Julia and Rust do not exist, and LaTeX stops.
+  Lua and C# need a dialect: `[5.3]Lua` and `[Sharp]C`.
+- **A listing without a caption has no number**, and `\ref` prints the number of the section. A `lstlisting` in the text with a
+  caption counts together with the files.
+- **A `]` in the caption** makes `listings` take the text before it as the short caption. Braces around the whole caption do not
+  help, braces around the `]` do.
+- **CRLF, a BOM and UTF-16 with a BOM print correctly.** In Windows-1252 files, letters such as `ü` are lost.
+- **Long lines break at spaces.** A word of 400 letters runs into the margin.
+- **5000 lines make 101 pages in 5 s.** An empty file prints an empty frame, and a missing file stops LaTeX.

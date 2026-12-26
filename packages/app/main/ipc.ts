@@ -380,6 +380,23 @@ export function registerIpcHandlers(options: IpcOptions): void {
     currentSession().addData(text(file), text(name), text(source), bytes(data)),
   );
 
+  handle(IpcChannel.addCode, async (_event, file, name, source, data) =>
+    currentSession().addCode(text(file), text(name), text(source), bytes(data)),
+  );
+
+  handle(IpcChannel.readCode, async (_event, file, path, first, last) =>
+    currentSession().readCode(
+      text(file),
+      text(path),
+      number(first),
+      last === null ? null : number(last),
+    ),
+  );
+
+  handle(IpcChannel.showCode, async (_event, file, path) =>
+    currentSession().showCode(text(file), text(path)),
+  );
+
   handle(IpcChannel.readData, async (_event, file, data) =>
     currentSession().readData(text(file), text(data)),
   );

@@ -201,7 +201,7 @@ The DOI, which goes to doi.org, is the only thing from your document that Reda s
 ## Inserting and referring
 
 Click **Insert** (the plus above the editor), or type `/` on an empty line and go on typing to search:
-figure, table, equation, reference, citation, footnote, table of contents, page break or code. The menu
+figure, table, equation, reference, citation, footnote, table of contents, page break, program code or LaTeX code. The menu
 also has **Note**, which is about words that are already there.
 
 - **Reference** lists the figures and their parts, tables, equations and sections with their captions. Reda writes the
@@ -388,6 +388,25 @@ Drop a `.csv` or `.tsv` file into the text, or choose **Data** in the Insert men
   where it is.
 - Decimal commas, semicolons, a line with units and notes at the top all work.
 
+## Program code
+
+Drop a script (`.m`, `.py`, `.ino`, `.c`, `.cpp` and others) into the text, or choose **Program code** in the
+Insert menu. The PDF then prints the file as a numbered listing, for example in an appendix. The cursor goes into the caption.
+
+- **The PDF follows the file.** When the script changes, Reda compiles again.
+- A script from outside the project is copied to the folder `code`, and from then on the PDF uses that copy. A script
+  that is in the project already stays where it is.
+- Click the card to print only some lines, choose another file, show the file in its folder or take it out
+  of the document. The line numbers in the PDF are those of the file.
+- **Reference** in the Insert menu lists program code like figures and tables.
+- Reda adds what is needed at the top of the document. If you have your own `\lstset`, it stays in charge of the look.
+- Languages that LaTeX does not know, such as TypeScript or Julia, are printed without marked keywords.
+- A script that is not saved as UTF-8 can lose letters such as `ü`. Reda converts its copy. For a script that
+  stays in place, it says what to do.
+
+The version history contains the scripts that a document prints, so restoring an older version brings them back.
+Code that you typed into the document itself, in a `lstlisting`, stays as it is.
+
 ## One document, several versions
 
 Make a full and a short version from the same text. Add their names under **Versions** in the document
@@ -451,7 +470,8 @@ say different things. To undo a merge, restore the version before it.
 
 Good to know:
 
-- A version contains the LaTeX files, images and data files (`.csv`, `.dat`, `.txt`). The PDF of a
+- A version contains the LaTeX files, images, data files (`.csv`, `.dat`, `.txt`) and the program code that a
+  document prints. Other code in the folder is left out. The PDF of a
   document is left out, because it can be made again.
 - Restoring a version or going to another branch never deletes files. A file that you added on one branch
   is therefore still in the folder after going to another.

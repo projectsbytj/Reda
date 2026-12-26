@@ -8,6 +8,7 @@
  */
 
 import { figureRows, PART_GAP } from './figureRows.ts';
+import { readListing, type ListingNode } from './listing.ts';
 import { readNotes, type WrittenNote } from './noteFormat.ts';
 import { readTable, type TableNode } from './tableGrid.ts';
 
@@ -170,6 +171,7 @@ export type LatexNode =
   | CommentNode
   | FigureNode
   | TableNode
+  | ListingNode
   | FrameNode;
 
 const STYLES = new Map<string, TextStyle>([
@@ -245,6 +247,7 @@ const COMMAND_LABELS = new Map([
   ['tableofcontents', 'Table of contents'],
   ['listoffigures', 'List of figures'],
   ['listoftables', 'List of tables'],
+  ['lstlistoflistings', 'List of listings'],
   ['printbibliography', 'Bibliography'],
   ['newpage', 'Page break'],
   ['clearpage', 'Page break'],
@@ -493,7 +496,7 @@ class Scanner {
    */
   #scan(from: number, to: number, list: ListNode | null, depth: number): void {
     // The last one is a bracket or star that would be an option of the command before it.
-    const special = /[\\%$~]|---?|``|''|\{[[*]\}/g;
+    const special = /[\\%$~]|---?|``|''|\{[[\]*]\}/g;
     let position = from;
     while (position < to) {
       special.lastIndex = position;
@@ -615,6 +618,15 @@ class Scanner {
       }
     }
 
+    if (name === 'lstinputlisting') {
+      const listing = readListing(this.#text, from, limit);
+      if (listing) {
+        this.#nodes.push(listing);
+        if (listing.caption) this.#scan(listing.caption.from, listing.caption.to, null, depth);
+        return listing.to;
+      }
+    }
+
     const { to, groups } = this.#arguments(end, limit);
     const last = groups.at(-1) ?? '';
     if (plain === 'label') return this.#chip(from, to, `label ${last}`, 'reference');
@@ -633,6 +645,7 @@ class Scanner {
     if (plain === 'href' || plain === 'url') return this.#chip(from, to, last, 'reference');
     if (plain === 'footnote') return this.#chip(from, to, `note: ${shorten(last)}`, 'reference');
     if (plain === 'includegraphics') return this.#chip(from, to, `Image: ${last}`);
+    if (plain === 'lstinputlisting') return this.#chip(from, to, `Program code: ${last}`);
     if (plain === 'input' || plain === 'include') return this.#chip(from, to, `File: ${last}`);
     if (plain === 'bibliography') return this.#chip(from, to, `Bibliography: ${last}`);
     return this.#chip(from, to, COMMAND_LABELS.get(plain) ?? `\\${name}`);

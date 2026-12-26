@@ -385,6 +385,22 @@ export const RULES: readonly ExplanationRule[] = [
       'Check the file name, including capital letters, and the folder. The path starts at the folder of the main document. PNG, JPG and PDF images work.',
   },
   {
+    // LaTeX writes the ending of the file in brackets: `code/beam(.m)'.
+    id: 'missing-code-file',
+    message:
+      /^(?:! )?Package Listings Error: File `(?<name>[^'()]*)\(?(?<ending>[^'()]*)\)?' not found/,
+    title: 'The file `<<name>><<ending>>` with program code was not found',
+    explanation:
+      'Check the file name, including capital letters, and the folder. The path starts at the folder of the main document. In the visual view, `Find file` on its card chooses another one.',
+  },
+  {
+    id: 'unknown-code-language',
+    message: /^(?:! )?Package Listings Error: Couldn't load requested language/,
+    title: 'The package `listings` does not know this programming language',
+    explanation:
+      'Change `language=` or remove it; then the code is printed without bold words. It knows for example Matlab, Python, C, C++, Java, R, SQL, bash and HTML, but not JavaScript, TypeScript, Julia or Rust.',
+  },
+  {
     id: 'missing-file',
     message: /^File `(?<name>[^']+)' not found/,
     title: 'The file `<<name>>` was not found',

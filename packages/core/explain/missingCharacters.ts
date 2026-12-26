@@ -16,6 +16,7 @@ import {
   type SpecialCharacter,
 } from '../latex/characters.ts';
 import { characterCode } from '../latex/characterTable.ts';
+import type { ListedCode } from './listedCode.ts';
 import type { TextChange } from '../latex/visualEdits.ts';
 
 /** A file of the document. */
@@ -43,11 +44,13 @@ function missingCharacter({ message }: LogEntry): string | null {
  * Explains the missing characters of a log.
  *
  * @param sources The main document first, then the files that it includes.
+ * @param listedCode The files with program code that they print.
  * @returns The problems, and the messages of the log that they do not cover.
  */
 export function explainMissingCharacters(
   entries: readonly LogEntry[],
   sources: readonly Source[],
+  listedCode: readonly ListedCode[] = [],
 ): { diagnostics: Diagnostic[]; others: LogEntry[] } {
   const others: LogEntry[] = [];
   /** The first message about each character. There is one for every font that lacks it. */
@@ -55,6 +58,8 @@ export function explainMissingCharacters(
   for (const entry of entries) {
     const char = missingCharacter(entry);
     if (char === null) others.push(entry);
+    // LaTeX puts this one in place of letters that are not UTF-8, which has its own problem.
+    else if (char === '\ufffd' && listedCode.some(({ isUtf8 }) => !isUtf8)) continue;
     else if (!logged.has(char) && !INVISIBLE.has(char)) logged.set(char, entry);
   }
 
@@ -77,6 +82,19 @@ export function explainMissingCharacters(
 
   const diagnostics: Diagnostic[] = [];
   for (const [char, raw] of raws) {
+    const inCode = listedCode.filter(({ text }) => text.includes(char));
+    for (const { file, line, path } of inCode) {
+      diagnostics.push({
+        kind: 'missing-character',
+        severity: 'warning',
+        raw,
+        title: `The character \`${char}\` of \`${path}\` is missing in the PDF`,
+        explanation:
+          'The font for program code does not contain it, so LaTeX left it out. Write it in another way in the code, for example as a word.',
+        file,
+        line,
+      });
+    }
     const isThis = (character: SpecialCharacter) => character.char === char;
     const all = files.flatMap(({ characters }) => characters.filter(isThis));
     // A character can be missing in formulas and fine in the text. Without knowledge about it,
@@ -86,6 +104,8 @@ export function explainMissingCharacters(
       ({ place }: SpecialCharacter) => place !== 'listing',
       () => true,
     ].find((rule) => all.some(rule));
+    // The log does not tell the places apart. One in the text counts if its font lacks it.
+    if (inCode.length > 0 && !all.some((one) => isLost(char, one.place, fonts))) continue;
     if (!isWanted) {
       const entry = logged.get(char);
       if (entry) others.push(entry);

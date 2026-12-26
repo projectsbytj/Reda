@@ -11,6 +11,7 @@ import {
   Layers,
   ChevronDown,
   Italic,
+  FileCode,
   FileSliders,
   Image,
   Images,
@@ -77,6 +78,7 @@ const INSERT_ICONS: Partial<Record<InsertKind, ReactNode>> = {
   note: <MessageSquarePlus />,
   contents: <ListTree />,
   'page-break': <SeparatorHorizontal />,
+  listing: <FileCode />,
   code: <Braces />,
 };
 

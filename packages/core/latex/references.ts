@@ -14,13 +14,14 @@ const PREFIX: Record<Target['kind'], string> = {
   figure: 'fig',
   part: 'fig',
   table: 'tab',
+  listing: 'lst',
   equation: 'eq',
   item: 'item',
 };
 
 /** A word before a reference that already says what it is, also shortened as in "Figs." */
 const NAMED =
-  /(?:^|[^\p{L}])(?:fig(?:ure)?s?|tab(?:le)?s?|eq(?:uatio)?n?s?|sect?(?:ion)?s?|ch(?:ap(?:ter)?)?s?|items?|parts?|steps?|and|to|or)\.?$/iu;
+  /(?:^|[^\p{L}])(?:fig(?:ure)?s?|tab(?:le)?s?|eq(?:uatio)?n?s?|sect?(?:ion)?s?|ch(?:ap(?:ter)?)?s?|listings?|items?|parts?|steps?|and|to|or)\.?$/iu;
 
 /** Makes a label for a target that has none, such as "fig:bent-beam". */
 export function newLabel(target: Target, isUsed: (label: string) => boolean): string {
@@ -99,6 +100,9 @@ export function insertReference(
 /** The change that gives a target its label, or null if it has one. */
 export function addLabel(target: Target, label: string): TextChange | null {
   if (target.labels.length > 0) return null;
+  if (target.isLabelOption) {
+    return { from: target.labelAt, to: target.labelAt, insert: `, label=${label}` };
+  }
   return { from: target.labelAt, to: target.labelAt, insert: `\\label{${label}}` };
 }
 

@@ -843,3 +843,34 @@ can still follow. The code is in `packages/core/backup`, and `copyFolder.ts` sta
 - **If the document does not compile with the marks, all notes go on a last page**, and Reda says so. Files read with `\subfile`
   always have theirs there.
 - **Characters that the fonts of the document do not have are printed as `[?]`**, so that nobody thinks that nothing was there.
+
+## Program code from a file (2026-12-26)
+
+- **`listings` and not `minted`**, because minted starts Python during the compile. Listings that a document
+  prints with minted stay as they are.
+- **`\lstinputlisting` and not a copy of the code in the text.** So the PDF shows the script that was really used, and the
+  listing is right again as soon as the script changes.
+- **A script from outside is copied to `code`; one in the project stays where it is.** The copy keeps capital letters and
+  underscores, because Matlab finds functions by their file name. The same file dropped twice is used again, and a
+  different file with the same name gets `-2`. Reda says that the copy is used from now on, because changes in the
+  old place do not reach the PDF.
+- **A copy is converted to UTF-8, a file that stays in place is not.** Other programs may need its encoding. Reda explains
+  how to save it as UTF-8.
+- **The settings go directly after `\usepackage{listings}`.** So an `\lstset` of the user comes later and wins. In an
+  included file, Reda cannot see the top of the document, so it says which line is needed.
+- **The table for characters such as `Δ` is only written when a script needs it**, because it is long. Without it, `listings`
+  prints these characters in the wrong place and LaTeX says nothing. Reda warns about it, with a button for the fix.
+- **No language for TypeScript, Julia and others.** An unknown name stops LaTeX, and a similar language would mark the wrong words.
+- **Line numbers in the PDF are those of the file**, also for an excerpt (`firstnumber`). Otherwise "see line 40" is wrong.
+- **The card shows the first 12 lines, without colours.** Colours that are different from the PDF would mislead.
+- **Listings with options that change what is printed and that the card cannot show stay a box of code**: `linerange`,
+  `title`, `escapechar`, a short caption. Options that change nothing on the card are kept.
+- **`[` and `]` in a caption get braces when they are typed.** `listings` ends the caption at a `]`, also inside
+  `\cite[p. 2]{x}`, and prints a jumbled text without a message.
+- **"Show in folder" and no "Open".** Windows would run a `.bat` or `.py` file instead of opening an editor.
+- **The history finds scripts by the names in the documents, not by a search.** A folder can contain a whole source tree, which
+  does not belong in the history of a report. Files of the last version are kept too, and a script is saved before a restore
+  replaces it. The second copy already copies everything.
+- **Other code files are not in the file list or "Find in all files", and do not start a compile.** Reda is not a code editor.
+- **`.txt`, `.log` and `.md` only through the Insert menu.** Dropped into the text, a `.txt` file is more often data.
+- **"Check document" looks at captions and mentions of files only.** Short code in the text often has no caption on purpose.

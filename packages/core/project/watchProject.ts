@@ -4,6 +4,7 @@
 
 import path from 'node:path';
 import { watch } from 'chokidar';
+import { isPrintable } from '../latex/codeListing.ts';
 import { isDocumentFile } from './projectFiles.ts';
 
 /** Several files often change together, for example with Git; report them once. */
@@ -25,7 +26,7 @@ export function watchProject(root: string, onChange: (files: string[]) => void):
     ignored: (file, stats) => {
       const name = path.basename(file);
       if (file !== root && (name.startsWith('.') || name === 'node_modules')) return true;
-      return stats?.isFile() === true && !isDocumentFile(name);
+      return stats?.isFile() === true && !isDocumentFile(name) && !isPrintable(name);
     },
     depth: 8,
     // Many programs save by deleting the file and creating it again; report one change.

@@ -76,7 +76,7 @@ export function noteBlocks(
       }
     }
     const isLarge =
-      ['heading', 'figure', 'table', 'frame'].includes(node.kind) ||
+      ['heading', 'figure', 'table', 'listing', 'frame'].includes(node.kind) ||
       (node.kind === 'math' && node.display) ||
       // A command such as \newpage, or an unknown environment, but not \noindent before a text.
       (node.kind === 'chip' &&

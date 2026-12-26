@@ -87,6 +87,16 @@ describe('making a copy', () => {
     expect(fs.readdirSync(copied).sort()).toEqual(['project', 'reda-copy.json', 'reda-files.json']);
   });
 
+  it('has program code that no document prints, too', async () => {
+    write('simulation/run.py', 'print(1)');
+    await copy();
+    const [found] = await listCopies(place);
+    const target = path.join(folder, 'back');
+    fs.mkdirSync(target);
+    const { folder: restored } = await restoreCopy(found!.folder, target);
+    expect(read('simulation/run.py', restored)).toBe('print(1)');
+  });
+
   it('copies only what has changed', async () => {
     write('image.png', 'picture');
     const old = new Date(Date.now() - 60_000);

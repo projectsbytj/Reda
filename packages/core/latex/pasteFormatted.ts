@@ -6,6 +6,7 @@
  * changes, so one Ctrl+Z takes everything back.
  */
 
+import { protectBrackets } from './listing.ts';
 import { keepCharacters, type DocumentFonts } from './characters.ts';
 import { findCommands, preambleOf } from './commands.ts';
 import {
@@ -17,6 +18,7 @@ import {
 import type { InlineStyle, LeftOut, Pasted, PastedBlock } from './readPasted.ts';
 import { isEmpty } from './readPasted.ts';
 import {
+  captionAt,
   isFloat,
   isCode,
   replaceVisible,
@@ -153,6 +155,14 @@ export function pasteFormatted(
     },
   });
   const code = write(base, parts, place, pasted.blocks, writer, plain);
+  const listing = captionAt(parts, place.at)?.figure;
+  if (listing?.kind === 'listing' && place.inline) {
+    // Here replaceVisible adds the braces that such a caption needs.
+    if (!listing.isCaptionBraced) return null;
+    const insert = protectBrackets(code.insert);
+    code.cursor += insert.length - code.insert.length;
+    code.insert = insert;
+  }
   if (!code.insert.trim()) return null;
 
   const { at } = place;
@@ -254,7 +264,7 @@ function write(
     return nodes.some(
       (node) =>
         (node.from === position || node.to === position) &&
-        (['frame', 'heading', 'list', 'block', 'figure', 'table'].includes(node.kind) ||
+        (['frame', 'heading', 'list', 'block', 'figure', 'table', 'listing'].includes(node.kind) ||
           (node.kind === 'math' && node.display)),
     );
   }

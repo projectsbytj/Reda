@@ -106,6 +106,7 @@ interface Place {
 function edgeOf(text: string, node: LatexNode, side: 'from' | 'to'): Place {
   if (node.kind === 'heading') return { at: node.inner[side], isText: true };
   if (node.kind === 'figure') return { at: node.placement.to, isText: false };
+  if (node.kind === 'listing') return { at: node.from, isText: false };
   if (node.kind === 'table') {
     const begin = /^\\begin\s*\{(?:table|wraptable)\*?\}(?:\s*\[[^\]]*\])?/.exec(
       text.slice(node.from, node.from + 100),
@@ -127,12 +128,12 @@ function edgeOf(text: string, node: LatexNode, side: 'from' | 'to'): Place {
 
 /** Finds the cell or caption of a drawn part that contains some words. */
 function textInside(node: LatexNode, words: Range): Range | null {
-  if (node.kind !== 'figure' && node.kind !== 'table') return null;
+  if (node.kind !== 'figure' && node.kind !== 'table' && node.kind !== 'listing') return null;
   const isIn = (part: Range | null) =>
     part !== null && part.from <= words.from && words.to <= part.to;
   if (isIn(node.caption)) return node.caption;
   // Columns for numbers (siunitx) read a mark as a part of the number.
-  if (node.kind === 'figure' || node.grid.columns.some((column) => /^[SD]/.test(column)))
+  if (node.kind !== 'table' || node.grid.columns.some((column) => /^[SD]/.test(column)))
     return null;
   return node.grid.rows.flatMap(({ cells }) => cells).find(isIn) ?? null;
 }

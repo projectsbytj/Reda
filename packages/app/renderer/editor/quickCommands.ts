@@ -215,6 +215,9 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     { kind: 'line-break' },
     { code: 'First line \\\\\nSecond line', shortcut: 'Shift+Enter' },
   ),
+  insert('listing', 'Drop a file such as .m, .py or .ino into the text, or use the Insert menu', {
+    code: '\\lstinputlisting[language=Matlab, caption={}]{code/script.m}',
+  }),
   insert('code', 'Use the Insert menu', {
     code: '\\begin{verbatim}\nprint("Hello")\n\\end{verbatim}',
   }),
