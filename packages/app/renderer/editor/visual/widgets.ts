@@ -12,16 +12,24 @@ export class TextWidget extends WidgetType {
   readonly #text: string;
   readonly #className: string;
   readonly #block: boolean;
+  readonly #title: string;
 
   /**
    * @param className Style from styles.css. Elements with the class "v-open" can be
    *   clicked; visualView.ts handles that.
+   * @param title What a click does, for elements with "v-open".
    */
-  constructor(text: string, className: string, block = false) {
+  constructor(
+    text: string,
+    className: string,
+    block = false,
+    title = 'Click to see the LaTeX code',
+  ) {
     super();
     this.#text = text;
     this.#className = className;
     this.#block = block;
+    this.#title = title;
   }
 
   override eq(other: TextWidget): boolean {
@@ -39,7 +47,7 @@ export class TextWidget extends WidgetType {
     // References have a box of their own when the mouse is on them.
     const hasTitle =
       element.classList.contains('v-open') && !element.classList.contains('v-reference');
-    if (hasTitle) element.title = 'Click to see the LaTeX code';
+    if (hasTitle) element.title = this.#title;
     if (!this.#block) return element;
     const frame = document.createElement('div');
     frame.className = 'v-block';

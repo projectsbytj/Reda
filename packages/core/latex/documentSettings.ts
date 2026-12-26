@@ -73,7 +73,9 @@ export function optionsIn(text: string, list: Range | null | undefined): Option[
   while (from <= list.to) {
     let to = from;
     while (to < list.to && text[to] !== ',') {
-      to = text[to] === '{' ? (groupEnd(text, to + 1) ?? list.to) + 1 : to + 1;
+      // The comma of a small space, "\\,", is part of that command.
+      if (text[to] === '\\') to += 2;
+      else to = text[to] === '{' ? (groupEnd(text, to + 1) ?? list.to) + 1 : to + 1;
     }
     to = Math.min(to, list.to);
     const code = text.slice(from, to);

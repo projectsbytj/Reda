@@ -57,6 +57,7 @@ import {
   type LatexNode,
   type Macro,
   type MathNode,
+  type QuantityFields,
   type Range,
   type TableNode,
   type TextEdit,
@@ -71,6 +72,8 @@ import { createFormulaEditor } from './formulaEditor.ts';
 import { drawFormula } from './mathRendering.ts';
 import { CAPTION_ROW, partsEditing, PICTURE_ROW } from './partsEditing.ts';
 import { partsHost } from './partsWidget.ts';
+import { openNewQuantity, openQuantity } from './quantityEditor.ts';
+import { quantityOffer } from './quantityOffer.ts';
 import { referenceTips, targetOf } from './references.ts';
 import { tableEditing } from './tableEditing.ts';
 import { tableHost, type CellPlace } from './tableWidget.ts';
@@ -845,6 +848,7 @@ function openNode(view: EditorView, node: LatexNode): void {
     else host.changeReference(node);
     return;
   }
+  if (openQuantity(view, node, quantityActions)) return;
   if (node.kind === 'math') {
     const { latex, editable } = describeFormula(text, node);
     const canDraw = latex === '' || drawFormula(latex, node.display, macros) !== null;
@@ -854,6 +858,20 @@ function openNode(view: EditorView, node: LatexNode): void {
     }
   }
   showCode(view, node);
+}
+
+const quantityActions = { ruled: () => isRuled.of(true), showCode };
+
+/** Opens the box for a new number with its unit, in place of a part of the text. */
+export const startQuantity = (view: EditorView, place: Range, fields: QuantityFields): void =>
+  openNewQuantity(view, place, fields, quantityActions);
+
+/** Opens the box for a selected quantity. Returns false if something else is selected. */
+export function startQuantityAt(view: EditorView, { from, to }: Range): boolean {
+  const node = visualNodes(view.state).find(
+    (part) => part.kind === 'chip' && part.from <= from && to <= part.to,
+  );
+  return node !== undefined && from < to && openQuantity(view, node, quantityActions);
 }
 
 function showCode(view: EditorView, { from, to }: Range, cursor?: number): void {
@@ -973,6 +991,8 @@ export function visualView(): Extension {
     referenceTips((view) => view.state.field(visualState), showCode),
     protectCode,
     addedSpace,
+    // Its keys only do something while its button is there, so they come before all others.
+    Prec.highest(quantityOffer(visualNodes, quantityActions)),
     finishComposing,
     Prec.highest([typeAsText, keys]),
     Prec.highest(domEvents),

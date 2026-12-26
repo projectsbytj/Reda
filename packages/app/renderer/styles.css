@@ -712,6 +712,83 @@
   background: var(--accent);
 }
 
+/* A number with its unit. A small space at its end would otherwise disappear. */
+.v-quantity {
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.v-quantity.v-open:hover {
+  background: var(--accent);
+  outline: 1px solid var(--ring);
+}
+
+/* The PDF prints it like this in bold and italic text too. */
+.v-quantity-normal {
+  font-weight: 400;
+  font-style: normal;
+}
+
+/* The button after typing a number with a unit. */
+.quantity-offer {
+  display: flex;
+}
+
+.quantity-offer kbd {
+  margin-left: 8px;
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+/* The box in which a number and its unit are changed. */
+.quantity-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  width: 21rem;
+  font-family: var(--font-code);
+}
+
+.quantity-fields {
+  display: flex;
+  gap: 8px;
+}
+
+.quantity-fields label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.quantity-fields input {
+  width: 100%;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  padding: 3px 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+}
+
+.quantity-fields input[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+
+.quantity-status {
+  min-height: 1.4em;
+  font-size: 12px;
+}
+
+.quantity-problem {
+  color: var(--destructive);
+}
+
 /* The button above a selected number. */
 .value-button {
   height: 26px;

@@ -8,6 +8,7 @@
 import type { EditorState, Range as DecorationRange } from '@codemirror/state';
 import { Decoration, type DecorationSet, type WidgetType } from '@codemirror/view';
 import {
+  readQuantity,
   readValueUse,
   showQuantity,
   cellCode,
@@ -29,6 +30,7 @@ import {
 } from '@reda/core/browser';
 import type { DocumentFacts } from '../documentFacts.ts';
 import { FigureWidget } from './figureWidget.ts';
+import { quantityClass } from './inlineDrawing.ts';
 import { drawFormula } from './mathRendering.ts';
 import { CAPTION_ROW } from './partsEditing.ts';
 import { PartsWidget } from './partsWidget.ts';
@@ -235,6 +237,7 @@ export function drawDocument(
           ? { part: cell.column, isWriting: cell.row === CAPTION_ROW }
           : null,
       macros,
+      units: facts.units,
       fonts: facts.fonts,
     });
     drawFloat(node, widget, node.parts[0]!.from);
@@ -267,6 +270,7 @@ export function drawDocument(
       isLong: node.isLong,
       hasCaption: caption !== null,
       macros,
+      units: facts.units,
       fonts: facts.fonts,
     });
     drawFloat(node, widget, node.gridFrom);
@@ -362,6 +366,13 @@ export function drawDocument(
         const value = readValueUse(text, node, facts.values);
         if (value) {
           replaceInline(node, new TextWidget(showQuantity(value), 'v-open v-value'));
+          break;
+        }
+        const quantity = readQuantity(text, node, facts.units);
+        if (quantity) {
+          const className = quantityClass(quantity);
+          const title = 'Click to change the number or the unit';
+          replaceInline(node, new TextWidget(quantity.shown, `v-open ${className}`, false, title));
           break;
         }
         const shown = node.tone === 'reference' ? showReference(text, node, facts) : null;

@@ -298,6 +298,23 @@ write them too:
 \newcommand{\maxDeflection}{\qty{4.27}{\milli\metre}}
 ```
 
+## Numbers with units
+
+LaTeX prints numbers with units well with the package `siunitx`. In the visual view they look like text, just as
+in the PDF: `\qty{5}{\newton\metre}` is shown as "5 N m".
+
+- **Type it and accept the offer.** After text such as "5 Nm", "20 °C" or "9.81 m/s^2", a small button offers to write it
+  properly. Click it or press Tab. Escape or typing on makes it disappear, and nothing changes by itself.
+  The × switches the offer off; **Offer quantities while typing** in the command box (Ctrl+K) switches it on again.
+- **Click a quantity to change it.** The number and the unit are two fields. Write the unit as normal text, such as `kN/m^2`,
+  `um` or `degC`. The line below shows what the PDF will print. Enter closes the box, and Escape
+  too. If Reda does not know the unit, it says so and leaves your text as it was.
+- **To write a new one**, choose **Quantity with unit** in the Insert menu, after typing `/` or in the command box.
+
+Reda adds the package `siunitx` to the document if it is missing. In a chapter in its own file, it tells you
+which line the main document needs. In a table, click the cell to change a quantity there as code. Quantities with unusual
+options or units stay a small box with their code, because Reda shows only what it is sure about.
+
 ## Check before handing in
 
 Open the problem list and click **Check document**. Reda compiles once more and lists what LaTeX accepts
@@ -345,6 +362,7 @@ Click **Visual** above the editor, or press Ctrl+Alt+V.
 - The square sigma button (Ctrl+Shift+M) inserts a centered, numbered equation. The other sigma
   button (Ctrl+Shift+E) inserts a formula inside a sentence. A button below the equation moves it from
   one place to the other.
+- In a narrow window, some buttons move into the menu **More** (three dots).
 - Click an equation to edit it. Type `/` for a fraction, `^` for a superscript, `_` for a subscript
   and names such as `alpha` or `sqrt`. The keyboard symbol opens a panel with more symbols.
 - Everything else, such as unusual tables and your own commands, is a small box. Click it to edit

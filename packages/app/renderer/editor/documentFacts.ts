@@ -7,6 +7,7 @@
 
 import { StateEffect, StateField, type EditorState, type Text } from '@codemirror/state';
 import {
+  readUnitSettings,
   VALUES_FILE,
   readFonts,
   knowDocument,
@@ -21,6 +22,7 @@ import {
   type PasteSettings,
   type PlacedTarget,
   type ReportValue,
+  type UnitSettings,
   type Versions,
 } from '@reda/core/browser';
 
@@ -43,6 +45,8 @@ export interface DocumentFacts {
   bibliography: readonly BibliographyEntry[];
   /** The numbers that the text uses by name. */
   values: readonly ReportValue[];
+  /** How the document prints numbers with units. */
+  units: UnitSettings;
   /** The versions of the document; null if it has none. */
   versions: Versions | null;
   /** Which characters the document can print. */
@@ -103,6 +107,14 @@ export function factsOf(state: EditorState, nodes?: readonly LatexNode[]): Docum
     values: sources
       .filter(({ file }) => file.split('/').at(-1) === VALUES_FILE)
       .flatMap((source) => readValues(source.text)),
+    units: readUnitSettings(
+      [
+        { file: openFile, text },
+        ...sources.filter(({ file }) => file !== openFile),
+        ...(document.info.styles ?? []),
+      ],
+      rootFile,
+    ),
     versions: readVersions(rootText ?? ''),
     fonts: readFonts(rootText ?? ''),
     hasEqref: codes.some((code) => /\{[^{}]*\b(?:amsmath|mathtools)\b[^{}]*\}/.test(code)),

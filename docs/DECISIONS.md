@@ -843,3 +843,26 @@ can still follow. The code is in `packages/core/backup`, and `copyFolder.ts` sta
 - **If the document does not compile with the marks, all notes go on a last page**, and Reda says so. Files read with `\subfile`
   always have theirs there.
 - **Characters that the fonts of the document do not have are printed as `[?]`**, so that nobody thinks that nothing was there.
+
+## Numbers with units (2026-12-26)
+
+- **A quantity is drawn as text only if Reda knows exactly what the PDF prints.** It reads the options of `siunitx` in the
+  document, its own `.sty` and `.cls` files and `values.tex`. An unknown option, unit or character, or `\sisetup` in the middle
+  of the text, leaves the box with the code. A wrong unit that looks right is worse than a box.
+- **`packages/core/latex/units.ts` is the only list of units**, for reading, writing and suggestions, and for values and data too.
+- **What the user types is what the PDF prints.** `m/s` in a document that prints powers therefore gets
+  `[per-mode=symbol]`, and the field shows `m s^-1` for a unit that is printed like that. Only the changed
+  characters of the command are written, so other options and the spelling of the rest stay.
+- **`J/kg K` is refused**, because it can mean two things. The message asks for brackets.
+- **`\SI` stays `\SI`.** New quantities use it too if the document uses only the old names, or if `physics` or a
+  definition of the document takes away `\qty`.
+- **The box writes once, when it closes**, so one Ctrl+Z takes back the whole edit. An invalid entry is never written.
+- **Tab accepts the offer only while the button is visible**, that is after a short pause behind a number with a unit. At any other time
+  Tab does what it always did. Enter would be wrong, because it ends a paragraph there.
+- **The offer prefers silence.** It needs a number and a unit that is no usual word. "5 A students", amounts of money, years and
+  names such as "Figure 5 m" get none. It only appears in the visual view, and not in table cells.
+- **Cells of tables show quantities, but are edited as code**, because the field of a cell shows its code for
+  everything else too.
+- **The bar above the editor measures itself.** The width of its texts depends on the system, so fixed widths were wrong as soon as
+  a button was added. First the texts go, then the last buttons move into "More"; the names stay the same
+  for screen readers. The formatting buttons stay longest, because they are used most.

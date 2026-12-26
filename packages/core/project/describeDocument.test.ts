@@ -39,3 +39,18 @@ it('works before the first compile', async () => {
   write('main.tex', '\\documentclass{article}');
   expect(await describeDocument(root, 'main.tex')).toMatchObject({ labels: {}, citations: {} });
 });
+
+it('gives the packages and the class that are files of the project', async () => {
+  write(
+    'main.tex',
+    '\\documentclass{thesis}\\usepackage{siunitx, style/units}\\usepackage{../far}',
+  );
+  write('thesis.cls', '% class');
+  write('style/units.sty', '\\sisetup{per-mode=symbol}');
+  const { sources, styles } = await describeDocument(root, 'main.tex');
+  expect(sources.map(({ file }) => file)).toEqual(['main.tex']);
+  expect(styles).toEqual([
+    { file: 'thesis.cls', text: '% class' },
+    { file: 'style/units.sty', text: '\\sisetup{per-mode=symbol}' },
+  ]);
+});

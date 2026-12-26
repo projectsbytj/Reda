@@ -31,6 +31,7 @@ export type AppAction =
   | FileCommand
   | 'find-in-pdf'
   | 'notes'
+  | 'offer-quantities'
   | 'save-notes-pdf';
 
 export type QuickAction =
@@ -206,6 +207,15 @@ export const QUICK_COMMANDS: readonly QuickCommand[] = [
     shortcut: 'Ctrl+Shift+N',
   }),
   insert('value', 'Select a number, then use the button next to it, or the Insert menu'),
+  insert('quantity', 'Type it, such as 5 Nm, then press Tab. Or use the Insert menu', {
+    code: '\\qty{5}{\\newton\\metre}',
+  }),
+  app(
+    'Offer quantities while typing',
+    'unit number button tab suggestion write as switch turn off on',
+    'Press × beside the button to switch it off, and use this command to switch it on or off',
+    'offer-quantities',
+  ),
   insert('contents', 'Use the Insert menu', { code: '\\tableofcontents' }),
   insert('page-break', 'Use the Insert menu', { code: '\\newpage' }),
   format(

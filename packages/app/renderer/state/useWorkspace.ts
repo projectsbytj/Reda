@@ -76,6 +76,7 @@ import {
   type ReplaceDoi,
   type ShowImages,
 } from '../editor/latexEditor.ts';
+import { isOfferOff, setOfferOff } from '../editor/visual/quantityOffer.ts';
 import { isTallFile } from '../editor/visual/pictures.ts';
 import type { PdfClick } from '../pdf/pdfDisplay.ts';
 import { printedImages } from '../pdf/printedImages.ts';
@@ -1654,6 +1655,15 @@ export function useWorkspace() {
     format,
     insert: useCallback((kind: InsertKind) => editor.current?.insert(kind), []),
     find: useCallback(() => editor.current?.find(), []),
+    toggleQuantityOffer: useCallback(() => {
+      const isOff = !isOfferOff();
+      setOfferOff(isOff);
+      setNotice(
+        isOff
+          ? 'Reda does not offer to write numbers with units anymore.'
+          : 'After typing a number with a unit, such as 5 Nm, a button offers to write it properly.',
+      );
+    }, []),
     picker,
     pick,
     closePicker,

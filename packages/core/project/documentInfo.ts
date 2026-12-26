@@ -16,6 +16,11 @@ export interface DocumentInfo {
   rootFile: string;
   /** The main document and all files that it includes, with their text. */
   sources: { file: string; text: string }[];
+  /**
+   * Packages and classes that are files of the project (.sty and .cls), because they can have
+   * settings of the document too. They are no part of its text.
+   */
+  styles?: { file: string; text: string }[];
   /** The number of each label, as LaTeX printed it. */
   labels: Record<string, string>;
   /** What LaTeX printed for each source, such as "3" or "Miller, 2020". */

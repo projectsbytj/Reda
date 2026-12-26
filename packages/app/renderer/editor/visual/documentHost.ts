@@ -16,6 +16,8 @@ export interface DocumentHost {
   openValue: (command: string) => void;
   /** Lets the user add a source to the citation at a place. */
   addSource: (citation: Range) => void;
+  /** Says something that the user has to know, and that stays until it was read. */
+  tell: (message: string) => void;
 }
 
 /** Gives the visual view its DocumentHost. */

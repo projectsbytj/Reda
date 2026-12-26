@@ -7,7 +7,7 @@
 
 import { Facet } from '@codemirror/state';
 import { WidgetType, type EditorView } from '@codemirror/view';
-import type { DocumentFonts, Macro } from '@reda/core/browser';
+import type { DocumentFonts, Macro, UnitSettings } from '@reda/core/browser';
 import { drawInline } from './inlineDrawing.ts';
 import { createTextField, type TextField } from './textField.ts';
 
@@ -54,6 +54,7 @@ export interface TableLook {
   isLong: boolean;
   hasCaption: boolean;
   macros: Record<string, Macro>;
+  units: UnitSettings;
   /** Which characters the document can print; the others are written as commands. */
   fonts: DocumentFonts;
 }
@@ -62,6 +63,7 @@ export interface TableLook {
 interface Shown {
   view: EditorView;
   shape: string;
+  /** The macros and the settings for units, which change how all cells look. */
   macros: string;
   cells: { element: HTMLTableCellElement; code: string | null }[][];
   open: { cell: string; field: TextField } | null;
@@ -117,7 +119,7 @@ export class TableWidget extends WidgetType {
   }
 
   #show(element: HTMLElement, view: EditorView): void {
-    const { index, rows, cell, macros } = this.#look;
+    const { index, rows, cell, macros, units } = this.#look;
     TableWidget.#elements.set(index, element);
     element.className = 'v-table';
     element.classList.toggle('v-center', this.#look.isCentered);
@@ -130,7 +132,7 @@ export class TableWidget extends WidgetType {
       this.#look.hasCaption,
       this.#look.isLong,
     ]);
-    const macroKey = JSON.stringify(macros);
+    const macroKey = JSON.stringify([macros, units]);
     let shown = TableWidget.#shown.get(element);
     if (shown?.shape !== shape || shown.macros !== macroKey) {
       shown = { view, shape, macros: macroKey, cells: this.#build(element, view), open: null };
@@ -152,7 +154,7 @@ export class TableWidget extends WidgetType {
           place.code = code;
         } else if (place.code !== code) {
           place.element.className = '';
-          place.element.replaceChildren(drawInline(code, macros));
+          place.element.replaceChildren(drawInline(code, macros, units));
           place.code = code;
         }
       }),

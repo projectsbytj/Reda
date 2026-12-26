@@ -117,7 +117,9 @@ export function App() {
       const isApp = action.kind === 'app';
       if (
         isApp &&
-        ['new', 'open-folder', 'settings', 'second-copy', 'open-copy'].includes(action.app)
+        ['new', 'open-folder', 'settings', 'second-copy', 'open-copy', 'offer-quantities'].includes(
+          action.app,
+        )
       )
         return null;
       if (!hasProject) return 'Open a folder or make a new document first.';
@@ -157,6 +159,7 @@ export function App() {
     'switch-view': () => workspace.changeMode(workspace.mode === 'code' ? 'visual' : 'code'),
     'show-in-pdf': () => void workspace.showInPdf(),
     find: workspace.find,
+    'offer-quantities': workspace.toggleQuantityOffer,
     'find-in-files': files.openSearch,
     'new-chapter': () => openFile && files.showDialog('chapter', openFile),
     'rename-file': () => openFile && files.showDialog('rename', openFile),
