@@ -535,7 +535,15 @@ export function showUnit(code: string): string {
   const command = /^\\(?:unit|si)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}$/.exec(
     code,
   );
-  if (command) return readUnit(command[1]!);
+  if (command) {
+    const unit = readUnit(command[1]!);
+    if (!unit.startsWith('/')) return unit;
+    // Nothing is above the line. The PDF prints "1/s" with this option, and otherwise a power.
+    const single = /^\/([^\s/^²³]+)(²|³|\^(\d+))?$/.exec(unit);
+    if (!single || code.includes('per-mode=symbol')) return `1${unit}`;
+    const [, name, raised, power] = single;
+    return `${name}^-${power ?? (raised === '²' ? '2' : raised === '³' ? '3' : '1')}`;
+  }
   const plain = code
     .replace(/^\$-\$$|^--$/, '–')
     .replace(/\$\^\{?([-−]?\d+)\}?\$/g, (_all, power: string) =>
