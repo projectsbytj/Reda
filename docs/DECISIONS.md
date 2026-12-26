@@ -722,3 +722,45 @@ The user asked to merge branches "just like git".
   written as formulas, like the characters ² and ₂.
 - **Crossed-out text keeps its words**, with a message, because LaTeX needs another package for the line. Text that
   Word has marked as deleted is left out and counted.
+
+## Second copy in another place (2026-12-26)
+
+The version history is on the same disk as the document. A second copy works without an account; a backup to GitHub
+can still follow. The code is in `packages/core/backup`, and `copyFolder.ts` starts with a picture of the folders.
+
+- **The copy is a normal folder with normal files**, and the history in it is a normal Git repository. So it can be used
+  without Reda.
+- **One place for all projects, one folder for each**, such as `Bachelor thesis (3f0a91c2d4e5)`. The number is a hash of
+  three things: a random id in the project (`.reda/project-id`), a random id of this computer, and the full path. Each
+  alone would mix projects: a duplicate made in the file manager has the same id, a new project can be in the
+  folder of a deleted one, and a cloud program can keep one project on two computers. The price is that a moved
+  project starts a new copy. A second copy too many is better than two projects in one.
+- **The place has an id too** (`reda-copies.json`). On Windows, another USB drive can have the same letter, and on Linux an
+  empty folder stays when a drive is removed. Reda then waits and does not write there.
+- **The order of writing makes a removed drive harmless**: contents of the history, files, names of the newest versions,
+  and at the end the note that the copy is complete. Each file is written under another name, flushed to the disk
+  and renamed. A test interrupts a copy at every single rename and lets `git fsck --strict` check the result.
+- **Nothing in the copy is deleted.** Before a file is replaced, Reda looks whether the history in the copy has its
+  contents. If not, the file moves to `older files`. This one rule also covers unknown types, files over 50 MB, and
+  files that someone has changed in the copy. Only what LaTeX makes from a `.tex` file with the same name, such as
+  its PDF, is replaced without that.
+- **`.git` is not copied**, because a repository that another program changes at the same moment could be copied half. Its
+  owner has another way to keep it.
+- **Links are never followed**, in both directions, and are listed as left out. A link could lead to a whole disk, or
+  write outside the copy.
+- **What changed is found by size and time**, compared with a list in the copy. If only the time is different, the
+  contents decide, because the file system FAT stores times only roughly.
+- **Versions that only the copy knows get a branch** (`kept-1a2b3c4`), for example after the user has put an old folder in
+  the place of the project. Moving the branch without that would hide newer versions.
+- **A copy from someone else is not trusted.** From its history, only contents whose hash is right, and names that are
+  safe, are taken over. Its settings file and hooks are not, because Git can start programs from them. The names of
+  files come from the folder itself and not from a list that could contain `../`.
+- **A restored project always gets a new folder**, so nothing needs a warning, and it is a project of its own from then on.
+- **One file at a time.** Node.js has four threads for files, and a network drive that is gone can block one for half a
+  minute. Saving a document must never wait for that.
+- **Reda looks for a missing drive every minute**, and only at one small file.
+- **The status bar is quiet for a day**, because a USB drive is often not connected. Problems are in the settings at once.
+- **The choices are in `second-copies.json`** beside the settings, because `@reda/core` reads and writes it. It also
+  has the time of each last copy, for when the drive is away.
+- **"The same disk" compares the drives of the operating system.** Two partitions of one disk look like two disks. For a
+  cloud folder the same disk is fine, so this is only a remark.

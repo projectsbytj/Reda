@@ -55,6 +55,13 @@ export { changeDocumentVersion, compileVersions } from './project/documentVersio
 export { saveImage } from './project/saveImage.ts';
 export { TrackedFiles } from './project/trackedFiles.ts';
 export { watchProject } from './project/watchProject.ts';
+export {
+  listCopies,
+  restoreCopy,
+  type CopyOnDisk,
+  type RestoredCopy,
+} from './backup/restoreCopy.ts';
+export { SecondCopies } from './backup/secondCopies.ts';
 export { History } from './history/history.ts';
 export { VersionTimer } from './history/versionTimer.ts';
 export type { AiProvider } from './ai/aiProvider.ts';

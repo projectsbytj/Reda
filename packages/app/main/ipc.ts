@@ -31,7 +31,13 @@ import {
   type TextSearch,
   type ValueChange,
 } from '@reda/core';
-import { IpcChannel, type IpcAnswer, type PassagePlace, type Project } from '../shared/api.ts';
+import {
+  IpcChannel,
+  type IpcAnswer,
+  type PassagePlace,
+  type Project,
+  type RestoredProject,
+} from '../shared/api.ts';
 import { aiAppConfig, shareFolder, showClaudeBundle } from './aiSetup.ts';
 import {
   addOwnTemplate,
@@ -44,6 +50,13 @@ import { saveVersions, savedPdf, savePdf, showSavedPdf } from './pdfExport.ts';
 import { ProjectSession } from './projectSession.ts';
 import { findRecent, folderOf, listRecent, rememberFolder } from './recentFolders.ts';
 import { prepareSample } from './sample.ts';
+import {
+  bringBack,
+  chooseCopyFolder,
+  findCopies,
+  findCopiesElsewhere,
+  secondCopies,
+} from './secondCopy.ts';
 import { isTheme, readChoices, readSettings, updateSettings } from './settings.ts';
 import { checkForUpdates, restartToUpdate, updateState } from './updates.ts';
 import { openWebLink } from './webLinks.ts';
@@ -51,6 +64,8 @@ import { openWebLink } from './webLinks.ts';
 let session: ProjectSession | null = null;
 /** Full path of the document that the user double-clicked, until the interface opens it. */
 let requestedFile: string | null = null;
+/** How long the second copy may take when the app quits. The window is hidden by then. */
+const LAST_COPY_MS = 7000;
 
 /** Remembers a document to open, and tells the window if there is one. */
 export function requestDocument(file: string, window?: BrowserWindow): void {
@@ -209,7 +224,7 @@ async function openFolder(
   page: WebContents,
   file?: string,
 ): Promise<Project> {
-  const next = ProjectSession.open(folder, compiler);
+  const next = ProjectSession.open(folder, compiler, (root) => secondCopies().request(root));
   const project = await next.describe();
   if (file) {
     const wanted = relativeToProject(next.folder, fs.realpathSync.native(file));
@@ -218,6 +233,7 @@ async function openFolder(
   // The last version of the old project is saved while the new one opens.
   void session?.close();
   session = next;
+  secondCopies().setOpen(next.folder);
   next.watch((change) => {
     if (!page.isDestroyed()) page.send(IpcChannel.projectChange, change);
   });
@@ -507,6 +523,25 @@ export function registerIpcHandlers(options: IpcOptions): void {
     });
   });
 
+  handle(IpcChannel.getSecondCopy, async () => secondCopies().state());
+
+  handle(IpcChannel.chooseCopyFolder, async (event) => chooseCopyFolder(windowOf(event)));
+
+  handle(IpcChannel.setSecondCopy, async (_event, isOn) => secondCopies().setOn(isOn === true));
+
+  handle(IpcChannel.copyNow, async () => secondCopies().request(currentSession().folder));
+
+  handle(IpcChannel.findCopies, async () => findCopies());
+
+  handle(IpcChannel.findCopiesElsewhere, async (event) => findCopiesElsewhere(windowOf(event)));
+
+  handle(IpcChannel.openCopy, async (event, id): Promise<RestoredProject | null> => {
+    const restored = await bringBack(windowOf(event), text(id));
+    if (!restored) return null;
+    const project = await openFolder(restored.folder, options, event.sender);
+    return { project, notice: restored.notice };
+  });
+
   handle(IpcChannel.getSettings, async () => {
     const { compileDelayMs, compileLimitMs, theme, automaticUpdates, reviewAiEdits } =
       await readSettings();
@@ -546,7 +581,11 @@ export function registerIpcHandlers(options: IpcOptions): void {
   handle(IpcChannel.showClaudeBundle, async () => showClaudeBundle());
 }
 
-/** Stops a running compile and saves the last version, because the app is about to quit. */
+/**
+ * Stops a running compile, saves the last version and updates the second copy, because the app is
+ * about to quit.
+ */
 export async function closeProject(): Promise<void> {
   await session?.close();
+  await secondCopies().finish(LAST_COPY_MS);
 }

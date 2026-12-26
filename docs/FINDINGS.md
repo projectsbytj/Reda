@@ -351,3 +351,12 @@ Nothing here was copied on Windows. The HTML for the tests was written by hand i
 - **A `\label` in the heading of a long table is written once for every page**, so it belongs above `\endfirsthead`.
 - **Pasting at 86 places of a document** with headings, lists, a table, a caption and formulas compiled every time.
 - **Chromium reports an `onerror` in the parsed page** as blocked by the security policy, although it could not run.
+
+## Second copies (2026-12-26, Linux, Node.js 24)
+
+Nothing here was tried with a real USB drive, a network drive, a cloud program or on Windows.
+
+- **500 versions (about 2000 files of the history) took 4.6 seconds** the first time, on the same disk. A copy without
+  changes took 0.1 seconds. Every file is flushed to the disk, so a USB or network drive needs longer.
+- **On a full disk** (a 3 MB `tmpfs`), the copy stopped with ENOSPC, the settings said why, and the next attempt,
+  after the large file was removed from the project, completed it.

@@ -2,7 +2,7 @@
  * The button that opens a folder, with a list of the folders that were open before.
  */
 
-import { BookOpen, ChevronDown, Folder, FolderOpen } from 'lucide-react';
+import { BookOpen, ChevronDown, Copy, Folder, FolderOpen } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { RecentFolder } from '../../shared/api.ts';
 import { Button } from './ui/button.tsx';
@@ -11,6 +11,7 @@ interface FolderMenuProps {
   onChoose: () => void;
   onRecent: (id: string) => void;
   onSample: () => void;
+  onOpenCopy: () => void;
   onError: (error: unknown) => void;
 }
 
@@ -18,7 +19,7 @@ const ITEM =
   'flex w-full items-center gap-2 rounded-xs px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent [&_svg]:size-4 [&_svg]:shrink-0';
 
 /** Draws the button and its menu. */
-export function FolderMenu({ onChoose, onRecent, onSample, onError }: FolderMenuProps) {
+export function FolderMenu({ onChoose, onRecent, onSample, onOpenCopy, onError }: FolderMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [recent, setRecent] = useState<RecentFolder[]>([]);
 
@@ -77,6 +78,9 @@ export function FolderMenu({ onChoose, onRecent, onSample, onError }: FolderMenu
         {recent.length > 0 && <hr className="my-1" />}
         <button type="button" className={ITEM} onClick={run(onSample)}>
           <BookOpen /> Open the sample document
+        </button>
+        <button type="button" className={ITEM} onClick={run(onOpenCopy)}>
+          <Copy /> Open from a second copy
         </button>
       </div>
     </div>

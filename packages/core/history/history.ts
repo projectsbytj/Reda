@@ -17,12 +17,12 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { deflate } from 'node:zlib';
 import git from 'isomorphic-git';
 import { prepareRedaFolder, REDA_FOLDER } from '../project/hiddenFolder.ts';
 import { withLock } from '../project/withLock.ts';
+import { writeWhole } from '../project/writeWhole.ts';
 import {
   decodeText,
   encodeText,
@@ -53,7 +53,7 @@ const FIRST_BRANCH = 'main';
 /** Branches that nobody has named are called "branch-2", "branch-3" and so on. */
 const NUMBERED_BRANCH = /^branch-(\d+)$/;
 /** File in the history with the names that users gave to branches; Git allows few characters. */
-const NAMES_FILE = 'reda-branches.json';
+export const NAMES_FILE = 'reda-branches.json';
 /** No name or email address of the user, because a history may be shared with the folder. */
 const AUTHOR = { name: 'Reda', email: 'reda@localhost' };
 /** The line in a commit message that says why the version was saved. */
@@ -78,31 +78,9 @@ const compress = promisify(deflate);
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
 /**
- * Writes a file completely or not at all, by renaming a finished copy. Git never writes an
- * object that exists again, so half an object after a power cut would stay damaged forever.
+ * The file system for isomorphic-git, with the safe way of writing. Git never writes an object
+ * that exists again, so half an object after a power cut would stay damaged forever.
  */
-async function writeWhole(
-  file: string,
-  data: string | Uint8Array,
-  options?: Parameters<typeof fs.writeFile>[2],
-): Promise<void> {
-  const copy = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(copy, data, options);
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await fs.rename(copy, file);
-    } catch (error) {
-      // On Windows, a virus scanner can hold a file for a moment.
-      if (attempt === 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(codeOf(error) ?? '')) {
-        await fs.rm(copy, { force: true });
-        throw error;
-      }
-      await sleep(20 * attempt);
-    }
-  }
-}
-
-/** The file system for isomorphic-git, with the safe way of writing. */
 const gitFs = { promises: { ...fs, writeFile: writeWhole } };
 
 /** A file that was looked at before, to skip it while its size and time stay the same. */
@@ -181,9 +159,15 @@ export class History {
   readonly #renames = new Map<string, Rename>();
   #queue: Promise<unknown> = Promise.resolve();
 
-  /** @param root Full path of the project folder. Nothing is created yet. */
-  constructor(root: string) {
+  readonly #onVersion: (() => void) | undefined;
+
+  /**
+   * @param root Full path of the project folder. Nothing is created yet.
+   * @param onVersion Called after every saved version. More files may change right after it.
+   */
+  constructor(root: string, onVersion?: () => void) {
     this.#root = root;
+    this.#onVersion = onVersion;
     this.#gitdir = path.join(root, REDA_FOLDER, 'history');
   }
 
@@ -237,6 +221,17 @@ export class History {
         branches,
         current: branches.find(({ id }) => id === current) ?? null,
       };
+    });
+  }
+
+  /** Throws if the newest version of a branch cannot be read completely. */
+  async check(): Promise<void> {
+    await this.#inTurn(async () => {
+      for (const { newest } of await this.#branches()) {
+        for (const oid of (await this.#filesOf(newest)).values()) {
+          await git.readObject({ fs: gitFs, gitdir: this.#gitdir, oid, format: 'deflated' });
+        }
+      }
     });
   }
 
@@ -636,6 +631,7 @@ export class History {
     // Last, so that the history always points to a complete version.
     await this.#writeRef(`refs/heads/${await this.#currentBranch()}`, oid);
     if (kind === 'named') await this.#tag(name, oid);
+    this.#onVersion?.();
     return true;
   }
 
