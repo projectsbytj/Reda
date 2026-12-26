@@ -69,6 +69,8 @@ export { readPasted, type Pasted } from './latex/readPasted.ts';
 export * from './latex/pasteFormatted.ts';
 export * from './latex/versions.ts';
 export * from './latex/linkedTable.ts';
+export * from './latex/symbols.ts';
+export * from './latex/symbolList.ts';
 export * from './data/readData.ts';
 export * from './search/findText.ts';
 export * from './check/checkDocument.ts';

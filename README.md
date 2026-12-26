@@ -201,7 +201,7 @@ The DOI, which goes to doi.org, is the only thing from your document that Reda s
 ## Inserting and referring
 
 Click **Insert** (the plus above the editor), or type `/` on an empty line and go on typing to search:
-figure, table, equation, reference, citation, footnote, table of contents, page break or code. The menu
+figure, table, equation, reference, citation, footnote, table of contents, symbol list, page break or code. The menu
 also has **Note**, which is about words that are already there.
 
 - **Reference** lists the figures and their parts, tables, equations and sections with their captions. Reda writes the
@@ -315,6 +315,28 @@ Reda adds the package `siunitx` to the document if it is missing. In a chapter i
 which line the main document needs. In a table, click the cell to change a quantity there as code. Quantities with unusual
 options or units stay a small box with their code, because Reda shows only what it is sure about.
 
+## Symbol list
+
+A technical report often has a list of its symbols, with what each one means and its unit. Reda collects the
+symbols from the equations of all files.
+
+1. Choose **Symbol list** in the Insert menu. A panel shows the symbols that it found.
+2. Click **Add the list to the document**. The list goes below the table of contents, or before the first heading.
+   In a document with several files, Reda opens the file where the list is.
+3. Type the meaning and the unit of each symbol, such as "N/mm^2". Tab goes to the next field.
+4. The cross leaves a symbol out, for example the letter that a sum counts with. It is then below the list, and a click
+   there brings it back. The last row adds a symbol that Reda did not find.
+
+Open the panel again after you have changed equations. New symbols are under "Not in the list yet", and the others say
+"not in the document any more" but stay until you remove them. Click a symbol to go to its first use.
+
+- **The list is a normal table in your document.** You can also change it there, move it, or rename its heading.
+  Keep the line `% Symbol list of Reda.` above it, because Reda finds the list by it.
+- Reda does not list numbers, functions such as `\sin`, upright words, units, the d of dx and the letters that sums count
+  with. It also leaves out π, Euler's number, and i and j where they are an index. `F_x` and `F_{x}` are the same symbol.
+- **Check document** names symbols that are not in the list or have no meaning yet.
+- If you used the package `nomencl`, the list starts with the meanings in your `\nomenclature` commands.
+
 ## Check before handing in
 
 Open the problem list and click **Check document**. Reda compiles once more and lists what LaTeX accepts
@@ -335,7 +357,7 @@ changes the document for you. One Ctrl+Z takes such a change back.
   Reda does not run it. The document compiles, and the list is not in the PDF. The problem list warns you:
   - `glossaries`: **Let LaTeX sort the glossary** changes the commands, and the glossary appears. If they are in
     several files, the text says what to change.
-  - `nomencl`: write the list of symbols in the document itself, for example as a table.
+  - `nomencl`: use Reda's own [symbol list](#symbol-list) instead. It takes over the meanings that you wrote.
   - `makeidx` and `imakeidx`: compile the finished document with another LaTeX program to get the index.
 - **Documents for pdfLaTeX or a newer LaTeX**, for example from Overleaf: the problem list names the line and can
   remove it, such as `\pdfminorversion=7`, `\input{glyphtounicode}`, `\DocumentMetadata{...}` or the option `pdftex`.

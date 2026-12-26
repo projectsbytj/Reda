@@ -16,6 +16,7 @@ export type InsertKind =
   | 'footnote'
   | 'note'
   | 'contents'
+  | 'symbols'
   | 'page-break'
   | 'code'
   | 'section'
@@ -74,6 +75,12 @@ export const INSERT_COMMANDS: readonly InsertCommand[] = [
     'comment remark annotate annotation review todo reader margin',
   ),
   command('contents', 'Table of contents', 'All headings with their pages', 'toc overview'),
+  command(
+    'symbols',
+    'Symbol list',
+    'The symbols of the equations with their meanings',
+    'nomenclature notation variables units formula greek list of symbols',
+  ),
   command('page-break', 'Page break', 'The text goes on at the top of a page', 'new page'),
   command('code', 'Code', 'Text that is printed exactly as it is', 'verbatim program listing'),
   command('section', 'Section', 'A heading', 'heading title', false),

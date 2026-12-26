@@ -212,6 +212,7 @@ export function useWorkspace() {
   const [showsCheck, setShowsCheck] = useState(false);
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [shownValues, setShownValues] = useState<ShownValues | null>(null);
+  const [showsSymbols, setShowsSymbols] = useState(false);
   const [sameNumber, setSameNumber] = useState<SameNumber | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [compileDelayMs, setCompileDelayMs] = useState(DEFAULT_COMPILE_DELAY_MS);
@@ -575,6 +576,7 @@ export function useWorkspace() {
       setShowsCheck(false);
       setFindings(null);
       setShownValues(null);
+      setShowsSymbols(false);
       setSameNumber(null);
       setTableUpdate(null);
       updateReview([], null);
@@ -914,6 +916,7 @@ export function useWorkspace() {
   /** Opens or closes the panel with the settings. After closing, typing goes on in the text. */
   const toggleDocumentSettings = useCallback((isShown: boolean) => {
     setShownValues(null);
+    setShowsSymbols(false);
     setShowsDocumentSettings(isShown);
     if (!isShown) editor.current?.focus();
   }, []);
@@ -1096,11 +1099,23 @@ export function useWorkspace() {
   /** Opens the panel with the values; see EditorEvents.onValues. */
   const showValues = useCallback((shown: ValueDraft | string | null) => {
     setShowsDocumentSettings(false);
+    setShowsSymbols(false);
     const command = typeof shown === 'string' ? shown : null;
     setShownValues({ command, draft: typeof shown === 'string' ? null : shown });
   }, []);
   const closeValues = useCallback(() => {
     setShownValues(null);
+    editor.current?.focus();
+  }, []);
+
+  /** Opens the panel with the symbols, in the place of the other panels. */
+  const openSymbols = useCallback(() => {
+    setShowsDocumentSettings(false);
+    setShownValues(null);
+    setShowsSymbols(true);
+  }, []);
+  const closeSymbols = useCallback(() => {
+    setShowsSymbols(false);
     editor.current?.focus();
   }, []);
 
@@ -1385,6 +1400,7 @@ export function useWorkspace() {
         onPick: openPicker,
         onGoToTarget: (target) => void goToTarget(target),
         onNote: addNote,
+        onSymbols: openSymbols,
         onNotesRemoved: (count) =>
           showLasting(
             count === 1
@@ -1428,6 +1444,7 @@ export function useWorkspace() {
       insertImages,
       markUnsaved,
       openPicker,
+      openSymbols,
       saveReview,
       showData,
       showError,
@@ -1705,6 +1722,9 @@ export function useWorkspace() {
     allTexts: useCallback(() => allSources().map(({ text }) => text), [allSources]),
     allSources,
     withEditor,
+    rootFile,
+    showsSymbols,
+    closeSymbols,
     addNote,
     noteName,
     changeNoteName,

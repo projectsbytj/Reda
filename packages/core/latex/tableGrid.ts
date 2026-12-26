@@ -68,6 +68,13 @@ const HARMLESS =
   /^%[^\n]*|^\\(?:(?:small|med|big)skip|tiny|scriptsize|footnotesize|small|normalsize|large|sffamily)(?![a-zA-Z@])|^\\(?:vspace\*?|setlength\s*\{?\\[a-z]+\}?|renewcommand\s*\{?\\arraystretch\}?)\s*\{[^{}%]*\}/;
 
 /**
+ * Code that Reda writes in front of a long table without a caption, such as a list of symbols.
+ * LaTeX counts every long table, so the next table would otherwise be Table 2. In front of the
+ * table instead of after it, no two tables have the same name for the links in the PDF.
+ */
+export const NOT_COUNTED = '\\addtocounter{table}{-1}';
+
+/**
  * Reads a table environment, a long table or a bare tabular.
  *
  * @param name Name of the environment.
@@ -528,6 +535,77 @@ export function removeRow(text: string, table: TableNode, index: number): TextEd
   return write(text, table, model);
 }
 
+/**
+ * Writes the rows below the heading again: some of them, in another order, or new ones.
+ *
+ * It also works for a long list that was split into several tables below each other, which LaTeX
+ * can put on several pages. They are split again when the number of rows is different.
+ *
+ * @param tables One table, or the parts of a split one.
+ * @param headings How many rows at the top stay.
+ * @param rows The number of an old row, counted through all parts from the first one below the
+ *   heading, or the code of the cells of a new row.
+ * @param partLength How many rows a part of a bare tabular may have.
+ */
+export function setBodyRows(
+  text: string,
+  tables: readonly TableNode[],
+  headings: number,
+  rows: readonly (number | readonly string[])[],
+  partLength: number,
+): TextEdit {
+  const first = tables[0]!;
+  const models = tables.map(({ grid }) => modelOf(text, grid));
+  const { columns, borders } = models[0]!;
+  const oldRows = models.flatMap((model) => model.rows);
+  /** The lines above each row. */
+  const oldRules = models.flatMap((model) => model.rules.slice(0, -1));
+  const bottom = models.at(-1)!.rules.at(-1)!;
+  // One row alone does not say what is between two of them.
+  const between = oldRows.length - headings > 1 ? commonRule([...oldRules, bottom]) : [];
+  const head = oldRows.slice(0, headings);
+  const emptyRow = columns.map(() => '');
+  const body = (rows.length > 0 ? rows : [emptyRow]).map((row) =>
+    typeof row === 'number'
+      ? {
+          row: oldRows[headings + row]!,
+          rules: row === 0 ? between : oldRules[headings + row]!,
+        }
+      : {
+          row: { cells: columns.map((_, column) => row[column] ?? ''), ending: '\\\\' },
+          rules: between,
+        },
+  );
+  // Above the first row are the lines of the top or below the heading.
+  body[0]!.rules = oldRules[headings] ?? bottom;
+  const all = {
+    rows: [...head, ...body.map(({ row }) => row)],
+    rules: [...oldRules.slice(0, headings), ...body.map(({ rules }) => rules), bottom],
+  };
+  if (first.isLong || first.isFloat || (tables.length === 1 && all.rows.length <= partLength)) {
+    return write(text, first, { columns, borders, ...all });
+  }
+  const spec = borders.map((border, index) => border + (columns[index] ?? '')).join('');
+  const indent = /[ \t]*$/.exec(text.slice(0, first.from))![0];
+  const parts: string[] = [];
+  for (let from = 0; from < all.rows.length; from += partLength) {
+    const part = all.rows.slice(from, from + partLength);
+    const lines = part.flatMap(({ cells, ending }, index) => [
+      ...all.rules[from + index]!,
+      `${cells.map(guard).join(' & ')} ${ending}`.trimStart(),
+    ]);
+    if (from + partLength >= all.rows.length) lines.push(...bottom);
+    parts.push(
+      [`\\begin{tabular}{${spec}}`, ...lines.map((code) => `  ${code}`), '\\end{tabular}'].join(
+        `\n${indent}`,
+      ),
+    );
+  }
+  return {
+    changes: [{ from: first.from, to: tables.at(-1)!.to, insert: parts.join(`\n\n${indent}`) }],
+  };
+}
+
 /** Moves an element of a list to another place. */
 function move<T>(list: T[], from: number, to: number): void {
   list.splice(to, 0, ...list.splice(from, 1));
@@ -721,9 +799,14 @@ export function addTableCaption(text: string, table: TableNode): TextEdit {
   const { from, to, gridFrom, isFloat, isLong } = table;
   if (isLong) {
     const open = '\n  \\caption{';
+    // With a caption, the table has a number like all others.
+    const counted = text.startsWith(NOT_COUNTED, from) ? NOT_COUNTED.length : 0;
     return {
-      changes: [{ from: gridFrom, to: gridFrom, insert: `${open}}\\\\` }],
-      cursor: gridFrom + open.length,
+      changes: [
+        ...(counted > 0 ? [{ from, to: from + counted, insert: '' }] : []),
+        { from: gridFrom, to: gridFrom, insert: `${open}}\\\\` },
+      ],
+      cursor: gridFrom - counted + open.length,
     };
   }
   if (isFloat) {

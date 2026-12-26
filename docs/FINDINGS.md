@@ -400,3 +400,12 @@ settings, 2344 comparisons, no difference. `\pebi`, `\exbi`, `\zebi` and `\yobi`
   quantity about 1 ms.
 - **The bar above the editor** has 521 px in a window of 1280 px. All its buttons fit there as icons, but not
   with the menu for versions.
+
+## Symbol list (2026-12-26, Linux, Tectonic 0.17.0)
+
+- **A `longtable` without a caption still counts as a table.** The table after it became Table 3 instead of Table 2. With
+  `\addtocounter{table}{-1}` in front of the list, the next one is Table 1, also with hyperref.
+- **A list of 71 symbols, some with two lines, compiled without errors** in `article`, `report` with siunitx, `article` with
+  two columns and IEEEtran. It continued on the next page or column. In two columns, LaTeX warns that a column is not full
+  ("Underfull \vbox").
+- **Reading the symbols of a text with 490,000 characters** and 10,000 formulas took about 0.1 s.

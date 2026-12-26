@@ -141,6 +141,14 @@ describe('numbers', () => {
     expect(numberDocument(known, 'main.tex', next).map(({ number }) => number)).toEqual(['1', '2']);
   });
 
+  it('stay the same with a list of symbols, which has no number', () => {
+    const list = '\\addtocounter{table}{-1}\\begin{longtable}{l}\n  $a$ \\\\\n\\end{longtable}\n';
+    // Another way to count would only leave the numbers of LaTeX, and there is none here.
+    expect(numbered({ 'main.tex': wrap(list + FIGURE) })).toEqual(
+      numbered({ 'main.tex': wrap(FIGURE) }),
+    );
+  });
+
   it('come from LaTeX when it counts in another way', () => {
     const text = wrap(
       `\\section{One}\\label{sec:a}\n${FIGURE}\n${FIGURE.replace('fig:a', 'fig:b')}`,

@@ -9,7 +9,7 @@
 
 import { figureRows, PART_GAP } from './figureRows.ts';
 import { readNotes, type WrittenNote } from './noteFormat.ts';
-import { readTable, type TableNode } from './tableGrid.ts';
+import { NOT_COUNTED, readTable, type TableNode } from './tableGrid.ts';
 
 /** A part of the text, from a position up to but not including another. */
 export interface Range {
@@ -729,8 +729,16 @@ class Scanner {
       }
     }
     if (name === 'table' || name === 'tabular' || name === 'longtable') {
-      const table = readTable(this.#text, name, from, beginTo, close);
+      // The code that keeps a long table without a number belongs to the table.
+      const before = this.#nodes.at(-1);
+      const isUncounted =
+        name === 'longtable' &&
+        before?.kind === 'chip' &&
+        this.#text.slice(before.from, from) === NOT_COUNTED;
+      const start = isUncounted ? before.from : from;
+      const table = readTable(this.#text, name, start, beginTo, close);
       if (table) {
+        if (isUncounted) this.#nodes.pop();
         this.#nodes.push(table);
         if (table.caption) this.#scan(table.caption.from, table.caption.to, null, depth);
         return table.to;

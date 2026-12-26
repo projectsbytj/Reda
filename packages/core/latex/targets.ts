@@ -10,6 +10,7 @@ import { activeSources, activeText, readVersions } from './versions.ts';
 import type { DocumentInfo } from '../project/documentInfo.ts';
 import { findCommands } from './commands.ts';
 import { scanLatex, type LatexNode, type Range } from './scanLatex.ts';
+import { NOT_COUNTED } from './tableGrid.ts';
 import { visibleText } from './visibleText.ts';
 
 /** "part" is a part of a figure, such as (a). */
@@ -319,7 +320,10 @@ export function knowDocument(info: DocumentInfo): KnownDocument {
   const trusted = new Set<TargetKind>();
   const root = info.sources.find(({ file }) => file === info.rootFile)?.text ?? '';
   const numbering = numberingOf(root);
-  if (numbering && !info.sources.some(({ text }) => CUSTOM.test(withoutComments(text)))) {
+  // Without a caption, Reda does not count a long table, and this code tells LaTeX the same.
+  const isCustom = (text: string) =>
+    CUSTOM.test(withoutComments(text).replaceAll(`${NOT_COUNTED}\\begin{longtable}`, ''));
+  if (numbering && !info.sources.some(({ text }) => isCustom(text))) {
     for (const kind of ['heading', 'figure', 'part', 'table', 'equation'] as const)
       trusted.add(kind);
     // Packages can change the numbers too, which shows when they differ from those of LaTeX.

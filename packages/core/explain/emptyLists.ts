@@ -46,11 +46,8 @@ const SYMBOLS: ListKind = {
   prints: /\\(?:printnomenclature|printnomencl)(?![a-zA-Z])/,
   endings: /^nls$/,
   title: 'The list of symbols is not in the PDF',
-  // TODO(symbol list): Reda gets its own symbol list (Insert menu > Symbol list). When it is
-  // there, replace the last two sentences with "Use Insert, Symbol list instead.", and change
-  // the line about `nomencl` in README.md.
   explanation:
-    'Another program, `makeindex`, has to sort the symbols of the package `nomencl`, and Reda does not run it. Write the list in the document itself instead. A table with one row for every symbol and its meaning works well.',
+    'Another program, `makeindex`, has to sort the symbols of the package `nomencl`, and Reda does not run it. Use Insert, Symbol list instead. It starts with the symbols of your equations and the meanings in `\\nomenclature`. Then delete the line with `\\printnomenclature`.',
 };
 
 const GLOSSARY: ListKind = {

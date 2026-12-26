@@ -27,6 +27,7 @@ import { ReviewBar } from './components/ReviewBar.tsx';
 import { SearchPanel } from './components/SearchPanel.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
+import { SymbolsPanel } from './components/SymbolsPanel.tsx';
 import { ValuesPanel } from './components/ValuesPanel.tsx';
 import { WelcomePage } from './components/WelcomePage.tsx';
 import { WordCount } from './components/WordCount.tsx';
@@ -40,6 +41,7 @@ import type { AppAction, QuickAction } from './editor/quickCommands.ts';
 import { useNotes } from './state/useNotes.ts';
 import { useFiles } from './state/useFiles.ts';
 import { useSecondCopy } from './state/useSecondCopy.ts';
+import { useSymbols } from './state/useSymbols.ts';
 import { useUpdates } from './state/useUpdates.ts';
 import { useWorkspace } from './state/useWorkspace.ts';
 
@@ -51,6 +53,7 @@ export function App() {
   const workspace = useWorkspace();
   const files = useFiles(workspace);
   const notes = useNotes(workspace);
+  const symbols = useSymbols(workspace);
   const update = useUpdates();
   const secondCopy = useSecondCopy();
   const { project, openFile, report, activity, notice, showsHistory } = workspace;
@@ -434,6 +437,16 @@ export function App() {
                       onRemove={workspace.removeValue}
                       onInsert={workspace.insertValue}
                       onClose={workspace.closeValues}
+                    />
+                  )}
+                  {symbols.overview && workspace.canBeVisual && (
+                    <SymbolsPanel
+                      overview={symbols.overview}
+                      drawing={symbols.drawing}
+                      onCreate={symbols.create}
+                      onChange={symbols.change}
+                      onShow={symbols.show}
+                      onClose={workspace.closeSymbols}
                     />
                   )}
                   {notes.showsNotes && openFile && workspace.canBeVisual && (

@@ -25,6 +25,7 @@ import {
   MessageSquarePlus,
   MessagesSquare,
   NotebookPen,
+  Omega,
   Plus,
   Ruler,
   Scale,
@@ -84,6 +85,7 @@ const INSERT_ICONS: Partial<Record<InsertKind, ReactNode>> = {
   footnote: <NotebookPen />,
   note: <MessageSquarePlus />,
   contents: <ListTree />,
+  symbols: <Omega />,
   'page-break': <SeparatorHorizontal />,
   code: <Braces />,
 };
