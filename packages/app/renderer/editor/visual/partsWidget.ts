@@ -9,7 +9,14 @@
 
 import { Facet } from '@codemirror/state';
 import { WidgetType, type EditorView } from '@codemirror/view';
-import type { DocumentFonts, FigurePart, FigureRow, FigureSize, Macro } from '@reda/core/browser';
+import type {
+  DocumentFonts,
+  FigurePart,
+  FigureRow,
+  FigureSize,
+  Macro,
+  UnitSettings,
+} from '@reda/core/browser';
 import { actionButton, captionButton, figureHost, showPicture } from './figureWidget.ts';
 import { drawInline } from './inlineDrawing.ts';
 import { createTextField, type TextField } from './textField.ts';
@@ -52,6 +59,7 @@ export interface PartsLook {
   /** The part whose controls are open, and whether its caption is being written. */
   picked: { part: number; isWriting: boolean } | null;
   macros: Record<string, Macro>;
+  units: UnitSettings;
   fonts: DocumentFonts;
 }
 
@@ -121,13 +129,14 @@ export class PartsWidget extends WidgetType {
   }
 
   #show(element: HTMLElement, view: EditorView): void {
-    const { index, parts, picked, rows, isCentered, hasCaption, macros } = this.#look;
+    const { index, parts, picked, rows, isCentered, hasCaption, macros, units } = this.#look;
     PartsWidget.#elements.set(index, element);
     const shape = JSON.stringify([
       rows,
       isCentered,
       hasCaption,
       macros,
+      units,
       parts.map((part) => ({ ...part, caption: part.caption !== null })),
     ]);
     let shown = PartsWidget.#shown.get(element);
@@ -154,7 +163,7 @@ export class PartsWidget extends WidgetType {
       if (caption === null) return;
       if (part === writing) this.#showField(element, shown, view, part, caption);
       else if (place.code !== caption) {
-        place.element.replaceChildren(drawInline(caption, macros));
+        place.element.replaceChildren(drawInline(caption, macros, units));
         if (caption === '') {
           const placeholder = document.createElement('span');
           placeholder.className = 'v-placeholder';

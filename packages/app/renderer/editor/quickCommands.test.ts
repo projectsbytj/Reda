@@ -49,6 +49,9 @@ describe('searchQuickCommands', () => {
     ['footnote', 'Footnote'],
     ['all notes', 'All notes'],
     ['pdf with notes', 'Save PDF with notes'],
+    ['quantity with unit', 'Quantity with unit'],
+    ['newton metre', 'Quantity with unit'],
+    ['offer quantities', 'Offer quantities while typing'],
     ['import from google docs', 'Paste text from Word'],
   ])('finds "%s"', (query, label) => {
     expect(first(query)).toBe(label);

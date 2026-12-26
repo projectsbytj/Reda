@@ -163,7 +163,7 @@ export function referenceTips(
       const contents = addLine(tip, '');
       if (html) contents.innerHTML = html;
       else if (target.kind === 'equation') contents.textContent = targetTitle(target);
-      else contents.append(drawInline(target.title, macros));
+      else contents.append(drawInline(target.title, macros, facts.units));
     }
     const host = view.state.facet(documentHost);
     const target = targetOf(view.state.doc.toString(), node, facts);

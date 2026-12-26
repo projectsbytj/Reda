@@ -382,3 +382,21 @@ Nothing here was tried with a real USB drive, a network drive, a cloud program o
 - **`\pdfpagewidth` and `\pdfpageheight` are 0 if no package sets them**, and the page is then letter paper.
 - **KOMA-Script and IEEEtran write the paper size on every page themselves**, so the new width has to be written on every page
   too.
+
+## Numbers with units (2026-12-26, Linux, Tectonic 0.17.0)
+
+The bundled `siunitx` is 3.0.49 (2022-02-15). Reda's text was compared with the text of real PDFs: about 290 commands with 8 different
+settings, 2344 comparisons, no difference. `\pebi`, `\exbi`, `\zebi` and `\yobi` stay boxes.
+
+- **Defaults:** `\metre\per\second` prints m s⁻¹. Digits are grouped from five digits on. `1,5` prints 1.5, `+5` prints 5,
+  `.5` prints 0.5 and `4.27 +- 0.3` prints 4.27(30). Degrees Celsius have a space, `\ang` has none.
+- **Units as plain text lose characters without an error:** `{N m}` prints "Nm", and `°`, `µ`, `Ω` and `²` disappear. `m^10` prints
+  m¹0. The minus sign U+2212 in `\num` is an error.
+- **With `per-mode=symbol`**, `\qty{5}{\per\second}` prints "5/s", but `\unit{\per\second}` prints "1/s".
+- **`\kilo\watt\hour` prints "kW h", but `\kWh` prints "kWh".**
+- **Quantities in headings, bold and italic text are printed upright and not bold**, unless `detect-weight` or `detect-all` is set.
+- **`physics` takes away `\qty`.** With `babel`, the words in ranges follow the language ("bis", "à").
+- **Speed:** reading the settings takes about 5 ms after a key in a file of 300 KB with 1.2 MB of other files, and the search for a typed
+  quantity about 1 ms.
+- **The bar above the editor** has 521 px in a window of 1280 px. All its buttons fit there as icons, but not
+  with the menu for versions.

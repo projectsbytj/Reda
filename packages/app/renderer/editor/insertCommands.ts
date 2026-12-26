@@ -12,6 +12,7 @@ export type InsertKind =
   | 'reference'
   | 'citation'
   | 'value'
+  | 'quantity'
   | 'footnote'
   | 'note'
   | 'contents'
@@ -58,6 +59,12 @@ export const INSERT_COMMANDS: readonly InsertCommand[] = [
     'Value',
     'A number that you can change in one place',
     'number result unit variable',
+  ),
+  command(
+    'quantity',
+    'Quantity with unit',
+    'A number such as 5 N m, with the right spaces',
+    'number unit si siunitx measure percent degree metre newton',
   ),
   command('footnote', 'Footnote', 'A note at the bottom of the page', 'note'),
   command(

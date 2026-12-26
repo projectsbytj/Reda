@@ -2,11 +2,27 @@
  * Draws a short piece of LaTeX, such as a table cell or a caption, outside the editor's text.
  */
 
-import { describeFormula, scanLatex, type LatexNode, type Macro } from '@reda/core/browser';
+import {
+  describeFormula,
+  readQuantity,
+  scanLatex,
+  type LatexNode,
+  type Macro,
+  type UnitSettings,
+  type WrittenQuantity,
+} from '@reda/core/browser';
 import { drawFormula } from './mathRendering.ts';
 
+/** The style of a number with a unit. siunitx does not make it bold in bold text. */
+export const quantityClass = ({ followsWeight }: WrittenQuantity): string =>
+  followsWeight ? 'v-quantity' : 'v-quantity v-quantity-normal';
+
 /** Turns code into elements that look like the visual view. Unknown code stays visible. */
-export function drawInline(code: string, macros: Record<string, Macro>): DocumentFragment {
+export function drawInline(
+  code: string,
+  macros: Record<string, Macro>,
+  units: UnitSettings,
+): DocumentFragment {
   const nodes = scanLatex(code);
 
   const drawRange = (from: number, to: number, parent: Node) => {
@@ -40,6 +56,12 @@ export function drawInline(code: string, macros: Record<string, Macro>): Documen
       }
     }
     if (node.kind === 'comment') return document.createTextNode('');
+    const quantity = readQuantity(code, node, units);
+    if (quantity) {
+      element.className = quantityClass(quantity);
+      element.textContent = quantity.shown;
+      return element;
+    }
     // A value of the report, which is known as a macro.
     const command = /^\\([a-zA-Z]+)\s*(?:\{\})?$/.exec(code.slice(node.from, node.to))?.[1];
     const drawn =

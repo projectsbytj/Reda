@@ -33,12 +33,16 @@ import {
   locateFix,
   insertReference,
   insertPlot,
+  insertQuantity,
+  insertEmptyQuantity,
+  QuantityProblem,
   insertTable,
   keepCharacters,
   setVersionOf,
   parseCells,
   pasteFormatted,
   plainCells,
+  readDraft,
   readPasted,
   readReference,
   replaceVisible,
@@ -57,6 +61,7 @@ import {
   type Diagnostic,
   type ImageResult,
   type KnownDocument,
+  type LatexNode,
   type ListName,
   type Pasted,
   type PlacedTarget,
@@ -82,6 +87,7 @@ import {
 import type { InsertKind } from './insertCommands.ts';
 import { versionMarks } from './versionMarks.ts';
 import { reviewField, reviewMarks, setReview } from './reviewMarks.ts';
+import { quantityEditor, writeQuantity } from './visual/quantityEditor.ts';
 import { draftOf, valueButton } from './valueButton.ts';
 import { documentHost } from './visual/documentHost.ts';
 import { dropPlaceAt } from './visual/dropPlace.ts';
@@ -105,6 +111,8 @@ import {
   pickedPlace,
   pickFigureAt,
   revealCodeAt,
+  startQuantity,
+  startQuantityAt,
   toTransaction,
   visualNodes,
   visualView,
@@ -336,6 +344,7 @@ export class LatexEditor {
       knowledgeField,
       versionMarks,
       reviewMarks(events.onDecide),
+      quantityEditor,
       valueButton(events.isDocument, events.onValues),
       keymap.of([
         {
@@ -457,6 +466,7 @@ export class LatexEditor {
         changeReference: ({ from, to }) => events.onPick('reference', { from, to }),
         openValue: events.onValues,
         addSource: ({ from, to }) => events.onPick('citation', { from, to }),
+        tell: events.onMessage,
       }),
       EditorView.lineWrapping,
       EditorView.updateListener.of((update) => {
@@ -609,6 +619,9 @@ export class LatexEditor {
       case 'value':
         this.#events.onValues(draftOf(view.state, true));
         break;
+      case 'quantity':
+        this.#insertQuantity(nodes);
+        break;
       case 'footnote': {
         const from = this.#mode === 'visual' ? textPosition(nodes, main.to) : main.to;
         const cursor = from + '\\footnote{'.length;
@@ -643,6 +656,42 @@ export class LatexEditor {
         this.format({ kind: 'list', name: kind === 'bullets' ? 'itemize' : 'enumerate' });
         break;
     }
+  }
+
+  /**
+   * Opens the box for a number with a unit. A selected one, such as "5 Nm", is already in it.
+   * In the code view, the command itself is written.
+   */
+  #insertQuantity(nodes: LatexNode[]): void {
+    const view = this.#view;
+    const { text } = this;
+    const { main } = view.state.selection;
+    const isInSettings = ({ kind, from, to }: LatexNode) =>
+      kind === 'frame' && from <= main.head && main.head < to;
+    if (nodes.some(isInSettings)) {
+      this.#events.onNoPlace();
+      return;
+    }
+    const draft = main.empty ? null : readDraft(text, nodes, main, false);
+    const place = draft?.range ?? { from: main.to, to: main.to };
+    const fields = { numbers: [draft?.number ?? ''], unit: draft?.unit ?? '' };
+    if (this.#mode === 'visual') {
+      if (startQuantityAt(view, main)) return;
+      if (isCode(nodes, place.from)) {
+        this.#events.onMessage('Put the cursor in the text first, and then insert the quantity.');
+        return;
+      }
+      const from = draft ? place.from : textPosition(nodes, place.from);
+      startQuantity(view, { from, to: Math.max(from, place.to) }, fields);
+      return;
+    }
+    const { units } = this.facts;
+    const written = draft && insertQuantity(text, place, fields, units);
+    const isReady = written && !(written instanceof QuantityProblem);
+    writeQuantity(view, isReady ? written : insertEmptyQuantity(text, place, units), {
+      ruled: () => isRuled.of(true),
+    });
+    view.focus();
   }
 
   /**

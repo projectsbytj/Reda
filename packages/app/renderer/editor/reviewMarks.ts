@@ -23,6 +23,7 @@ import {
   type DecorationSet,
 } from '@codemirror/view';
 import { compareWords, endOf, type AiChange } from '@reda/core/browser';
+import { factsOf } from './documentFacts.ts';
 import { drawInline } from './visual/inlineDrawing.ts';
 import { drawnMacros, hiddenRanges } from './visual/visualView.ts';
 
@@ -94,7 +95,7 @@ class ReviewWidget extends WidgetType {
     const element = document.createElement(this.#kind === 'removed' ? 'del' : 'span');
     element.className = this.#kind === 'removed' ? 'review-removed' : 'review-note';
     if (this.#kind === 'removed' && this.#state) {
-      element.append(drawInline(this.#text, drawnMacros(this.#state)));
+      element.append(drawInline(this.#text, drawnMacros(this.#state), factsOf(this.#state).units));
     } else element.textContent = this.#text;
     if (!this.#block) return element;
     const frame = document.createElement('div');

@@ -33,6 +33,26 @@ export async function describeDocument(root: string, openFile: string): Promise<
     return text === null ? [] : [{ file: relativeToProject(root, file), text }];
   });
 
+  const styles = [
+    ...new Set(
+      sources.flatMap(({ text }) =>
+        findCommands(text, /^(?:usepackage|RequirePackage|documentclass)$/).flatMap(
+          ({ name, args }) =>
+            args[0]
+              ? text
+                  .slice(args[0].from, args[0].to)
+                  .split(',')
+                  .map((item) => item.trim() + (name === 'documentclass' ? '.cls' : '.sty'))
+              : [],
+        ),
+      ),
+    ),
+  ].flatMap((name) => {
+    const file = path.resolve(folder, name);
+    const text = read(file);
+    return text === null ? [] : [{ file: relativeToProject(root, file), text }];
+  });
+
   const lists = sources.flatMap(({ text }) =>
     findCommands(text, /^(?:bibliography|addbibresource)$/).flatMap(({ args }) =>
       args[0] ? text.slice(args[0].from, args[0].to).split(',') : [],
@@ -50,6 +70,7 @@ export async function describeDocument(root: string, openFile: string): Promise<
   const info: DocumentInfo = {
     rootFile: relativeToProject(root, main),
     sources,
+    ...(styles.length > 0 && { styles }),
     labels: facts.labels,
     citations: facts.citations,
     bibliography,
